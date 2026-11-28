@@ -651,4 +651,16 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         }
         player.attachLayout(layout)
     }
+
+    /** One tap shows the controls when hidden, hides them when shown. */
+    fun toggleControlsFromTap() {
+        if (!playerView.useController) return
+        if (nflixUi.controlsVisible) {
+            playerView.hideController()
+            nflixUi.controlsVisible = false
+        } else {
+            playerView.showController()
+            nflixUi.controlsVisible = true
+        }
+    }
 }

@@ -428,14 +428,35 @@ private fun CloseButton(onClick: () -> Unit) = IconButton(onClick = onClick) { I
 private fun FamilyHost() {
     val deps = LocalDeps.current
     val store = deps.switcher.store
-    var picker by remember { mutableStateOf<org.jellyfin.mobile.nflix.family.FamilyMe?>(null) }
+    val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
+    val skip = remember { store.skipPickerOnce.also { store.skipPickerOnce = false } }
+    // Shown from the cached family at the very first frame, before the home page; refreshed once
+    // the server answers.
+    var picker by remember {
+        val cached = store.cachedMe?.let { raw ->
+            runCatching { json.decodeFromString(org.jellyfin.mobile.nflix.family.FamilyMe.serializer(), raw) }.getOrNull()
+        }
+        val show = cached != null && (cached.family?.members?.size ?: 0) > 1 &&
+            org.jellyfin.mobile.nflix.family.ProfileSwitchLogic.shouldShowPicker(
+                isHead = store.lastKnownHead,
+                state = deps.switcher.state,
+                enabled = store.pickerEnabled,
+                alreadyShown = FamilyPickerFlag.shown,
+                skipOnce = skip,
+            )
+        if (show) FamilyPickerFlag.shown = true
+        mutableStateOf(if (show) cached else null)
+    }
     LaunchedEffect(Unit) {
-        val skip = store.skipPickerOnce
-        store.skipPickerOnce = false
-        var first = true
+        var first = !FamilyPickerFlag.shown
         while (true) {
             val me = runCatching { deps.family.me() }.getOrNull()
-            if (me != null && deps.switcher.state == null) store.lastKnownHead = me.isHead
+            if (me != null && deps.switcher.state == null) {
+                store.lastKnownHead = me.isHead
+                runCatching { store.cachedMe = json.encodeToString(org.jellyfin.mobile.nflix.family.FamilyMe.serializer(), me) }
+            }
+            // Already open from the cache: show the fresh members (or close if no longer a family).
+            if (picker != null && me != null) picker = me.takeIf { (it.family?.members?.size ?: 0) > 1 && it.isHead }
             if (first && me != null) {
                 first = false
                 val show = org.jellyfin.mobile.nflix.family.ProfileSwitchLogic.shouldShowPicker(

@@ -167,9 +167,9 @@ class PlayerGestureHelper(
             }
 
             override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                playerView.apply {
-                    if (!isControllerFullyVisible) showController() else hideController()
-                }
+                // Toggle from what the user actually sees (the Nflix overlay), not the controller's
+                // internal state: with libVLC it can report "visible" while the overlay is hidden.
+                fragment.toggleControlsFromTap()
                 return true
             }
 

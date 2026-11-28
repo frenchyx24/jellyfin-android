@@ -90,6 +90,11 @@ class ProfileSwitchStore(context: Context) {
         get() = prefs.getBoolean(KEY_HEAD, false)
         set(value) = prefs.edit(commit = true) { putBoolean(KEY_HEAD, value) }
 
+    /** Last family answer (JSON), so "Qui regarde ?" can open before the network answers. */
+    var cachedMe: String?
+        get() = prefs.getString("cached_me", null)
+        set(value) = prefs.edit { putString("cached_me", value) }
+
     /** Set when coming back to the head profile, so the picker does not pop up right away. */
     var skipPickerOnce: Boolean
         get() = prefs.getBoolean(KEY_SKIP, false)
