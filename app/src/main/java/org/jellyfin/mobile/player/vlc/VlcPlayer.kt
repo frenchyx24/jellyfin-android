@@ -49,12 +49,11 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         arrayListOf(
             "--audio-time-stretch",
             "--http-reconnect",
-            "--network-caching=1500",
+            "--network-caching=1000",
             "--file-caching=1000",
             "--subsdec-encoding=UTF-8",
             "--freetype-rel-fontsize=16",
             "--no-stats",
-            "-v",
         ),
     )
     private val mp = MediaPlayer(libVlc)
@@ -121,7 +120,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             .setTrackSelectionParameters(trackParams)
             .setSeekBackIncrementMs(SEEK_STEP_MS)
             .setSeekForwardIncrementMs(SEEK_STEP_MS)
-            .setIsLoading(playbackStateValue == Player.STATE_BUFFERING)
+            .setIsLoading(false)
             .setPlayerError(error)
             .setNewlyRenderedFirstFrame(firstFrameToReport)
         val current = item
@@ -170,12 +169,23 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     }
 
     override fun handlePrepare(): ListenableFuture<*> {
-        val current = item ?: return Futures.immediateVoidFuture()
+        if (item == null) return Futures.immediateVoidFuture()
         error = null
+        playbackStateValue = Player.STATE_BUFFERING
+        val token = generation
+        // The app seeks right after prepare() (resume position): open on the next loop so that seek
+        // becomes VLC's start time instead of a second network seek after starting at 0.
+        main.post { if (token == generation && !prepared) openMedia() }
+        return Futures.immediateVoidFuture()
+    }
+
+    private fun openMedia() {
+        val current = item ?: return
         val media = buildMedia(current) ?: run {
             error = PlaybackException("Média illisible", null, PlaybackException.ERROR_CODE_IO_UNSPECIFIED)
             playbackStateValue = Player.STATE_IDLE
-            return Futures.immediateVoidFuture()
+            invalidateState()
+            return
         }
         mp.media = media
         media.release()
@@ -183,7 +193,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         playbackStateValue = Player.STATE_BUFFERING
         // VLC only opens a media when playing: start it, and pause again on the first frame if needed.
         mp.play()
-        return Futures.immediateVoidFuture()
+        invalidateState()
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
@@ -202,7 +212,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         val target = if (positionMs == C.TIME_UNSET) 0 else positionMs.coerceAtLeast(0)
         lastPositionMs = target
-        if (prepared && mp.length > 0) {
+        if (prepared && (mp.length > 0 || mp.isPlaying)) {
             mp.setTime(target, true)
             pendingSeekMs = null
             if (playbackStateValue == Player.STATE_ENDED) playbackStateValue = Player.STATE_BUFFERING
@@ -333,8 +343,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         when (event.type) {
             MediaPlayer.Event.Opening -> setState(Player.STATE_BUFFERING)
             MediaPlayer.Event.Buffering -> {
-                if (event.buffering < 100f && playbackStateValue != Player.STATE_READY) setState(Player.STATE_BUFFERING)
-                else if (event.buffering >= 100f) setState(Player.STATE_READY)
+                // VLC reports small buffering blips during normal playback: only a real stall counts.
+                if (event.buffering >= 100f) setState(Player.STATE_READY)
             }
             MediaPlayer.Event.Playing -> {
                 pendingSeekMs?.let { mp.setTime(it, true) }
@@ -349,7 +359,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             MediaPlayer.Event.Vout -> if (event.voutCount > 0) reportFirstFrame()
             MediaPlayer.Event.TimeChanged -> {
                 lastPositionMs = event.timeChanged
-                if (playbackStateValue == Player.STATE_BUFFERING && mp.isPlaying) setState(Player.STATE_READY)
+                if (playbackStateValue == Player.STATE_BUFFERING) setState(Player.STATE_READY)
             }
             MediaPlayer.Event.LengthChanged -> {
                 durationMs = event.lengthChanged.takeIf { it > 0 } ?: C.TIME_UNSET
@@ -440,7 +450,11 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         media.setHWDecoderEnabled(true, false)
         media.addOption(":http-user-agent=Nflix Android (VLC)")
         media.addOption(":input-fast-seek")
-        pendingSeekMs?.takeIf { it > 0 }?.let { media.addOption(":start-time=${it / 1000.0}") }
+        pendingSeekMs?.takeIf { it > 0 }?.let {
+            media.addOption(":start-time=${it / 1000.0}")
+            lastPositionMs = it
+        }
+        pendingSeekMs = null
         externalSpu.clear()
         pendingExternalId = null
         return media
