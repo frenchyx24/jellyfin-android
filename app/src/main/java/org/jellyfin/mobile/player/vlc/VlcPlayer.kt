@@ -74,6 +74,9 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     private var tracks = Tracks.EMPTY
     private var trackParams = TrackSelectionParameters.DEFAULT
     private var generation = 0L
+    /** Reported once per media so PlayerView hides its black shutter. */
+    private var firstFrameToReport = false
+    private var firstFrameDone = false
 
     /** External subtitle ids (from MediaItem.SubtitleConfiguration) already handed to VLC, and their VLC spu id. */
     private val externalSpu = LinkedHashMap<String, Int?>()
@@ -118,6 +121,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             .setSeekForwardIncrementMs(SEEK_STEP_MS)
             .setIsLoading(playbackStateValue == Player.STATE_BUFFERING)
             .setPlayerError(error)
+            .setNewlyRenderedFirstFrame(firstFrameToReport)
         val current = item
         if (current == null) {
             builder.setPlaybackState(if (playbackStateValue == Player.STATE_ENDED) Player.STATE_ENDED else Player.STATE_IDLE)
@@ -137,6 +141,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             builder.setContentPositionMs { currentPositionMs() }
             builder.setContentBufferedPositionMs { currentPositionMs() }
         }
+        firstFrameToReport = false
         return builder.build()
     }
 
@@ -266,6 +271,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             else -> return Futures.immediateVoidFuture()
         }
         vout.attachViews(this)
+        mp.aspectRatio = null
+        mp.scale = 0f
         videoView?.let { v ->
             v.addOnLayoutChangeListener(layoutListener)
             if (v.width > 0 && v.height > 0) vout.setWindowSize(v.width, v.height)
@@ -322,8 +329,11 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
                 if (!playWhenReadyValue) mp.pause()
                 setState(Player.STATE_READY)
                 refreshTracks()
+                // Audio-only media never opens a video output: still lift the shutter.
+                if (mp.videoTracksCount == 0) reportFirstFrame()
             }
             MediaPlayer.Event.Paused -> setState(Player.STATE_READY)
+            MediaPlayer.Event.Vout -> if (event.voutCount > 0) reportFirstFrame()
             MediaPlayer.Event.TimeChanged -> {
                 lastPositionMs = event.timeChanged
                 if (playbackStateValue == Player.STATE_BUFFERING && mp.isPlaying) setState(Player.STATE_READY)
@@ -365,6 +375,13 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         if (visibleWidth <= 0 || visibleHeight <= 0) return
         val ratio = if (sarNum > 0 && sarDen > 0) sarNum.toFloat() / sarDen else 1f
         videoSize = VideoSize(visibleWidth, visibleHeight, ratio)
+        invalidateState()
+    }
+
+    private fun reportFirstFrame() {
+        if (firstFrameDone) return
+        firstFrameDone = true
+        firstFrameToReport = true
         invalidateState()
     }
 
@@ -424,6 +441,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         videoSize = VideoSize.UNKNOWN
         externalSpu.clear()
         pendingExternalId = null
+        firstFrameDone = false
+        firstFrameToReport = false
     }
 
     private fun addSubtitlesOverlay(video: SurfaceView): SurfaceView? {
