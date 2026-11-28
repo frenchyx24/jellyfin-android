@@ -118,10 +118,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private val mediaSegmentRepository: MediaSegmentRepository by inject()
 
     // ExoPlayer
-    private val _player = MutableLiveData<ExoPlayer?>()
+    private val _player = MutableLiveData<Player?>()
     private val _playerState = MutableLiveData<Int>()
     private val _decoderType = MutableLiveData<DecoderType>()
-    val player: LiveData<ExoPlayer?> get() = _player
+    val player: LiveData<Player?> get() = _player
     val playerState: LiveData<Int> get() = _playerState
     val decoderType: LiveData<DecoderType> get() = _decoderType
 
@@ -151,7 +151,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     /**
      * Returns the current ExoPlayer instance or null
      */
-    val playerOrNull: ExoPlayer? get() = _player.value
+    val playerOrNull: Player? get() = _player.value
 
     private val playerEventChannel: Channel<PlayerEvent> by inject(named(PLAYER_EVENT_CHANNEL))
 
@@ -284,6 +284,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
      * Setup a new [ExoPlayer] for video playback, register callbacks and set attributes
      */
     fun setupPlayer() {
+        if (org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine) {
+            _player.value = org.jellyfin.mobile.player.vlc.VlcPlayer(getApplication()).apply {
+                addListener(this@PlayerViewModel)
+            }
+            return
+        }
         @Suppress("MagicNumber")
         val loadControl = when (appPreferences.exoPlayerNetworkBuffer) {
             Constants.NETWORK_BUFFER_LARGE -> DefaultLoadControl.Builder()
@@ -353,7 +359,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     private var loudness: android.media.audiofx.LoudnessEnhancer? = null
 
-    fun applyDialogueBoost(sessionId: Int = playerOrNull?.audioSessionId ?: 0) {
+    fun applyDialogueBoost(sessionId: Int = (playerOrNull as? ExoPlayer)?.audioSessionId ?: 0) {
         runCatching { loudness?.release() }
         loudness = null
         if (sessionId == 0 || !org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dialogueBoost) return
@@ -381,7 +387,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     fun load(jellyfinMediaSource: JellyfinMediaSource, exoMediaSource: MediaSource, playWhenReady: Boolean) {
         val player = playerOrNull ?: return
 
-        player.setMediaSource(exoMediaSource)
+        if (player is ExoPlayer) {
+            player.setMediaSource(exoMediaSource)
+        } else {
+            // libVLC: plain URL (+ token, VLC cannot send the auth header) and external subtitles.
+            val base = apiClient.baseUrl
+            val token = apiClient.accessToken
+            val source = exoMediaSource.mediaItem
+            val uri = source.localConfiguration?.uri
+            val item = source.buildUpon()
+                .apply { if (uri != null) setUri(org.jellyfin.mobile.player.vlc.VlcPlayer.withToken(uri, base, token)) }
+                .setSubtitleConfigurations(
+                    source.localConfiguration?.subtitleConfigurations.orEmpty().map { c ->
+                        c.buildUpon().setUri(org.jellyfin.mobile.player.vlc.VlcPlayer.withToken(c.uri, base, token)).build()
+                    },
+                )
+                .build()
+            player.setMediaItem(item)
+        }
         player.prepare()
 
         initialTracksSelected.set(false)
@@ -667,7 +690,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun addSkipAction(mediaSegment: MediaSegmentDto) {
-        val player = playerOrNull ?: return
+        val current = playerOrNull ?: return
+        if (current !is ExoPlayer) {
+            // libVLC has no player messages: watch the position while this player is in use.
+            val start = mediaSegment.start.inWholeMilliseconds
+            val end = mediaSegment.end.inWholeMilliseconds
+            viewModelScope.launch(Dispatchers.Main) {
+                while (playerOrNull === current) {
+                    val position = current.currentPosition
+                    if (current.isPlaying && position >= start && position < end - SKIP_MARGIN_MS) current.seekTo(end)
+                    delay(SKIP_POLL_MS)
+                }
+            }
+            return
+        }
+        val player: ExoPlayer = current
 
         player
             .createMessage { _, _ ->
@@ -953,5 +990,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     fun setPlayerMenuHelper(menuHelper: PlayerMenuHelper) {
         playerMenuHelper = menuHelper
+    }
+    private companion object {
+        const val SKIP_POLL_MS = 400L
+        const val SKIP_MARGIN_MS = 800L
     }
 }

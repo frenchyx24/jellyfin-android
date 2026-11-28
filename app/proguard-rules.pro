@@ -51,3 +51,8 @@
 # Room: generated database and DAO implementations are created through reflection
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
 -keep class org.jellyfin.mobile.data.**_Impl { *; }
+
+# libVLC: JNI callbacks and native-created objects
+-keep class org.videolan.libvlc.** { *; }
+-keep class org.videolan.medialibrary.** { *; }
+-dontwarn org.videolan.**

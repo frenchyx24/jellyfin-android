@@ -49,7 +49,11 @@ class QueueManager(
     private val mediaSourceResolver: MediaSourceResolver by inject()
     private val deviceProfileBuilder: DeviceProfileBuilder by inject()
     private val downloadDao: DownloadDao by inject()
-    private val deviceProfile = deviceProfileBuilder.getDeviceProfile()
+    private val deviceProfile = if (org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine) {
+        deviceProfileBuilder.getVlcProfile()
+    } else {
+        deviceProfileBuilder.getDeviceProfile()
+    }
 
     private var currentQueue: List<UUID> = emptyList()
     private var currentQueueIndex: Int = 0

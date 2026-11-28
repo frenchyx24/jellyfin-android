@@ -74,6 +74,9 @@ class TrackSelectionHelper(
         }
 
         val player = viewModel.playerOrNull ?: return false
+        if (player is org.jellyfin.mobile.player.vlc.VlcPlayer) {
+            return player.selectAudioOrdinal(mediaSource.audioStreams.filterNot { it.isExternal }.indexOf(audioStream))
+        }
         val embeddedStreamIndex = mediaSource.getEmbeddedStreamIndex(audioStream)
         val sortedTrackGroups = player.currentTracks.groups.sortedBy { group ->
             val formatId = group.mediaTrackGroup.getFormat(0).id
@@ -131,6 +134,8 @@ class TrackSelectionHelper(
         }
 
         // Apply selection in player
+        val vlc = viewModel.playerOrNull as? org.jellyfin.mobile.player.vlc.VlcPlayer
+        if (subtitleStream == null && vlc != null) return vlc.disableSubtitles().let { true }
         if (subtitleStream == null) {
             // If no subtitle is selected, simply clear the selection and disable the subtitle renderer
             trackSelector.clearSelectionAndDisableRendererByType(C.TRACK_TYPE_TEXT)
@@ -154,6 +159,9 @@ class TrackSelectionHelper(
             }
 
             SubtitleDeliveryMethod.EMBED -> {
+                if (vlc != null) {
+                    return vlc.selectSubtitleOrdinal(mediaSource.subtitleStreams.filterNot { it.isExternal }.indexOf(subtitleStream))
+                }
                 // For embedded subtitles, we can match by the index of this stream in all embedded streams.
                 val embeddedStreamIndex = mediaSource.getEmbeddedStreamIndex(subtitleStream)
                 val subtitleGroup = player.currentTracks.groups.getOrNull(embeddedStreamIndex) ?: return false
@@ -162,6 +170,7 @@ class TrackSelectionHelper(
             }
 
             SubtitleDeliveryMethod.EXTERNAL -> {
+                if (vlc != null) return vlc.selectExternalSubtitle("${ExternalSubtitleStream.ID_PREFIX}${subtitleStream.index}")
                 // For external subtitles, we can simply match the ID that we set when creating the player media source.
                 for (group in player.currentTracks.groups) {
                     val formatId = group.getTrackFormat(0).id ?: continue

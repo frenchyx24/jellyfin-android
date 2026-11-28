@@ -71,6 +71,11 @@ object PlaybackPrefs {
 
     const val DIALOGUE_GAIN_MB = 600
 
+    /** Playback engine: libVLC (default, plays almost everything) or ExoPlayer (fallback). */
+    var vlcEngine: Boolean
+        get() = prefs.getBoolean("engine_vlc", true)
+        set(value) = prefs.edit { putBoolean("engine_vlc", value) }
+
     var dialogueBoost: Boolean
         get() = prefs.getBoolean("dialogue_boost", false)
         set(value) = prefs.edit { putBoolean("dialogue_boost", value) }

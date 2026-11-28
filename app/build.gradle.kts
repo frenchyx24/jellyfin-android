@@ -41,6 +41,8 @@ android {
         versionCode = getVersionCode(versionName!!)
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        // libVLC ships ~25 MB of native code per ABI: phones only need the two ARM ones.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         manifestPlaceholders["appAuthRedirectScheme"] = "fr.miracloud.nflix"
         buildConfigField("String", "NFLIX_SERVER_URL", "\"https://nflix.miracloud.fr\"")
         buildConfigField("String", "MIRA_ISSUER", "\"https://auth.miracloud.fr/application/o/nflix-android/\"")
@@ -75,6 +77,7 @@ android {
     // Library metadata in META-INF is not covered by the v1 JAR signature (apksigner warns).
     // None of it is read at runtime; META-INF/services stays for ServiceLoader.
     packaging {
+        jniLibs.pickFirsts += "lib/*/libc++_shared.so"
         resources {
             excludes += listOf(
                 "META-INF/*.version",
@@ -240,6 +243,7 @@ dependencies {
     implementation(libs.androidx.media)
     implementation(libs.androidx.mediarouter)
     implementation(libs.bundles.androidx.media3)
+    implementation(libs.videolan.libvlc)
     proprietaryImplementation(libs.androidx.media3.cast)
     proprietaryImplementation(libs.bundles.playservices)
     playImplementation(libs.androidx.media3.cast)

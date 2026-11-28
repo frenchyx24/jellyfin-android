@@ -209,6 +209,24 @@ class DeviceProfileBuilder(
         }
     }
 
+    /**
+     * libVLC plays nearly every container, codec and subtitle format: direct play everything,
+     * keep the regular transcoding profiles for bitrate limits and server-side fallback.
+     */
+    fun getVlcProfile(): DeviceProfile = getDeviceProfile().copy(
+        name = "Nflix Android (VLC)",
+        directPlayProfiles = listOf(
+            DirectPlayProfile(type = DlnaProfileType.VIDEO, container = ""),
+            DirectPlayProfile(type = DlnaProfileType.AUDIO, container = ""),
+        ),
+        containerProfiles = emptyList(),
+        codecProfiles = emptyList(),
+        subtitleProfiles = buildList {
+            EXTERNAL_PLAYER_SUBTITLES.distinct().mapTo(this) { format -> SubtitleProfile(format = format, method = SubtitleDeliveryMethod.EMBED) }
+            EXTERNAL_PLAYER_SUBTITLES.distinct().mapTo(this) { format -> SubtitleProfile(format = format, method = SubtitleDeliveryMethod.EXTERNAL) }
+        },
+    )
+
     fun getExternalPlayerProfile(): DeviceProfile = DeviceProfile(
         name = EXTERNAL_PLAYER_PROFILE_NAME,
         directPlayProfiles = listOf(
