@@ -117,6 +117,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         // Observe ViewModel
         viewModel.player.observe(this) { player ->
             playerView.player = player
+            if (player is org.jellyfin.mobile.player.vlc.VlcPlayer) attachVlcLayout(player)
             player?.addListener(pauseStateListener)
             updatePauseScreen()
             // Automatically close fragment, unless we're in PiP mode
@@ -633,5 +634,21 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     fun setPlayerMenuHelper(menuHelper: PlayerMenuHelper) {
         viewModel.setPlayerMenuHelper(menuHelper)
+    }
+
+    /**
+     * libVLC draws into its own layout (video + subtitles surfaces) placed in PlayerView's content
+     * frame; PlayerView's own surface and black shutter are hidden so they cannot cover it.
+     */
+    private fun attachVlcLayout(player: org.jellyfin.mobile.player.vlc.VlcPlayer) {
+        playerView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+        playerView.videoSurfaceView?.visibility = android.view.View.GONE
+        val frame = playerView.findViewById<android.view.ViewGroup>(androidx.media3.ui.R.id.exo_content_frame) ?: return
+        val existing = (0 until frame.childCount).map { frame.getChildAt(it) }
+            .filterIsInstance<org.videolan.libvlc.util.VLCVideoLayout>().firstOrNull()
+        val layout = existing ?: org.videolan.libvlc.util.VLCVideoLayout(requireContext()).also {
+            frame.addView(it, 0, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        player.attachLayout(layout)
     }
 }

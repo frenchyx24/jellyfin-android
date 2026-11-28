@@ -84,6 +84,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     private var knownSpuIds = emptySet<Int>()
 
     private var videoView: View? = null
+    /** VLC's own video layout (surface + subtitles), used instead of PlayerView's surface. */
+    private var layout: org.videolan.libvlc.util.VLCVideoLayout? = null
     private var subtitlesView: SurfaceView? = null
     private val layoutListener = View.OnLayoutChangeListener { v, l, t, r, b, _, _, _, _ ->
         if (r - l > 0 && b - t > 0) mp.vlcVout.setWindowSize(r - l, b - t)
@@ -254,7 +256,17 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         return Futures.immediateVoidFuture()
     }
 
+    /** Renders into VLC's own layout; PlayerView's surface is then ignored. */
+    fun attachLayout(target: org.videolan.libvlc.util.VLCVideoLayout) {
+        if (layout === target) return
+        detachVideo()
+        layout = target
+        mp.attachViews(target, null, true, false)
+        mp.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+    }
+
     override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> {
+        if (layout != null) return Futures.immediateVoidFuture()
         detachVideo()
         val vout = mp.vlcVout
         when (videoOutput) {
@@ -281,6 +293,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     }
 
     override fun handleClearVideoOutput(videoOutput: Any?): ListenableFuture<*> {
+        if (layout != null) return Futures.immediateVoidFuture()
         detachVideo()
         return Futures.immediateVoidFuture()
     }
@@ -458,6 +471,11 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     }
 
     private fun detachVideo() {
+        if (layout != null) {
+            runCatching { mp.detachViews() }
+            layout = null
+            return
+        }
         val vout = mp.vlcVout
         if (vout.areViewsAttached()) runCatching { vout.detachViews() }
         videoView?.removeOnLayoutChangeListener(layoutListener)
