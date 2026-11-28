@@ -78,6 +78,8 @@ android {
     // None of it is read at runtime; META-INF/services stays for ServiceLoader.
     packaging {
         jniLibs.pickFirsts += "lib/*/libc++_shared.so"
+        // Compressed native libs: libVLC would otherwise add ~100 MB to the APK (store upload limit).
+        jniLibs.useLegacyPackaging = true
         resources {
             excludes += listOf(
                 "META-INF/*.version",
