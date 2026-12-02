@@ -132,6 +132,8 @@ class NflixAppFragment : Fragment() {
         // Signed in: the alerts worker runs every 15 min (Android minimum), like Mira Connect.
         org.jellyfin.mobile.nflix.alerts.NflixAlerts.createChannel(requireContext())
         org.jellyfin.mobile.nflix.alerts.NflixAlerts.schedule(requireContext())
+        // Instant notifications (opt-in): (re)starts the ntfy service, which re-registers its topic.
+        org.jellyfin.mobile.nflix.push.NflixPushService.start(requireContext())
     }
 
     /**

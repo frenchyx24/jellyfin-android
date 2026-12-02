@@ -400,7 +400,10 @@ fun AlertSettingsScreen() {
             item {
                 Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp, bottom = 12.dp)) {
                     Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                    Text("Vérifiées environ toutes les 15 minutes", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+                    Text(
+                        if (org.jellyfin.mobile.nflix.push.PushState.enabled(context)) "Reçues en direct" else "Vérifiées environ toutes les 15 minutes",
+                        style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
+                    )
                 }
             }
             if (!allowed) item {
@@ -415,6 +418,7 @@ fun AlertSettingsScreen() {
                     }
                 }
             }
+            item(key = "instant-$version") { InstantPushCard(deps) }
             item(key = "master-$version") {
                 SettingSwitch("Alertes Nflix", "Toutes les notifications de l'app", deps.alertPrefs.masterEnabled) { deps.alertPrefs.masterEnabled = it }
             }
@@ -452,3 +456,57 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, ena
         Switch(checked, null, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red))
     }
 }
+
+/** Instant notifications (ntfy): opt-in switch, live status and the battery exemption. */
+@Composable
+private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var enabled by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushState.enabled(context)) }
+    var exempt by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushBattery.exempt(context)) }
+    var status by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushState.connection) }
+    @Suppress("DEPRECATION") val lifecycle = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) exempt = org.jellyfin.mobile.nflix.push.PushBattery.exempt(context)
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(enabled) {
+        while (true) {
+            status = org.jellyfin.mobile.nflix.push.PushState.connection
+            kotlinx.coroutines.delay(1_000)
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
+            val next = !enabled
+            enabled = next
+            scope.launch { org.jellyfin.mobile.nflix.push.NflixPush.setEnabled(context, next, deps.session.accessToken) }
+        }) {
+            Column(Modifier.weight(1f)) {
+                Text("Notifications instantanées", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (enabled) "État : $status" else "Alertes en quelques secondes au lieu de 15 minutes. Serveur Mira, sans Google.",
+                    style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
+                )
+            }
+            Switch(enabled, null, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red))
+        }
+        if (enabled && !exempt) {
+            Text(
+                "Pour ne rien manquer quand le téléphone dort, laissez Nflix fonctionner en arrière-plan. Touchez ici puis choisissez « Autoriser ».",
+                style = MaterialTheme.typography.bodySmall, color = Nflix.Warning,
+                modifier = Modifier.padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).clickable { org.jellyfin.mobile.nflix.push.PushBattery.requestExemption(context) }.padding(vertical = 6.dp),
+            )
+        }
+        if (enabled) {
+            Text(
+                "Une petite notification discrète indique que le service tourne ; vous pouvez masquer sa catégorie dans les réglages Android.",
+                style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(top = 6.dp),
+            )
+        }
+    }
+}
+

@@ -102,6 +102,8 @@ class MainViewModel(
     fun signOut() {
         _webMode.value = false
         viewModelScope.launch {
+            // Drop the private push topic while the token is still valid on the server.
+            runCatching { org.jellyfin.mobile.nflix.push.NflixPush.onSignOut(getApplication(), nflixSession.accessToken) }
             apiClientController.signOutCurrentUser()
             nflixSession.clear()
             org.jellyfin.mobile.nflix.alerts.NflixAlerts.cancel(getApplication())

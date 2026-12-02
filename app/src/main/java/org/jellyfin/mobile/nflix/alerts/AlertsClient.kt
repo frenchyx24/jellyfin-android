@@ -26,6 +26,8 @@ enum class AlertKind(val wire: String, val label: String, val description: Strin
     Announced("episode_announced", "Épisodes annoncés", "Quand un nouvel épisode d'une série suivie est programmé."),
     Achievement("achievement", "Succès débloqués", "Quand vous débloquez un badge ou terminez une quête."),
     Chat("family_message", "Messages Famille", "Quand un proche vous écrit (silencieux de 22 h à 8 h)."),
+    Announcement("announcement", "Annonces Nflix", "Informations importantes publiées par l'équipe Nflix."),
+    Update("app_update", "Mises à jour de l'app", "Quand une nouvelle version de Nflix est disponible."),
     ;
 
     companion object {

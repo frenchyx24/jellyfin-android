@@ -251,10 +251,26 @@ fun interface LocalAlertSource {
 class LocalAlertSources(val sources: List<LocalAlertSource>)
 
 /** Polls the alerts service, posts notifications and acknowledges what was handled. */
-class NflixAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), KoinComponent {
+class NflixAlertWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = AlertPoller.runForWork(applicationContext)
+}
+
+/**
+ * One alerts pass, shared by the periodic worker and the instant push doorbell. Periodic,
+ * immediate and push runs never overlap: the same alert is never posted twice.
+ */
+object AlertPoller : KoinComponent {
     private val controller: ApiClientController by inject()
     private val client: AlertsClient by inject()
     private val localSources: LocalAlertSources by inject()
+    private val runLock = Mutex()
+
+    suspend fun runForWork(context: Context): androidx.work.ListenableWorker.Result = runLock.withLock { work(context) }
+
+    /** Push doorbell: returns quietly, failures wait for the next doorbell or the 15 min worker. */
+    suspend fun run(context: Context) {
+        runLock.withLock { work(context) }
+    }
 
     private suspend fun currentToken(): String? = try {
         controller.loadSavedUser()?.accessToken?.takeIf { it.isNotBlank() }
@@ -264,12 +280,8 @@ class NflixAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
         null
     }
 
-    /** Periodic and immediate runs never overlap: the same alert is never posted twice. */
-    override suspend fun doWork(): Result = runLock.withLock { work() }
-
-    private suspend fun work(): Result {
-        val token = currentToken() ?: return Result.success()
-        val context = applicationContext
+    private suspend fun work(context: Context): androidx.work.ListenableWorker.Result {
+        val token = currentToken() ?: return androidx.work.ListenableWorker.Result.success()
         val prefs = AlertPrefs(context)
         NflixAlerts.createChannel(context)
         val canNotify = NflixAlerts.canNotify(context)
@@ -280,17 +292,17 @@ class NflixAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             throw cancelled
         } catch (e: AlertsHttpException) {
             Timber.w("Alerts service answered %d", e.code)
-            return if (e.code == 401) Result.success() else Result.retry()
+            return if (e.code == 401) androidx.work.ListenableWorker.Result.success() else androidx.work.ListenableWorker.Result.retry()
         } catch (e: java.io.IOException) {
-            return Result.retry()
+            return androidx.work.ListenableWorker.Result.retry()
         } catch (e: IllegalArgumentException) {
             Timber.w("Alerts answer unreadable")
-            return Result.retry()
+            return androidx.work.ListenableWorker.Result.retry()
         }
         // Master switch off: alerts are consumed silently, like a disabled kind.
         val plan = AlertDispatch.plan(remote, { prefs.isEnabled(it) }, canNotify, prefs.posted(), now)
         // Signed out meanwhile: post nothing for the previous account.
-        if (currentToken() != token) return Result.success()
+        if (currentToken() != token) return androidx.work.ListenableWorker.Result.success()
         val posted = plan.notify.filter { NflixAlerts.post(context, it) }.map { it.id }
         prefs.markPosted(posted)
         val handled = plan.ack + posted
@@ -318,10 +330,7 @@ class NflixAlertWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
         }
         prefs.lastRun = now
-        return Result.success()
+        return androidx.work.ListenableWorker.Result.success()
     }
 
-    private companion object {
-        val runLock = Mutex()
-    }
 }
