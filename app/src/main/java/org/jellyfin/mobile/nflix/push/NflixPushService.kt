@@ -98,24 +98,7 @@ class NflixPushService : Service(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         createChannel(this)
-        val open = packageManager.getLaunchIntentForPackage(packageName)
-        // Android requires a notification for a foreground service and never lets an app hide it.
-        // Default: silent channel (minimum importance, no badge, sound or vibration, never on the lock
-        // screen), the app name only, swipeable on Android 13+ (the service keeps running); the user
-        // can switch the channel off. The detailed indicator is opt-in (same as Mira Connect 1.2.1).
-        val indicator = PushState.showIndicator(this)
-        val notification = NotificationCompat.Builder(this, if (indicator) CHANNEL_INDICATOR else CHANNEL_SILENT)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setPriority(NotificationCompat.PRIORITY_MIN).setShowWhen(false).setSilent(true)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE).setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
-            .apply {
-                if (indicator) setContentTitle("Réception Nflix active").setContentText("Alertes reçues en direct.")
-                else setContentTitle("Nflix")
-                if (open != null) setContentIntent(PendingIntent.getActivity(this@NflixPushService, 41, open,
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
-            }
-            .build()
+        val notification = buildNotification(this)
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         try {
             ServiceCompat.startForeground(this, ID_SERVICE, notification, type)
@@ -332,9 +315,10 @@ class NflixPushService : Service(), KoinComponent {
             } finally {
                 runCatching { if (wake?.isHeld == true) wake.release() }
                 // A bell that came after the last check is not lost.
+                val self = coroutineContext[Job]
                 main.post {
-                    ringJob = null
-                    if (ringAgain && !destroyed) ring()
+                    if (ringJob === self) ringJob = null
+                    if (ringJob == null && ringAgain && !destroyed) ring()
                 }
             }
         }
@@ -389,11 +373,35 @@ class NflixPushService : Service(), KoinComponent {
             })
         }
 
-        /** Re-posts the service notification on the chosen channel (indicator switched on or off). */
+        fun buildNotification(context: Context): android.app.Notification {
+            val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            // Android requires a notification for a foreground service and never lets an app hide it.
+            // Default: silent channel (minimum importance, no badge, sound or vibration, never on the lock
+            // screen), the app name only, swipeable on Android 13+ (the service keeps running); the user
+            // can switch the channel off. The detailed indicator is opt-in (same as Mira Connect 1.2.1).
+            val indicator = PushState.showIndicator(context)
+            return NotificationCompat.Builder(context, if (indicator) CHANNEL_INDICATOR else CHANNEL_SILENT)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setPriority(NotificationCompat.PRIORITY_MIN).setShowWhen(false).setSilent(true)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE).setVisibility(NotificationCompat.VISIBILITY_SECRET)
+                .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
+                .apply {
+                    if (indicator) setContentTitle("Réception Nflix active").setContentText("Alertes reçues en direct.")
+                    else setContentTitle("Nflix")
+                    if (open != null) setContentIntent(PendingIntent.getActivity(context, 41, open,
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                }
+                .build()
+        }
+
+        /** Re-posts the live service notification on the chosen channel, without touching the socket. */
         fun refreshNotification(context: Context) {
-            if (PushState.enabled(context)) {
-                context.stopService(Intent(context, NflixPushService::class.java))
-                start(context)
+            if (!PushState.enabled(context)) return
+            createChannel(context)
+            try {
+                androidx.core.app.NotificationManagerCompat.from(context).notify(ID_SERVICE, buildNotification(context))
+            } catch (_: SecurityException) {
+                // Notifications not allowed: nothing to update.
             }
         }
 

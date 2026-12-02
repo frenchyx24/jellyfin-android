@@ -521,7 +521,7 @@ private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
                     .clickable { org.jellyfin.mobile.nflix.push.NflixPushService.openChannelSettings(context) }.padding(vertical = 6.dp),
             )
             Text(
-                "Désactivez « Service de réception » dans les réglages Android : les alertes continuent d'arriver.",
+                "Désactivez « Service de réception » dans les réglages Android : les alertes continuent d'arriver. Sur Android 12 et avant, Android peut afficher sa propre mention « en arrière-plan ».",
                 style = MaterialTheme.typography.labelSmall, color = Nflix.Muted,
             )
         }
