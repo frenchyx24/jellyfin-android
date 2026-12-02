@@ -55,8 +55,6 @@ import java.util.concurrent.TimeUnit
 class NflixPushService : Service(), KoinComponent {
     private val controller: ApiClientController by inject()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val client = OkHttpClient.Builder().pingInterval(30, TimeUnit.SECONDS)
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
 
     // Socket state is only touched on the main thread (listener callbacks hop with post()).
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -70,12 +68,24 @@ class NflixPushService : Service(), KoinComponent {
     private var generation = 0
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var registering: Job? = null
+    private var destroyed = false
+    private var openedAt = 0L
+    private var lastScreenWake = 0L
+    private var ringJob: Job? = null
+    @Volatile private var ringAgain = false
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            // Screen back on: the radio may have slept; do not trust the socket, refetch at once.
-            main.post { reconnectNow() }
-            ring()
+            // Screen back on: the radio may have slept. Refetch at once, and reconnect only a socket
+            // that is not open or has been silent; debounced so unlocks do not storm the servers.
+            main.post {
+                if (destroyed) return@post
+                val now = System.currentTimeMillis()
+                if (now - lastScreenWake < SCREEN_DEBOUNCE_MS) return@post
+                lastScreenWake = now
+                if (!opened || now - lastFrameAt > SCREEN_SILENT_MS) reconnectNow(resetBackoff = true)
+                ring()
+            }
         }
     }
 
@@ -96,23 +106,32 @@ class NflixPushService : Service(), KoinComponent {
             }
             .build()
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
-        ServiceCompat.startForeground(this, ID_SERVICE, notification, type)
+        try {
+            ServiceCompat.startForeground(this, ID_SERVICE, notification, type)
+        } catch (error: Exception) {
+            // Background/sticky restart refused (Android 12+ without the battery exemption): quit
+            // cleanly; the app, the boot receiver or the watchdog start it again later.
+            Timber.w("Nflix push foreground refused: %s", error.javaClass.simpleName)
+            destroyed = true
+            stopSelf()
+            return
+        }
         val connectivity = getSystemService(ConnectivityManager::class.java)
         networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                main.post { reconnectNow() }
+                // Also called right after registration: a socket already open stays as it is.
+                main.post { if (!destroyed && !opened) reconnectNow(resetBackoff = true) }
             }
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
-            addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(this, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         startWatchdog()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!PushState.enabled(this)) {
+        if (destroyed || !PushState.enabled(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -130,14 +149,16 @@ class NflixPushService : Service(), KoinComponent {
         registering = scope.launch {
             val token = currentToken()
             if (token == null) {
+                // Signed out: nothing to listen to.
                 PushState.setConnection("hors connexion")
+                main.post { stopSelf() }
                 return@launch
             }
             try {
                 val (url, topic) = PushApi.register(this@NflixPushService, token)
                 val changed = topic != PushState.topic(this@NflixPushService) || url != PushState.ntfyUrl(this@NflixPushService)
                 PushState.saveRegistration(this@NflixPushService, url, topic)
-                main.post { if (changed || socket == null) reconnectNow() }
+                main.post { if (!destroyed && (changed || socket == null)) reconnectNow(resetBackoff = false) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: PushHttpException) {
@@ -151,8 +172,9 @@ class NflixPushService : Service(), KoinComponent {
         }
     }
 
-    private fun reconnectNow() {
-        backoffMs = PushProtocol.MIN_BACKOFF
+    private fun reconnectNow(resetBackoff: Boolean) {
+        if (destroyed) return
+        if (resetBackoff) backoffMs = PushProtocol.MIN_BACKOFF
         reconnect?.cancel()
         generation++
         socket?.cancel()
@@ -161,7 +183,7 @@ class NflixPushService : Service(), KoinComponent {
     }
 
     private fun connect() {
-        if (socket != null) return
+        if (destroyed || socket != null) return
         val topic = PushState.topic(this)
         if (!PushProtocol.validTopic(topic)) {
             ensureRegistered()
@@ -179,8 +201,8 @@ class NflixPushService : Service(), KoinComponent {
                 main.post {
                     if (current != generation) return@post
                     opened = true
-                    lastFrameAt = System.currentTimeMillis()
-                    backoffMs = PushProtocol.MIN_BACKOFF
+                    openedAt = System.currentTimeMillis()
+                    lastFrameAt = openedAt
                     PushState.setConnection("connecté")
                 }
             }
@@ -197,6 +219,11 @@ class NflixPushService : Service(), KoinComponent {
                 }
             }
 
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                main.post { scheduleReconnect(current) }
+            }
+
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 main.post { scheduleReconnect(current) }
             }
@@ -204,21 +231,17 @@ class NflixPushService : Service(), KoinComponent {
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val code = response?.code
                 main.post {
-                    if (code == 403 || code == 404) {
-                        // Topic revoked or unknown: drop it and register again.
-                        PushState.clearRegistration(this@NflixPushService)
-                        if (current == generation) socket = null
-                        ensureRegistered()
-                    } else {
-                        scheduleReconnect(current)
-                    }
+                    if (current != generation) return@post
+                    // Topic revoked or unknown: drop it; the next connect (after the backoff) registers again.
+                    if (code == 403 || code == 404) PushState.clearRegistration(this@NflixPushService)
+                    scheduleReconnect(current)
                 }
             }
         })
     }
 
     private fun scheduleReconnect(current: Int) {
-        if (current != generation) return
+        if (destroyed || current != generation) return
         socket = null
         opened = false
         PushState.setConnection("reconnexion…")
@@ -237,13 +260,16 @@ class NflixPushService : Service(), KoinComponent {
             while (isActive) {
                 delay(WATCHDOG_MS)
                 main.post {
+                    if (destroyed) return@post
                     val now = System.currentTimeMillis()
+                    // Backoff resets only once a socket proved stable, never on a bare open.
+                    if (opened && now - openedAt > STABLE_MS) backoffMs = PushProtocol.MIN_BACKOFF
                     val stuck = socket != null && !opened && now - connectStartedAt > PushProtocol.OPEN_TIMEOUT_MS
                     val zombie = socket != null && opened && PushProtocol.isZombie(lastFrameAt, now)
                     when {
                         stuck || zombie -> {
                             Timber.i("Nflix push socket %s, reconnecting", if (zombie) "silent" else "stuck")
-                            reconnectNow()
+                            reconnectNow(resetBackoff = false)
                         }
                         socket == null && reconnect?.isActive != true && registering?.isActive != true -> connect()
                     }
@@ -254,11 +280,20 @@ class NflixPushService : Service(), KoinComponent {
 
     /** Doorbell: fetch alerts from the API under a short wake lock. The ntfy body is never trusted. */
     private fun ring() {
+        if (destroyed) return
+        // Coalesced: a burst of doorbells gives one poll, plus one more if a bell came during it.
+        if (ringJob?.isActive == true) {
+            ringAgain = true
+            return
+        }
         val wake = getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nflix:push-doorbell")?.apply { acquire(WAKE_MS) }
-        scope.launch {
+        ringJob = scope.launch {
             try {
-                AlertPoller.run(applicationContext)
+                do {
+                    ringAgain = false
+                    AlertPoller.run(applicationContext)
+                } while (ringAgain)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -274,6 +309,8 @@ class NflixPushService : Service(), KoinComponent {
     }.getOrNull()
 
     override fun onDestroy() {
+        destroyed = true
+        main.removeCallbacksAndMessages(null)
         generation++
         socket?.cancel()
         socket = null
@@ -289,6 +326,15 @@ class NflixPushService : Service(), KoinComponent {
         private const val ID_SERVICE = 7501
         private const val WATCHDOG_MS = 30_000L
         private const val WAKE_MS = 15_000L
+        private const val STABLE_MS = 60_000L
+        private const val SCREEN_DEBOUNCE_MS = 30_000L
+        private const val SCREEN_SILENT_MS = 30_000L
+
+        /** One client for every service instance (no thread pools left behind); ntfy keepalive is 25 s. */
+        private val client: OkHttpClient by lazy {
+            OkHttpClient.Builder().pingInterval(60, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS).readTimeout(0, TimeUnit.MILLISECONDS).build()
+        }
 
         fun createChannel(context: Context) {
             context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
@@ -344,23 +390,54 @@ class PushWatchdog(context: Context, params: WorkerParameters) : CoroutineWorker
     }
 }
 
-/** Turns instant notifications on or off (registration with the backend on enable, removal on disable). */
+/**
+ * Turns instant notifications on or off. Changes run one at a time in an app-wide scope, so a
+ * fast toggle or leaving the screen never leaves the phone and the server out of step.
+ */
 object NflixPush {
-    suspend fun setEnabled(context: Context, enabled: Boolean, token: String?) {
-        PushState.setEnabled(context, enabled)
-        if (enabled) {
-            NflixPushService.start(context)
-        } else {
-            NflixPushService.stop(context)
-            if (token != null) PushApi.unregister(context, token)
-            PushState.clearRegistration(context)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lock = kotlinx.coroutines.sync.Mutex()
+
+    /** Not offered in the Google Play build (store policy on long-running services). */
+    val available: Boolean get() = org.jellyfin.mobile.BuildConfig.STORE_UPDATES
+
+    fun setEnabled(context: Context, enabled: Boolean, token: String?) {
+        val app = context.applicationContext
+        scope.launch {
+            lock.withLockCompat {
+                PushState.setEnabled(app, enabled)
+                if (enabled) {
+                    main { NflixPushService.start(app) }
+                } else {
+                    main { NflixPushService.stop(app) }
+                    if (token != null) kotlinx.coroutines.withTimeoutOrNull(5_000) { PushApi.unregister(app, token) }
+                    PushState.clearRegistration(app)
+                }
+            }
         }
     }
 
-    /** Sign-out: the topic belongs to the account, never keep it for the next one. */
-    suspend fun onSignOut(context: Context, token: String?) {
-        if (PushState.topic(context) != null && token != null) PushApi.unregister(context, token)
-        PushState.clearRegistration(context)
-        NflixPushService.stop(context)
+    /**
+     * Sign-out: the topic belongs to the account; the next account opts in again. Fire and forget,
+     * never delays the sign-out (5 s cap on the network call).
+     */
+    fun onSignOut(context: Context, token: String?) {
+        val app = context.applicationContext
+        val hadTopic = PushState.topic(app) != null
+        PushState.setEnabled(app, false)
+        NflixPushService.stop(app)
+        scope.launch {
+            lock.withLockCompat {
+                if (hadTopic && token != null) kotlinx.coroutines.withTimeoutOrNull(5_000) { PushApi.unregister(app, token) }
+                PushState.clearRegistration(app)
+            }
+        }
     }
+
+    private suspend inline fun kotlinx.coroutines.sync.Mutex.withLockCompat(crossinline block: suspend () -> Unit) {
+        lock()
+        try { block() } finally { unlock() }
+    }
+
+    private suspend fun main(block: () -> Unit) = kotlinx.coroutines.withContext(Dispatchers.Main) { block() }
 }

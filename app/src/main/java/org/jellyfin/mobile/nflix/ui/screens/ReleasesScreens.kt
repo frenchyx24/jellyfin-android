@@ -418,7 +418,7 @@ fun AlertSettingsScreen() {
                     }
                 }
             }
-            item(key = "instant-$version") { InstantPushCard(deps) }
+            if (org.jellyfin.mobile.nflix.push.NflixPush.available) item(key = "instant-$version") { InstantPushCard(deps) }
             item(key = "master-$version") {
                 SettingSwitch("Alertes Nflix", "Toutes les notifications de l'app", deps.alertPrefs.masterEnabled) { deps.alertPrefs.masterEnabled = it }
             }
@@ -461,7 +461,6 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, ena
 @Composable
 private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var enabled by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushState.enabled(context)) }
     var exempt by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushBattery.exempt(context)) }
     var status by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushState.connection) }
@@ -483,7 +482,7 @@ private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable {
             val next = !enabled
             enabled = next
-            scope.launch { org.jellyfin.mobile.nflix.push.NflixPush.setEnabled(context, next, deps.session.accessToken) }
+            org.jellyfin.mobile.nflix.push.NflixPush.setEnabled(context, next, deps.session.accessToken)
         }) {
             Column(Modifier.weight(1f)) {
                 Text("Notifications instantanées", style = MaterialTheme.typography.titleSmall)
