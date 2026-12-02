@@ -69,6 +69,10 @@ class NflixPushService : Service(), KoinComponent {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var registering: Job? = null
     private var destroyed = false
+    private var lastStartId = 0
+    /** Network the current socket was opened on; a different default network means reconnect now. */
+    private var socketNetwork: Network? = null
+    private var defaultNetwork: Network? = null
     private var openedAt = 0L
     private var lastScreenWake = 0L
     private var ringJob: Job? = null
@@ -119,8 +123,24 @@ class NflixPushService : Service(), KoinComponent {
         val connectivity = getSystemService(ConnectivityManager::class.java)
         networkCallback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                // Also called right after registration: a socket already open stays as it is.
-                main.post { if (!destroyed && !opened) reconnectNow(resetBackoff = true) }
+                // Also called right after registration: a socket on this same network stays as it is.
+                main.post {
+                    if (destroyed) return@post
+                    defaultNetwork = network
+                    if (socket == null || (socketNetwork != null && socketNetwork != network)) reconnectNow(resetBackoff = true)
+                    else if (socketNetwork == null) socketNetwork = network
+                }
+            }
+
+            override fun onLost(network: Network) {
+                main.post {
+                    if (destroyed) return@post
+                    if (defaultNetwork == network) defaultNetwork = null
+                    if (socketNetwork == network) {
+                        socketNetwork = null
+                        reconnectNow(resetBackoff = true)
+                    }
+                }
             }
         }.also { callback -> runCatching { connectivity?.registerDefaultNetworkCallback(callback) } }
         val filter = IntentFilter().apply {
@@ -131,6 +151,7 @@ class NflixPushService : Service(), KoinComponent {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (destroyed || !PushState.enabled(this)) {
             stopSelf()
             return START_NOT_STICKY
@@ -151,7 +172,7 @@ class NflixPushService : Service(), KoinComponent {
             if (token == null) {
                 // Signed out: nothing to listen to.
                 PushState.setConnection("hors connexion")
-                main.post { stopSelf() }
+                main.post { stopSelf(lastStartId) }
                 return@launch
             }
             try {
@@ -192,6 +213,7 @@ class NflixPushService : Service(), KoinComponent {
         val base = PushState.ntfyUrl(this).takeIf(PushProtocol::validOrigin) ?: PushState.DEFAULT_NTFY
         val current = ++generation
         opened = false
+        socketNetwork = defaultNetwork
         connectStartedAt = System.currentTimeMillis()
         PushState.setConnection("connexion…")
         val request = Request.Builder().url(PushProtocol.webSocketUrl(base, topic!!, PushState.lastEventId(this)))
@@ -242,6 +264,8 @@ class NflixPushService : Service(), KoinComponent {
 
     private fun scheduleReconnect(current: Int) {
         if (destroyed || current != generation) return
+        // onClosing then onClosed for one close: count it once.
+        if (socket == null && reconnect?.isActive == true) return
         socket = null
         opened = false
         PushState.setConnection("reconnexion…")
@@ -300,6 +324,11 @@ class NflixPushService : Service(), KoinComponent {
                 Timber.w("Nflix push fetch failed: %s", error.javaClass.simpleName)
             } finally {
                 runCatching { if (wake?.isHeld == true) wake.release() }
+                // A bell that came after the last check is not lost.
+                main.post {
+                    ringJob = null
+                    if (ringAgain && !destroyed) ring()
+                }
             }
         }
     }

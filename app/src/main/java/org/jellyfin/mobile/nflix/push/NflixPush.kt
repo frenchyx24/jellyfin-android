@@ -160,7 +160,8 @@ object PushApi {
         val request = Request.Builder()
             .url(AlertsClient.BASE + "/api/nflix/push/register?deviceId=" + PushState.deviceId(context))
             .header("X-Nflix-Token", token).delete().build()
-        runCatching { http.newCall(request).execute().close() }
+        // Real 5 s cap: never blocks the toggle lock behind a slow network.
+        runCatching { http.newCall(request).apply { timeout().timeout(5, TimeUnit.SECONDS) }.execute().close() }
     }
 }
 

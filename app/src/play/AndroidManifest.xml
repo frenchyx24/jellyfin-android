@@ -5,6 +5,13 @@
 
     <!-- Google Play restricts this permission: the Play build only links to the battery settings list. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <!-- Instant notifications are not part of the Play build (store policy on long-running services). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+
+    <application>
+        <service android:name="org.jellyfin.mobile.nflix.push.NflixPushService" tools:node="remove" />
+        <receiver android:name="org.jellyfin.mobile.nflix.push.NflixPushBootReceiver" tools:node="remove" />
+    </application>
 
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
