@@ -99,12 +99,19 @@ class NflixPushService : Service(), KoinComponent {
         super.onCreate()
         createChannel(this)
         val open = packageManager.getLaunchIntentForPackage(packageName)
-        val notification = NotificationCompat.Builder(this, CHANNEL_SERVICE)
+        // Android requires a notification for a foreground service and never lets an app hide it.
+        // Default: silent channel (minimum importance, no badge, sound or vibration, never on the lock
+        // screen), the app name only, swipeable on Android 13+ (the service keeps running); the user
+        // can switch the channel off. The detailed indicator is opt-in (same as Mira Connect 1.2.1).
+        val indicator = PushState.showIndicator(this)
+        val notification = NotificationCompat.Builder(this, if (indicator) CHANNEL_INDICATOR else CHANNEL_SILENT)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Notifications instantanées actives")
-            .setContentText("Nflix reçoit vos alertes en direct.")
-            .setPriority(NotificationCompat.PRIORITY_MIN).setOngoing(true).setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_MIN).setShowWhen(false).setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE).setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .apply {
+                if (indicator) setContentTitle("Réception Nflix active").setContentText("Alertes reçues en direct.")
+                else setContentTitle("Nflix")
                 if (open != null) setContentIntent(PendingIntent.getActivity(this@NflixPushService, 41, open,
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             }
@@ -351,7 +358,8 @@ class NflixPushService : Service(), KoinComponent {
     }
 
     companion object {
-        const val CHANNEL_SERVICE = "nflix_push_service"
+        const val CHANNEL_SILENT = "nflix_push_silent"
+        const val CHANNEL_INDICATOR = "nflix_push_indicator"
         private const val ID_SERVICE = 7501
         private const val WATCHDOG_MS = 30_000L
         private const val WAKE_MS = 15_000L
@@ -366,10 +374,37 @@ class NflixPushService : Service(), KoinComponent {
         }
 
         fun createChannel(context: Context) {
-            context.getSystemService(NotificationManager::class.java)?.createNotificationChannel(
-                NotificationChannel(CHANNEL_SERVICE, "Notifications instantanées (service)", NotificationManager.IMPORTANCE_MIN)
-                    .apply { description = "Indique que Nflix écoute vos alertes en direct. Vous pouvez masquer cette catégorie." },
-            )
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_SILENT, "Service de réception (silencieux)",
+                NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Exigé par Android pour recevoir les alertes Nflix en direct. Vous pouvez désactiver cette catégorie : la réception continue."
+                setShowBadge(false); setSound(null, null); enableVibration(false); enableLights(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_SECRET
+            })
+            manager.createNotificationChannel(NotificationChannel(CHANNEL_INDICATOR, "Indicateur de réception",
+                NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Affiche l'état de la réception (option des notifications Nflix)."
+                setShowBadge(false); setSound(null, null); enableVibration(false)
+                lockscreenVisibility = android.app.Notification.VISIBILITY_SECRET
+            })
+        }
+
+        /** Re-posts the service notification on the chosen channel (indicator switched on or off). */
+        fun refreshNotification(context: Context) {
+            if (PushState.enabled(context)) {
+                context.stopService(Intent(context, NflixPushService::class.java))
+                start(context)
+            }
+        }
+
+        /** Android settings of the silent channel: the user can switch it off, reception continues. */
+        fun openChannelSettings(context: Context) {
+            createChannel(context)
+            val intent = Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL_SILENT)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
         }
 
         /** Starts (or nudges) the service when instant notifications are on. Never throws. */

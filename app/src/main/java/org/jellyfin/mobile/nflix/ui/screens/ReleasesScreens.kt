@@ -501,9 +501,28 @@ private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
             )
         }
         if (enabled) {
+            var indicator by remember { mutableStateOf(org.jellyfin.mobile.nflix.push.PushState.showIndicator(context)) }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 10.dp).clickable {
+                indicator = !indicator
+                org.jellyfin.mobile.nflix.push.PushState.setShowIndicator(context, indicator)
+                org.jellyfin.mobile.nflix.push.NflixPushService.refreshNotification(context)
+            }) {
+                Column(Modifier.weight(1f)) {
+                    Text("Afficher l'indicateur", style = MaterialTheme.typography.bodyMedium)
+                    Text("Notification d'état de la réception. Désactivé : Android garde une entrée silencieuse, jamais sur l'écran verrouillé.",
+                        style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+                }
+                Switch(indicator, null, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red))
+            }
             Text(
-                "Une petite notification discrète indique que le service tourne ; vous pouvez masquer sa catégorie dans les réglages Android.",
-                style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(top = 6.dp),
+                "Masquer complètement",
+                style = MaterialTheme.typography.labelLarge, color = Nflix.Red,
+                modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp))
+                    .clickable { org.jellyfin.mobile.nflix.push.NflixPushService.openChannelSettings(context) }.padding(vertical = 6.dp),
+            )
+            Text(
+                "Désactivez « Service de réception » dans les réglages Android : les alertes continuent d'arriver.",
+                style = MaterialTheme.typography.labelSmall, color = Nflix.Muted,
             )
         }
     }

@@ -73,6 +73,10 @@ object PushState {
         remove(KEY_URL); remove(KEY_TOPIC); remove(KEY_LAST_EVENT)
     }
 
+    /** Detailed "Réception Nflix active" notification instead of the silent one (off by default). */
+    fun showIndicator(context: Context): Boolean = prefs(context).getBoolean("show_indicator", false)
+    fun setShowIndicator(context: Context, value: Boolean) = prefs(context).edit(commit = true) { putBoolean("show_indicator", value) }
+
     fun lastEventId(context: Context): String? = prefs(context).getString(KEY_LAST_EVENT, null)
     fun setLastEventId(context: Context, id: String) = prefs(context).edit { putString(KEY_LAST_EVENT, id) }
 
