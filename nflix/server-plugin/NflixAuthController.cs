@@ -108,6 +108,12 @@ public sealed class NflixAuthController : ControllerBase
             return StatusCode(StatusCodes.Status403Forbidden, new { Message = "Votre abonnement Mira ne donne pas accès à Nflix." });
         }
 
+        // Nflix Family 1.6 profiles without account ("nfp." users) never open through Mira sign-in.
+        if (identity.Username.StartsWith("nfp.", StringComparison.OrdinalIgnoreCase))
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { Message = "Ce nom est réservé aux profils Nflix." });
+        }
+
         var user = _userManager.GetUserByName(identity.Username);
         if (user is null)
         {

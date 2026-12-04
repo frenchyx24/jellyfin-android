@@ -142,6 +142,12 @@ public static class MiraDirectory
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // jellyfin id -> avatar value
         foreach (var user in users.GetUsers())
         {
+            // Family profiles without account are never linked to a Mira account.
+            if (user.Username.StartsWith("nfp.", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             string? avatar = null;
             if (byName.TryGetValue(user.Username, out var account))
             {
