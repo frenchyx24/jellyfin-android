@@ -204,7 +204,14 @@ data class MetricCatalogue(
 
 /** One condition of a custom badge: metric (+ parameter) reaches threshold. */
 @Immutable
-data class BadgeCondition(val metric: String, val parameter: String? = null, val threshold: Int = 1, val raw: JsonObject? = null)
+data class BadgeCondition(
+    val metric: String,
+    val parameter: String? = null,
+    val threshold: Int = 1,
+    val raw: JsonObject? = null,
+    /** Stable identity of the row in the editor (never sent). */
+    val uid: Long = kotlin.random.Random.nextLong(),
+)
 
 /**
  * A custom badge as the editor sees it: conditions joined by ET (all) or OU (any). Trees deeper than
@@ -270,7 +277,7 @@ data class CustomBadgeDraft(
             // Anything this flat editor cannot express exactly is kept untouched (see toJson).
             val complex = !isLeaf && (
                 operator == null || !(operator.equals("And", true) || operator.equals("Or", true)) ||
-                    children.isEmpty() || conditions.size != children.size ||
+                    children.isEmpty() || children.size > 8 || conditions.size != children.size ||
                     children.any { PJ.str(it, "Operator") != null || PJ.arr(it, "Children").isNotEmpty() }
                 )
             return CustomBadgeDraft(

@@ -216,6 +216,15 @@ private fun AdminSettingsV2(hub: AchievementHub) {
     }
 }
 
+/** A sheet that cannot be swiped away while a save is running (one state for the whole sheet life). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberGuardedSheet(busy: Boolean): androidx.compose.material3.SheetState {
+    val busyNow by androidx.compose.runtime.rememberUpdatedState(busy)
+    val guard = remember { { value: androidx.compose.material3.SheetValue -> !busyNow || value != androidx.compose.material3.SheetValue.Hidden } }
+    return rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = guard)
+}
+
 @Composable
 private fun SettingBlock(title: String, subtitle: String?, content: @Composable () -> Unit) {
     Column(
@@ -309,7 +318,7 @@ private fun BadgeEditorSheet(start: CustomBadgeDraft, catalog: MetricCatalogue, 
     var draft by remember(start) { mutableStateOf(start) }
     var picking by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden })) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberGuardedSheet(busy)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (start.id == null) "Nouveau badge" else "Modifier le badge", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
             // Live preview
@@ -361,12 +370,12 @@ private fun BadgeEditorSheet(start: CustomBadgeDraft, catalog: MetricCatalogue, 
                 }
             }
             draft.conditions.forEachIndexed { index, condition ->
-                ConditionCard(
+                androidx.compose.runtime.key(condition.uid) { ConditionCard(
                     condition, catalog, canRemove = draft.conditions.size > 1,
                     onPickMetric = { picking = index },
                     onChange = { c -> draft = draft.copy(conditions = draft.conditions.toMutableList().also { it[index] = c }, complex = false) },
                     onRemove = { draft = draft.copy(conditions = draft.conditions.filterIndexed { i, _ -> i != index }, complex = false) },
-                )
+                ) }
             }
             if (draft.conditions.size < 8) {
                 OutlinedButton(onClick = { draft = draft.copy(conditions = draft.conditions + BadgeCondition("TotalItemsWatched", null, 10), complex = false) }, modifier = Modifier.fillMaxWidth()) {
@@ -400,7 +409,7 @@ private fun BadgeEditorSheet(start: CustomBadgeDraft, catalog: MetricCatalogue, 
 private fun validateDraft(d: CustomBadgeDraft, catalog: MetricCatalogue): String? = when {
     d.name.isBlank() -> "Donnez un nom au badge."
     d.conditions.any { c -> catalog.find(c.metric)?.parameter != null && c.parameter.isNullOrBlank() } -> "Choisissez une valeur pour chaque condition qui en demande une."
-    d.conditions.any { it.threshold < 1 } -> "Chaque seuil doit être au moins 1."
+    d.conditions.any { it.threshold < 1 && it.metric != "MiraPlanMember" } -> "Chaque seuil doit être au moins 1."
     else -> null
 }
 
@@ -453,7 +462,8 @@ private fun ConditionCard(
                 Text("Au moins", modifier = Modifier.padding(end = 10.dp))
                 var text by remember(condition.metric) { mutableStateOf(condition.threshold.toString()) }
                 OutlinedTextField(
-                    text, { v -> text = v.filter(Char::isDigit).take(7); text.toIntOrNull()?.let { onChange(condition.copy(threshold = it)) } },
+                    // An empty or zero field saves as 0, which the editor refuses: never a stale number.
+                    text, { v -> text = v.filter(Char::isDigit).take(7); onChange(condition.copy(threshold = text.toIntOrNull() ?: 0)) },
                     Modifier.width(120.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = text.toIntOrNull()?.let { it < 1 } ?: true,
                 )
@@ -630,7 +640,7 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
     val zone = ZoneId.systemDefault()
     val metric = catalog.find(draft.metric)
     val days = java.time.Duration.between(draft.start, draft.end).toDays().coerceAtLeast(1)
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden })) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberGuardedSheet(busy)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (start.id == null) "Nouveau défi" else "Modifier le défi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
             OutlinedTextField(draft.title, { draft = draft.copy(title = it.take(80)) }, Modifier.fillMaxWidth(), label = { Text("Titre") }, singleLine = true)
@@ -653,7 +663,7 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
                 Text("À atteindre", modifier = Modifier.padding(end = 10.dp))
                 var targetText by remember { mutableStateOf(draft.target.toString()) }
                 OutlinedTextField(
-                    targetText, { v -> targetText = v.filter(Char::isDigit).take(7); targetText.toIntOrNull()?.let { draft = draft.copy(target = it) } },
+                    targetText, { v -> targetText = v.filter(Char::isDigit).take(7); draft = draft.copy(target = targetText.toIntOrNull() ?: 0) },
                     Modifier.width(120.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     isError = targetText.toIntOrNull()?.let { it < 1 } ?: true,
                 )
@@ -708,6 +718,7 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
                 onClick = {
                     error = when {
                         draft.title.isBlank() -> "Donnez un titre au défi."
+                        draft.target < 1 -> "L'objectif doit être au moins 1."
                         metric?.parameter != null && draft.parameter.isNullOrBlank() -> "Choisissez une valeur pour l'objectif."
                         !draft.end.isAfter(draft.start) -> "La fin doit être après le début."
                         (start.id == null || draft.end != start.end) && draft.end.isBefore(OffsetDateTime.now()) -> "Ce défi serait déjà terminé."
