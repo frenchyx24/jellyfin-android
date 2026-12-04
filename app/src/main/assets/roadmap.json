@@ -1,0 +1,535 @@
+{
+  "version": 1,
+  "updated": "2026-12-04",
+  "intro": "Les prochaines nouveautés de Nflix, dans l'ordre où elles arrivent. Chaque fonctionnalité est cochée dès qu'elle est disponible.",
+  "phases": [
+    {
+      "id": 1,
+      "title": "Phase 1",
+      "name": "Le quotidien",
+      "subtitle": "Ce qui sert à chaque visionnage",
+      "items": [
+        {
+          "id": "end-time",
+          "title": "Heure de fin affichée",
+          "description": "« Se termine à 22 h 47 » sur la fiche et dans le lecteur.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "av-sync",
+          "title": "Décalage son et sous-titres",
+          "description": "Resynchroniser quand le son ou les sous-titres sont en avance ou en retard.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "lang-per-series",
+          "title": "Langue par série",
+          "description": "VO ou VF mémorisée séparément pour chaque série.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "season-watched",
+          "title": "Marquer une saison vue",
+          "description": "En un geste, avec annulation.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "drop-series",
+          "title": "Abandonner une série",
+          "description": "La retirer de « Continuer » sans perdre l'historique.",
+          "category": "Accueil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "long-press",
+          "title": "Aperçu au long appui",
+          "description": "Appui long sur une affiche : aperçu, ajout à ma liste, marquer vu.",
+          "category": "Accueil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "new-since-visit",
+          "title": "Nouveautés depuis ma visite",
+          "description": "Pastille et liste de ce qui a été ajouté depuis la dernière ouverture.",
+          "category": "Accueil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "search-history",
+          "title": "Recherches récentes et tendances",
+          "description": "Historique de recherche et recherches populaires du serveur.",
+          "category": "Accueil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "season-progress",
+          "title": "Où j'en suis",
+          "description": "Saisons avec une barre de progression par saison.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "cast-details",
+          "title": "Casting enrichi",
+          "description": "Photo, âge, rôles connus et autres titres disponibles.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "combined-filters",
+          "title": "Filtres combinés",
+          "description": "Genre, année, note, durée, non vu : combinables et enregistrables.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "new-episode-alert",
+          "title": "Nouvel épisode de mes séries",
+          "description": "Notification dès qu'un épisode d'une série suivie arrive.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "request-ready",
+          "title": "Demande disponible",
+          "description": "Notification quand un film demandé est ajouté.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "notif-center",
+          "title": "Centre de notifications",
+          "description": "Historique des notifications dans l'app.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "notif-actions",
+          "title": "Actions rapides",
+          "description": "« Regarder », « Ajouter à ma liste » directement depuis la notification.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "notif-settings",
+          "title": "Réglages par type",
+          "description": "Choisir précisément quelles notifications recevoir.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "report-problem",
+          "title": "Signaler un problème",
+          "description": "Signaler un titre cassé (son, image, sous-titres) à l'administrateur.",
+          "category": "Pratique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "playback-diagnosis",
+          "title": "Diagnostic de lecture",
+          "description": "Comprendre pourquoi ça saccade et proposer une solution.",
+          "category": "Pratique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "auto-pause",
+          "title": "Pause automatique",
+          "description": "Pause quand le casque est retiré ou le téléphone retourné.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "chapter-thumbs",
+          "title": "Chapitres illustrés",
+          "description": "Liste des chapitres avec vignettes pour sauter à une scène.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "history-edit",
+          "title": "Historique modifiable",
+          "description": "Retirer un titre de l'historique ou corriger une progression.",
+          "category": "Pratique",
+          "status": "planned",
+          "version": null
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Phase 2",
+      "name": "Famille, enfants et amis",
+      "subtitle": "Regarder ensemble et en sécurité",
+      "items": [
+        {
+          "id": "anti-spoiler",
+          "title": "Mode anti-spoiler",
+          "description": "Résumés et miniatures des épisodes non vus masqués.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "saga-page",
+          "title": "Fiche des sagas",
+          "description": "Une page par saga avec tous les films et ma progression.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "watch-order",
+          "title": "Ordre de visionnage",
+          "description": "Les sagas dans le bon ordre (sortie ou chronologique).",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "decades",
+          "title": "Catalogue par décennie",
+          "description": "Parcourir les années 70, 80, 90…",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "content-warnings",
+          "title": "Avertissements de contenu",
+          "description": "Violence, peur, langage indiqués sur la fiche.",
+          "category": "Catalogue",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "kids-mode",
+          "title": "Mode enfant dédié",
+          "description": "Interface spéciale enfants : grands visuels, sans recherche libre.",
+          "category": "Enfants",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "kids-tab",
+          "title": "Onglet « Pour les enfants »",
+          "description": "Raccourci vers le catalogue jeunesse sur l'accueil.",
+          "category": "Enfants",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "player-lock",
+          "title": "Verrou enfant du lecteur",
+          "description": "Bloquer l'écran pendant la lecture, déverrouillage par geste.",
+          "category": "Enfants",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "kid-request",
+          "title": "Demande d'autorisation",
+          "description": "Un enfant demande un titre, le parent valide.",
+          "category": "Enfants",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "movie-vote",
+          "title": "Vote du film du soir",
+          "description": "Chacun vote sur son téléphone, le gagnant s'affiche.",
+          "category": "Famille",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "family-calendar",
+          "title": "Calendrier familial",
+          "description": "Les soirées prévues de la famille dans un calendrier.",
+          "category": "Famille",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "friends-feed",
+          "title": "Fil des amis",
+          "description": "Ce que mes amis viennent de finir, avec « moi aussi ».",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "member-reviews",
+          "title": "Avis entre membres",
+          "description": "Un avis court visible par la famille et les amis.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "recommend",
+          "title": "Recommander à un ami",
+          "description": "Envoyer un titre avec un mot, il apparaît chez lui.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "watching-status",
+          "title": "Statut « je regarde »",
+          "description": "Voir qui regarde quoi en ce moment (activable).",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "live-reactions",
+          "title": "Réactions en direct",
+          "description": "Émojis sur la vidéo pendant une soirée commune.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "trakt",
+          "title": "Synchro Trakt / Letterboxd",
+          "description": "Envoyer automatiquement ce que je regarde.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "music-stats",
+          "title": "Statistiques d'écoute",
+          "description": "Artistes, morceaux et heures écoutés, par mois.",
+          "category": "Musique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "synced-lyrics",
+          "title": "Paroles synchronisées",
+          "description": "Mode karaoké plein écran pendant la musique.",
+          "category": "Musique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "grouped-notifs",
+          "title": "Notifications groupées",
+          "description": "Une seule notification résumée au lieu de plusieurs.",
+          "category": "Notifications",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "series-finale",
+          "title": "Fin de série célébrée",
+          "description": "Un écran spécial quand on termine une série, avec stats.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Phase 3",
+      "name": "Fun et extras",
+      "subtitle": "Pour aller plus loin",
+      "items": [
+        {
+          "id": "podcasts",
+          "title": "Podcasts",
+          "description": "S'abonner à des podcasts et les écouter dans Nflix.",
+          "category": "Musique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "book-highlights",
+          "title": "Livres : surlignage",
+          "description": "Surligner et noter des passages, les retrouver.",
+          "category": "Livres",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "soundtrack",
+          "title": "Bande originale du film",
+          "description": "Retrouver la musique d'un film dans Nflix Musique.",
+          "category": "Musique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "blind-test",
+          "title": "Blind test musical",
+          "description": "Deviner des extraits de musiques de films.",
+          "category": "Fun",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "world-map",
+          "title": "Carte du monde des films",
+          "description": "Les pays traversés par mes films, à compléter.",
+          "category": "Fun",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "cinephile-timeline",
+          "title": "Frise de cinéphile",
+          "description": "Années, décennies et genres regardés sur une frise.",
+          "category": "Fun",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "themed-events",
+          "title": "Événements thématiques",
+          "description": "Semaines spéciales (horreur, Disney…) avec sélection et badge.",
+          "category": "Fun",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "collections",
+          "title": "Collections à compléter",
+          "description": "Albums de vignettes (sagas, réalisateurs) à remplir en regardant.",
+          "category": "Fun",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "predictions",
+          "title": "Prédictions entre amis",
+          "description": "Parier sur la fin d'une série, révélé à la fin.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "public-profile",
+          "title": "Profil public partageable",
+          "description": "Une page avec mes badges, stats et films préférés.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "genre-ranking",
+          "title": "Classement par genre",
+          "description": "Qui a vu le plus d'horreur, d'animés, de comédies.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "gift-credits",
+          "title": "Cadeau de crédits",
+          "description": "Offrir des crédits Succès à un membre.",
+          "category": "Social",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "animated-avatars",
+          "title": "Avatars animés",
+          "description": "Avatars de personnages ou animés pour les profils.",
+          "category": "Famille",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "word-definition",
+          "title": "Définition d'un mot",
+          "description": "Toucher un mot des sous-titres pour sa traduction ou sa définition.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "multi-window",
+          "title": "Multifenêtre",
+          "description": "Regarder en écran partagé avec une autre app.",
+          "category": "Appareil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "smart-zoom",
+          "title": "Zoom intelligent",
+          "description": "Remplir l'écran sans couper les sous-titres.",
+          "category": "Lecture",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "haptics",
+          "title": "Retour haptique",
+          "description": "Petites vibrations sur les actions importantes.",
+          "category": "Appareil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "battery-mode",
+          "title": "Mode batterie faible",
+          "description": "Moins d'animations et qualité réduite quand la batterie est basse.",
+          "category": "Appareil",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "speed-test",
+          "title": "Test de débit",
+          "description": "Mesurer la connexion au serveur et conseiller une qualité.",
+          "category": "Pratique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "server-status",
+          "title": "Statut du serveur",
+          "description": "Voir si Nflix est en maintenance ou lent.",
+          "category": "Pratique",
+          "status": "planned",
+          "version": null
+        },
+        {
+          "id": "simple-mode",
+          "title": "Mode très simple",
+          "description": "Interface épurée et grands boutons pour les personnes âgées.",
+          "category": "Appareil",
+          "status": "planned",
+          "version": null
+        }
+      ]
+    }
+  ]
+}

@@ -67,6 +67,7 @@ sealed class Route(val key: String) {
     /** "Mes stats": activity heatmap, records, recap, goals, categories, suggestions, comparisons. */
     data object AchievementStats : Route("achievement-stats")
     data object AchievementAdmin : Route("achievement-admin")
+    data object Roadmap : Route("roadmap")
     data class AchievementCompare(val userId: String) : Route("achievement-compare/$userId")
     data object SeasonPass : Route("season-pass")
 

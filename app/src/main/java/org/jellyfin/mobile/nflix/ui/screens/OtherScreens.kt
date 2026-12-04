@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Report
@@ -152,6 +153,7 @@ fun ProfileScreen() {
         }
         add(ProfileEntry("sync", Icons.Rounded.SyncAlt, "Comptes et playlists", "Importer vos playlists musicales", ProfileAccents.Mira) { navigator.open(Route.SyncAccounts) })
         add(ProfileEntry("releases", Icons.Rounded.CalendarMonth, "Prochaines sorties", "Calendrier des épisodes et films à venir", ProfileAccents.Releases) { navigator.open(Route.Releases) })
+        add(ProfileEntry("roadmap", Icons.Rounded.Map, "Plan d'évolution", "Les prochaines nouveautés de Nflix, phase par phase", ProfileAccents.Badges) { navigator.open(Route.Roadmap) })
     }
     val shortcuts = listOf(
         ProfileEntry("badges", Icons.Rounded.EmojiEvents, "Succès", null, ProfileAccents.Badges) { navigator.open(Route.Badges) },

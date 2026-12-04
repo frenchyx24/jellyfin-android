@@ -1,0 +1,47 @@
+package org.jellyfin.mobile.nflix.data
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+class RoadmapTest {
+    private val shipped = File("src/main/assets/roadmap.json").readText()
+
+    @Test
+    fun shippedPlanHasThreePhasesAndUniqueIds() {
+        val plan = Roadmap.parse(shipped)
+        assertNotNull(plan)
+        plan!!
+        assertEquals(3, plan.phases.size)
+        assertEquals(63, plan.total)
+        val ids = plan.phases.flatMap { p -> p.items.map { it.id } }
+        assertEquals(ids.size, ids.toSet().size)
+        assertTrue(plan.phases.all { p -> p.items.all { it.title.isNotBlank() && it.status in setOf("planned", "in_progress", "done") } })
+        assertEquals(1, plan.currentPhase)
+    }
+
+    @Test
+    fun statusAndProgress() {
+        val plan = Roadmap.parse(
+            """{"phases":[{"id":1,"title":"Phase 1","items":[{"id":"a","title":"A","status":"done","version":"5.11.0"},{"id":"b","title":"B","status":"in_progress"}]},
+               {"id":2,"title":"Phase 2","items":[{"id":"c","title":"C","unknown":1}]}]}""",
+        )!!
+        assertEquals(1, plan.doneCount)
+        assertEquals(1, plan.inProgressCount)
+        assertEquals(1, plan.currentPhase)
+        assertEquals("Ajouté dans la 5.11.0", roadmapStatusLabel(plan.phases[0].items[0]))
+        assertEquals("En cours", roadmapStatusLabel(plan.phases[0].items[1]))
+        assertEquals("Prévu", roadmapStatusLabel(plan.phases[1].items[0]))
+        assertEquals(0.5f, plan.phases[0].progress)
+    }
+
+    @Test
+    fun brokenPlansAreRejected() {
+        assertNull(Roadmap.parse(null))
+        assertNull(Roadmap.parse("<html>"))
+        assertNull(Roadmap.parse("""{"phases":[]}"""))
+    }
+}
