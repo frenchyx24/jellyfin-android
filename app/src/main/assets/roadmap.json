@@ -1,11 +1,419 @@
 {
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-04",
-  "intro": "Les prochaines nouveautés de Nflix, dans l'ordre où elles arrivent. Chaque fonctionnalité est cochée dès qu'elle est disponible.",
+  "intro": "Tout ce qui est déjà arrivé dans Nflix (phases 1 à 4, validées) et les prochaines nouveautés (phases 5 à 7), cochées dès qu'elles sont disponibles.",
   "phases": [
     {
       "id": 1,
       "title": "Phase 1",
+      "name": "Les fondations",
+      "subtitle": "Lecteur, sécurité et démarrage",
+      "items": [
+        {
+          "id": "report-button",
+          "title": "Bouton « Signaler »",
+          "description": "Signaler un souci sur un film, une série, un épisode, un livre ou un album.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "4.5.0"
+        },
+        {
+          "id": "saga-animations",
+          "title": "Animations de saga",
+          "description": "Décors animés sur les pages de grandes sagas (X-wings Star Wars…).",
+          "category": "Fun",
+          "status": "done",
+          "version": "4.5.0"
+        },
+        {
+          "id": "autoplay-next",
+          "title": "Épisodes enchaînés",
+          "description": "L'épisode suivant démarre tout seul, avec bouton « Épisode suivant ».",
+          "category": "Lecture",
+          "status": "done",
+          "version": "4.5.2"
+        },
+        {
+          "id": "skip-intro",
+          "title": "Passer l'intro et l'outro",
+          "description": "Boutons pour sauter le générique de début et de fin.",
+          "category": "Lecture",
+          "status": "done",
+          "version": "4.5.2"
+        },
+        {
+          "id": "android-17",
+          "title": "Android 17 et sécurité",
+          "description": "Mise à jour Android 17, trafic chiffré, mises à jour via Mira Connect.",
+          "category": "Appareil",
+          "status": "done",
+          "version": "5.2.3"
+        },
+        {
+          "id": "fast-start",
+          "title": "Démarrage instantané",
+          "description": "Accueil affiché tout de suite depuis le cache, complété ensuite.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.3.0"
+        },
+        {
+          "id": "announcements",
+          "title": "Annonces refondues",
+          "description": "Catégories, non-lus, détail et tirer pour rafraîchir.",
+          "category": "Notifications",
+          "status": "done",
+          "version": "5.3.0"
+        },
+        {
+          "id": "seasonal-themes",
+          "title": "Thèmes saisonniers",
+          "description": "Hiver, printemps, été, automne, Halloween et Noël sur toute l'interface.",
+          "category": "Personnalisation",
+          "status": "done",
+          "version": "5.3.0"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Phase 2",
+      "name": "Famille et confort",
+      "subtitle": "Profils, thèmes animés et réglages",
+      "items": [
+        {
+          "id": "family-space",
+          "title": "Espace Famille",
+          "description": "Profils façon « Qui regarde ? », demandes, invitations, amis et messages.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.4.0"
+        },
+        {
+          "id": "pin-switch",
+          "title": "Changement de profil sécurisé",
+          "description": "Code PIN pour passer d'un profil à l'autre.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.4.0"
+        },
+        {
+          "id": "who-is-watching",
+          "title": "« Qui regarde ? » animé",
+          "description": "Nouvel écran animé avec pavé PIN et badge enfant.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.4.1"
+        },
+        {
+          "id": "seasonal-v2",
+          "title": "Thèmes saisonniers animés",
+          "description": "Décors animés, toutes les fêtes françaises, aperçu de chaque thème.",
+          "category": "Personnalisation",
+          "status": "done",
+          "version": "5.5.0"
+        },
+        {
+          "id": "animated-logos",
+          "title": "Logos animés des plateformes",
+          "description": "GIF, vidéos courtes ou animations sur l'accueil.",
+          "category": "Accueil",
+          "status": "done",
+          "version": "5.5.1"
+        },
+        {
+          "id": "secure-tokens",
+          "title": "Sécurité renforcée",
+          "description": "Jetons chiffrés, épinglage de certificat et mode hors connexion.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.6.0"
+        },
+        {
+          "id": "still-watching",
+          "title": "« Êtes-vous toujours là ? »",
+          "description": "Demandé après 3 épisodes enchaînés.",
+          "category": "Lecture",
+          "status": "done",
+          "version": "5.7.0"
+        },
+        {
+          "id": "double-tap",
+          "title": "Double appui réglable",
+          "description": "Avancer ou reculer de 10 ou 30 s.",
+          "category": "Lecture",
+          "status": "done",
+          "version": "5.7.0"
+        },
+        {
+          "id": "crash-resume",
+          "title": "Reprise exacte après un plantage",
+          "description": "La lecture reprend à la seconde près.",
+          "category": "Lecture",
+          "status": "done",
+          "version": "5.7.0"
+        },
+        {
+          "id": "minutes-filter",
+          "title": "Filtre « J'ai X minutes »",
+          "description": "Trouver un titre qui tient dans le temps disponible.",
+          "category": "Catalogue",
+          "status": "done",
+          "version": "5.7.0"
+        },
+        {
+          "id": "quality-badges",
+          "title": "Badges 4K, HDR, Dolby Vision, VF, VOSTFR",
+          "description": "Sur les affiches.",
+          "category": "Catalogue",
+          "status": "done",
+          "version": "5.7.0"
+        },
+        {
+          "id": "amoled",
+          "title": "Thème noir AMOLED, taille du texte, économie de données",
+          "description": "Réglages de confort.",
+          "category": "Personnalisation",
+          "status": "done",
+          "version": "5.7.0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Phase 3",
+      "name": "Famille sociale",
+      "subtitle": "Messages, soirées et amis",
+      "items": [
+        {
+          "id": "reactions-replies",
+          "title": "Réactions, réponses et « écrit… »",
+          "description": "Dans les messages de la famille.",
+          "category": "Social",
+          "status": "done",
+          "version": "5.8.0"
+        },
+        {
+          "id": "share-link",
+          "title": "Partager un lien",
+          "description": "Un lien vers n'importe quel titre depuis son menu.",
+          "category": "Social",
+          "status": "done",
+          "version": "5.8.0"
+        },
+        {
+          "id": "bug-report",
+          "title": "Signaler un bug depuis l'app",
+          "description": "Avec le journal des erreurs.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.8.0"
+        },
+        {
+          "id": "whats-new",
+          "title": "Nouveautés de la version",
+          "description": "Affichées dans les réglages.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.8.0"
+        },
+        {
+          "id": "sync-parties",
+          "title": "Soirées synchronisées",
+          "description": "Regarder ensemble en même temps.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.8.1"
+        },
+        {
+          "id": "parental",
+          "title": "Contrôle parental",
+          "description": "Règles pour les profils enfant.",
+          "category": "Enfants",
+          "status": "done",
+          "version": "5.8.1"
+        },
+        {
+          "id": "presence",
+          "title": "Présence en ligne",
+          "description": "Voir qui est connecté.",
+          "category": "Social",
+          "status": "done",
+          "version": "5.8.1"
+        },
+        {
+          "id": "weekly-report",
+          "title": "Classement et rapport hebdo",
+          "description": "Pour les responsables de famille.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.8.1"
+        },
+        {
+          "id": "send-to-tv",
+          "title": "Envoyer à la TV",
+          "description": "Lancer sur la TV, avancer ou reculer de 10 s.",
+          "category": "Appareil",
+          "status": "done",
+          "version": "5.8.1"
+        },
+        {
+          "id": "chat-media",
+          "title": "Photos et GIF dans les messages",
+          "description": "Avec accusés de lecture.",
+          "category": "Social",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "friend-groups",
+          "title": "Défis, soirées, invitations et groupes d'amis",
+          "description": "Lien d'invitation, QR code, listes partagées ou publiques.",
+          "category": "Social",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "wrapped",
+          "title": "Nflix Wrapped et statistiques",
+          "description": "Votre année et vos chiffres.",
+          "category": "Fun",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "resume-widget",
+          "title": "Widget « Reprendre »",
+          "description": "Sur l'écran d'accueil.",
+          "category": "Appareil",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "settings-backup",
+          "title": "Sauvegarde des réglages",
+          "description": "Restaurer ses réglages.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "surprise-me",
+          "title": "« Surprends-moi » et filtres avancés",
+          "description": "Filtres par décennie et note, tirage au hasard.",
+          "category": "Catalogue",
+          "status": "done",
+          "version": "5.9.0"
+        },
+        {
+          "id": "studio-pages",
+          "title": "Pages studio et tri « Plus regardés »",
+          "description": "Parcourir par studio.",
+          "category": "Catalogue",
+          "status": "done",
+          "version": "5.9.0"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Phase 4",
+      "name": "Succès, Horus et lecteur",
+      "subtitle": "Les dernières grosses nouveautés",
+      "items": [
+        {
+          "id": "home-platforms",
+          "title": "Accueil réorganisé",
+          "description": "Plateformes après « À suivre », puis le Top 10.",
+          "category": "Accueil",
+          "status": "done",
+          "version": "5.9.1"
+        },
+        {
+          "id": "new-pin",
+          "title": "Nouvel écran « Qui regarde ? »",
+          "description": "Identique à Nflix Web.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.9.2"
+        },
+        {
+          "id": "horus-search",
+          "title": "Demandes Horus dans la recherche",
+          "description": "Chercher des films et séries à demander.",
+          "category": "Catalogue",
+          "status": "done",
+          "version": "5.9.4"
+        },
+        {
+          "id": "mira-photos",
+          "title": "Photos de profil Mira Connect",
+          "description": "Affichées partout dans l'app.",
+          "category": "Personnalisation",
+          "status": "done",
+          "version": "5.9.5"
+        },
+        {
+          "id": "achievements",
+          "title": "Succès",
+          "description": "Niveau, XP, série de jours, prochains succès et raretés.",
+          "category": "Fun",
+          "status": "done",
+          "version": "5.9.11"
+        },
+        {
+          "id": "daily-challenge",
+          "title": "Défi du jour et passe de saison",
+          "description": "Collections, indices secrets, cadres et titres.",
+          "category": "Fun",
+          "status": "done",
+          "version": "5.9.15"
+        },
+        {
+          "id": "vlc-player",
+          "title": "Lecteur VLC",
+          "description": "Lit presque tous les formats sans conversion.",
+          "category": "Lecture",
+          "status": "done",
+          "version": "5.10.0"
+        },
+        {
+          "id": "instant-push",
+          "title": "Notifications instantanées",
+          "description": "Option de réception en direct, service silencieux.",
+          "category": "Notifications",
+          "status": "done",
+          "version": "5.10.5"
+        },
+        {
+          "id": "family-profiles",
+          "title": "Profils sans compte",
+          "description": "Jusqu'à 5 profils avec liste, reprises et succès séparés.",
+          "category": "Famille",
+          "status": "done",
+          "version": "5.10.6"
+        },
+        {
+          "id": "achievements-v2",
+          "title": "Succès refaits",
+          "description": "Défis avec classement, duel de stats, aperçu boutique, administration.",
+          "category": "Fun",
+          "status": "done",
+          "version": "5.10.7"
+        },
+        {
+          "id": "roadmap",
+          "title": "Plan d'évolution",
+          "description": "Cette page.",
+          "category": "Pratique",
+          "status": "done",
+          "version": "5.10.9"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Phase 5",
       "name": "Le quotidien",
       "subtitle": "Ce qui sert à chaque visionnage",
       "items": [
@@ -30,8 +438,8 @@
           "title": "Langue par série",
           "description": "VO ou VF mémorisée séparément pour chaque série.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.7.0"
         },
         {
           "id": "season-watched",
@@ -110,8 +518,8 @@
           "title": "Demande disponible",
           "description": "Notification quand un film demandé est ajouté.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.9.7"
         },
         {
           "id": "notif-center",
@@ -142,8 +550,8 @@
           "title": "Signaler un problème",
           "description": "Signaler un titre cassé (son, image, sous-titres) à l'administrateur.",
           "category": "Pratique",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "4.5.0"
         },
         {
           "id": "playback-diagnosis",
@@ -180,8 +588,8 @@
       ]
     },
     {
-      "id": 2,
-      "title": "Phase 2",
+      "id": 6,
+      "title": "Phase 6",
       "name": "Famille, enfants et amis",
       "subtitle": "Regarder ensemble et en sécurité",
       "items": [
@@ -262,8 +670,8 @@
           "title": "Vote du film du soir",
           "description": "Chacun vote sur son téléphone, le gagnant s'affiche.",
           "category": "Famille",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.8.0"
         },
         {
           "id": "family-calendar",
@@ -278,8 +686,8 @@
           "title": "Fil des amis",
           "description": "Ce que mes amis viennent de finir, avec « moi aussi ».",
           "category": "Social",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.9.0"
         },
         {
           "id": "member-reviews",
@@ -294,8 +702,8 @@
           "title": "Recommander à un ami",
           "description": "Envoyer un titre avec un mot, il apparaît chez lui.",
           "category": "Social",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.9.0"
         },
         {
           "id": "watching-status",
@@ -356,8 +764,8 @@
       ]
     },
     {
-      "id": 3,
-      "title": "Phase 3",
+      "id": 7,
+      "title": "Phase 7",
       "name": "Fun et extras",
       "subtitle": "Pour aller plus loin",
       "items": [
