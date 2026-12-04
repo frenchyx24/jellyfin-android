@@ -66,6 +66,8 @@ sealed class Route(val key: String) {
     data class AchievementHub(val tab: String = "Quests") : Route("achievement-hub/$tab")
     /** "Mes stats": activity heatmap, records, recap, goals, categories, suggestions, comparisons. */
     data object AchievementStats : Route("achievement-stats")
+    data object AchievementAdmin : Route("achievement-admin")
+    data class AchievementCompare(val userId: String) : Route("achievement-compare/$userId")
     data object SeasonPass : Route("season-pass")
 
     val isTab: Boolean get() = this is Tab

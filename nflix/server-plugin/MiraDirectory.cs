@@ -103,11 +103,11 @@ public static class MiraDirectory
         var client = http.CreateClient();
         client.Timeout = TimeSpan.FromSeconds(20);
 
-        // Mira accounts: user name, e-mail and avatar attribute.
-        var accounts = new List<(string Name, string Email, string Avatar)>();
+        // Mira accounts: user name, e-mail, avatar attribute, groups (subscriptions) and creation date.
+        var accounts = new List<(string Name, string Email, string Avatar, List<string> Groups, DateTimeOffset? Joined)>();
         for (var page = 1; page <= 50; page++)
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/v3/core/users/?page_size=100&page={page}&include_groups=false");
+            using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl}/api/v3/core/users/?page_size=100&page={page}&include_groups=true");
             req.Headers.Host = config.DirectoryHost;
             req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
             req.Headers.TryAddWithoutValidation("Accept", "application/json");
@@ -126,7 +126,20 @@ public static class MiraDirectory
                 var email = u.TryGetProperty("email", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? string.Empty : string.Empty;
                 var avatar = u.TryGetProperty("attributes", out var attrs) && attrs.ValueKind == JsonValueKind.Object
                     && attrs.TryGetProperty("avatar", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? string.Empty : string.Empty;
-                accounts.Add((name, email.Trim(), avatar));
+                var groups = new List<string>();
+                if (u.TryGetProperty("groups_obj", out var go) && go.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var grp in go.EnumerateArray())
+                    {
+                        if (grp.ValueKind == JsonValueKind.Object && grp.TryGetProperty("name", out var gn) && gn.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(gn.GetString()))
+                        {
+                            groups.Add(gn.GetString()!.Trim());
+                        }
+                    }
+                }
+
+                DateTimeOffset? joined = u.TryGetProperty("date_joined", out var dj) && dj.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(dj.GetString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var when) ? when : null;
+                accounts.Add((name, email.Trim(), avatar, groups, joined));
             }
 
             var next = doc.RootElement.TryGetProperty("pagination", out var p) && p.TryGetProperty("next", out var nx) && nx.ValueKind == JsonValueKind.Number ? nx.GetInt32() : 0;
@@ -140,12 +153,24 @@ public static class MiraDirectory
         var byEmail = accounts.Where(x => x.Email.Length > 0 && Real(x.Avatar)).GroupBy(x => x.Email, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Avatar, StringComparer.OrdinalIgnoreCase);
         var found = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); // jellyfin id -> avatar value
+        var anyByEmail = accounts.Where(x => x.Email.Length > 0).GroupBy(x => x.Email, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var members = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase); // jellyfin id -> Mira membership
         foreach (var user in users.GetUsers())
         {
             // Family profiles without account are never linked to a Mira account.
             if (user.Username.StartsWith("nfp.", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
+            }
+
+            // Nflix 1.9: Mira subscriptions and account age, for the achievements plugin.
+            var linked = byName.TryGetValue(user.Username, out var named) ? named
+                : user.Username.Contains('@') && anyByEmail.TryGetValue(user.Username, out var mailed) ? mailed
+                : default;
+            if (linked.Name is not null)
+            {
+                members[user.Id.ToString("N")] = new { Groups = linked.Groups, Joined = linked.Joined };
             }
 
             string? avatar = null;
@@ -192,6 +217,13 @@ public static class MiraDirectory
         {
             if (!urls.ContainsKey(Path.GetFileNameWithoutExtension(file))) File.Delete(file);
         }
+
+        // Nflix 1.9: Mira membership of every linked account, read by the achievements plugin
+        // ({DataPath}/nflix-mira-members.json); group names only, never e-mails.
+        var membersFile = Path.Combine(Path.GetDirectoryName(folder)!, "nflix-mira-members.json");
+        var allGroups = accounts.SelectMany(a => a.Groups).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(g => g, StringComparer.OrdinalIgnoreCase).ToList();
+        await File.WriteAllTextAsync(membersFile + ".tmp", JsonSerializer.Serialize(new { Users = members, Groups = allGroups, UpdatedAt = DateTimeOffset.UtcNow })).ConfigureAwait(false);
+        File.Move(membersFile + ".tmp", membersFile, true);
 
         var index = Path.Combine(folder, "directory.json");
         await File.WriteAllTextAsync(index + ".tmp", JsonSerializer.Serialize(urls)).ConfigureAwait(false);

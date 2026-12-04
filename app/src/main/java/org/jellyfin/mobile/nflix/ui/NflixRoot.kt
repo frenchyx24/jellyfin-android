@@ -259,6 +259,8 @@ private fun Screen(route: Route) {
         Route.AlertSettings -> org.jellyfin.mobile.nflix.ui.screens.AlertSettingsScreen()
         is Route.AchievementHub -> org.jellyfin.mobile.nflix.ui.screens.AchievementHubScreen(route.tab)
         Route.AchievementStats -> org.jellyfin.mobile.nflix.ui.screens.AchievementStatsScreen()
+        Route.AchievementAdmin -> org.jellyfin.mobile.nflix.ui.screens.AchievementAdminScreen()
+        is Route.AchievementCompare -> org.jellyfin.mobile.nflix.ui.screens.AchievementCompareScreen(route.userId)
         Route.SeasonPass -> org.jellyfin.mobile.nflix.ui.screens.SeasonPassScreen()
         Route.Badges -> AchievementsScreen()
         is Route.Distributor -> org.jellyfin.mobile.nflix.ui.screens.DistributorScreen(route.id)

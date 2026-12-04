@@ -222,7 +222,7 @@ private fun QuestsTab(hub: AchievementHub) {
 }
 
 @Composable
-private fun QuestHeader(title: String, rerolls: Int, busy: Boolean, onReroll: () -> Unit) {
+internal fun QuestHeader(title: String, rerolls: Int, busy: Boolean, onReroll: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         TextButton(onClick = onReroll, enabled = rerolls > 0 && !busy) {
@@ -234,7 +234,7 @@ private fun QuestHeader(title: String, rerolls: Int, busy: Boolean, onReroll: ()
 }
 
 @Composable
-private fun QuestCard(quest: Quest, modifier: Modifier = Modifier) {
+internal fun QuestCard(quest: Quest, modifier: Modifier = Modifier) {
     val reduced = rememberAchievementReducedMotion()
     Row(
         modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(14.dp),
@@ -260,7 +260,7 @@ private fun QuestCard(quest: Quest, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun EmptyLine(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+internal fun EmptyLine(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 
 @Composable
 private fun LeaderboardTab(hub: AchievementHub, config: AchievementPublicConfig) {
@@ -309,7 +309,7 @@ internal fun HubChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LeaderRow(position: Int, row: LeaderboardRow, mine: Boolean, prestige: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun LeaderRow(position: Int, row: LeaderboardRow, mine: Boolean, prestige: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val medal = when (position) { 1 -> Color(0xFFFFC94D); 2 -> Color(0xFFC8CDD6); 3 -> Color(0xFFD08A4E); else -> Nflix.Muted }
     Row(
         modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
@@ -341,7 +341,7 @@ private fun LeaderRow(position: Int, row: LeaderboardRow, mine: Boolean, prestig
 }
 
 @Composable
-private fun ComparePicker(hub: AchievementHub, onPick: (String) -> Unit) {
+internal fun ComparePicker(hub: AchievementHub, onPick: (String) -> Unit) {
     val members = rememberLoad("ab-directory") { hub.directory() }.value.orEmpty()
     if (members.isEmpty()) return
     Column(Modifier.padding(top = 18.dp)) {
@@ -387,7 +387,7 @@ internal fun CompareDialog(hub: AchievementHub, other: String, onDismiss: () -> 
 }
 
 @Composable
-private fun ActivityTab(hub: AchievementHub) {
+internal fun ActivityTab(hub: AchievementHub) {
     var mine by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableIntStateOf(1) }
     val reloader = rememberReloader()
@@ -572,7 +572,7 @@ private fun AchievementAdminTab(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminSwitch(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun AdminSwitch(title: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
             .clickable(enabled = enabled) { onChange(!checked) }.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -584,7 +584,7 @@ private fun AdminSwitch(title: String, checked: Boolean, enabled: Boolean, onCha
 }
 
 @Composable
-private fun AdminFeatures(hub: AchievementHub) {
+internal fun AdminFeatures(hub: AchievementHub) {
     val reloader = rememberReloader()
     val load = rememberLoad("ab-features", reloader = reloader) { hub.featureConfig() }
     val (busy, message, run) = rememberActionRunner { reloader.reload() }
@@ -616,7 +616,7 @@ private fun AdminFeatures(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminCatalog(hub: AchievementHub) {
+internal fun AdminCatalog(hub: AchievementHub) {
     val reloader = rememberReloader()
     val load = rememberLoad("ab-catalog", reloader = reloader) { hub.adminCatalog() }
     var query by rememberSaveable { mutableStateOf("") }
@@ -647,7 +647,7 @@ private fun AdminCatalog(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminQuestsSection(hub: AchievementHub) {
+internal fun AdminQuestsSection(hub: AchievementHub) {
     val reloader = rememberReloader()
     val load = rememberLoad("ab-admin-quests", reloader = reloader) { hub.adminQuests() }
     val (busy, message, run) = rememberActionRunner { reloader.reload() }
@@ -797,7 +797,7 @@ private fun AdminCustomBadges(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminMembers(hub: AchievementHub) {
+internal fun AdminMembers(hub: AchievementHub) {
     val members = rememberLoad("ab-directory-admin") { hub.directory() }
     val (busy, message, run) = rememberActionRunner { }
     var amount by remember { mutableStateOf("50") }
@@ -838,7 +838,7 @@ private fun AdminMembers(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminWebhook(hub: AchievementHub) {
+internal fun AdminWebhook(hub: AchievementHub) {
     val reloader = rememberReloader()
     val load = rememberLoad("ab-webhook", reloader = reloader) { hub.webhook() }
     val (busy, message, run) = rememberActionRunner { reloader.reload() }
@@ -862,7 +862,7 @@ private fun AdminWebhook(hub: AchievementHub) {
 }
 
 @Composable
-private fun AdminAudit(hub: AchievementHub) {
+internal fun AdminAudit(hub: AchievementHub) {
     val reloader = rememberReloader()
     val load = rememberLoad("ab-audit", reloader = reloader) { hub.auditLog() }
     LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {

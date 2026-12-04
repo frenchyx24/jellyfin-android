@@ -186,6 +186,11 @@ data class ShopItem(
     val icon: String? = null,
     val bundle: Int = 1,
     val powerUpType: String? = null,
+    /** Achievements 3.3: drawable look (color stops, effect, avatar emoji) and rarity. */
+    val colors: List<String> = emptyList(),
+    val effect: String? = null,
+    val emoji: String? = null,
+    val rarity: String = "Common",
 ) {
     val isPowerUp: Boolean get() = kind == "PowerUp"
 }
@@ -612,7 +617,9 @@ class AchievementHub internal constructor(
         val cosmetics = PJ.objects(o, "Cosmetics").map {
             ShopItem(PJ.str(it, "Id").orEmpty(), PJ.str(it, "Kind") ?: "ProfileTheme", PJ.str(it, "DisplayName").orEmpty(), PJ.str(it, "Description").orEmpty(),
                 PJ.int(it, "PriceScore"), PJ.field(it, "MilestoneScore")?.let { _ -> PJ.int(it, "MilestoneScore") }?.takeIf { m -> m > 0 },
-                PJ.str(it, "PreviewColor"), PJ.str(it, "PreviewIcon"))
+                PJ.str(it, "PreviewColor"), PJ.str(it, "PreviewIcon"),
+                colors = PJ.strings(it, "Colors").filter { c -> c.startsWith("#") && c.length in 4..9 },
+                effect = PJ.str(it, "Effect"), emoji = PJ.str(it, "Emoji"), rarity = PJ.str(it, "Rarity") ?: "Common")
         }
         return ShopCatalog(power.filter { it.id.isNotBlank() }, cosmetics.filter { it.id.isNotBlank() })
     }
@@ -774,6 +781,47 @@ class AchievementHub internal constructor(
     }
 
     suspend fun deleteCustomBadge(id: String): ActionResult = action("DELETE", "custom-badges/${safe(id)}")
+
+    // --- Achievements 3.3 -----------------------------------------------------------------------
+
+    /** Upcoming, running and recently ended challenges with the caller's progress and the board. */
+    suspend fun challengeBoard(): List<ChallengeView> =
+        (get("users/$me/challenges") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map(ChallengeView::parse).filter { it.id.isNotBlank() }
+
+    /** Detailed comparison with another member, or the server's French refusal. */
+    suspend fun compareDetail(other: String): Pair<CompareDetail?, String?> = try {
+        val o = get("users/$me/compare/${safe(other)}") as? JsonObject
+        (o?.let(CompareDetail::parse)) to null
+    } catch (error: NflixHttpException) {
+        if (error.code != 400) throw error
+        val server = error.body?.let { runCatching { json.parseToJsonElement(it) as? JsonObject }.getOrNull() }?.let { PJ.str(it, "Message") }
+        null to (server ?: "Comparaison impossible.")
+    }
+
+    suspend fun metricCatalog(): MetricCatalogue = MetricCatalogue.parse(get("admin/metric-catalog") as? JsonObject)
+
+    suspend fun coreSettings(): JsonObject = get("admin/core-settings") as? JsonObject ?: JsonObject(emptyMap())
+
+    suspend fun saveCoreSettings(changes: Map<String, kotlinx.serialization.json.JsonElement>): ActionResult =
+        action("POST", "admin/core-settings", JsonObject(changes))
+
+    suspend fun integrityConfig(): JsonObject = get("admin/integrity-config") as? JsonObject ?: JsonObject(emptyMap())
+
+    suspend fun saveIntegrityConfig(current: JsonObject, changes: Map<String, kotlinx.serialization.json.JsonElement>): ActionResult =
+        action("POST", "admin/integrity-config", JsonObject(current + changes))
+
+    /** Custom badges with their full criteria (editor). */
+    suspend fun customBadgeDrafts(): List<CustomBadgeDraft> =
+        (get("custom-badges") as? JsonArray).orEmpty().filterIsInstance<JsonObject>().map(CustomBadgeDraft::parse).filter { it.id != null }
+
+    /** Creates or updates a custom badge. */
+    suspend fun saveCustomBadge(draft: CustomBadgeDraft): ActionResult {
+        require(draft.name.isNotBlank() && draft.name.length <= 80) { "Nom requis (80 caractères maximum)." }
+        require(draft.conditions.isNotEmpty() && draft.conditions.size <= 8) { "Entre 1 et 8 conditions." }
+        val body = draft.toJson()
+        return if (draft.id == null) action("POST", "custom-badges", body, "Badge refusé par le serveur.")
+        else action("PUT", "custom-badges/${safe(draft.id)}", body, "Badge refusé par le serveur.")
+    }
 
     suspend fun grantScore(user: String, amount: Int): ActionResult {
         require(amount in -100_000..100_000 && amount != 0) { "Montant invalide." }
