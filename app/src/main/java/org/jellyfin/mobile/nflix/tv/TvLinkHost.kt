@@ -96,7 +96,7 @@ private fun ConfirmTvDialog(request: TvRequest) {
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "La TV utilisera votre compte ${deps.session.userName.orEmpty()}.",
+                "La TV utilisera votre compte ${deps.session.displayName}.",
                 fontSize = 12.sp, color = Nflix.Muted, textAlign = TextAlign.Center,
             )
             error?.let {

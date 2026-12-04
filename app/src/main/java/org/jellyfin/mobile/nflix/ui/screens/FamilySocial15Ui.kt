@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.family.ProfileNames
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -188,7 +189,7 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
         }
         if (wall.entries.isNotEmpty()) {
             Text("Activité de mes amis", fontWeight = FontWeight.SemiBold)
-            wall.entries.take(15).forEach { w -> Text("${w.userName} a lancé « ${w.name} »", fontSize = 13.sp) }
+            wall.entries.take(15).forEach { w -> Text("${ProfileNames.pretty(w.userName)} a lancé « ${w.name} »", fontSize = 13.sp) }
         }
     }
     qr?.let { link ->
@@ -261,7 +262,7 @@ private fun GroupDialog(onDismiss: () -> Unit) {
             if (friends.isEmpty()) Text("Ajoutez d'abord des amis.", fontSize = 12.sp)
             friends.forEach { f ->
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { picked = if (f.userId in picked) picked - f.userId else picked + f.userId }) {
-                    Checkbox(f.userId in picked, null); Text(f.userName)
+                    Checkbox(f.userId in picked, null); Text(ProfileNames.pretty(f.userName))
                 }
             }
         } },
@@ -300,12 +301,12 @@ fun ShareTitleDialog(item: Item, onDismiss: () -> Unit) {
             Text("Recommander à un ami", fontWeight = FontWeight.SemiBold)
             if (friends.isEmpty()) Text("Aucun ami pour l'instant.", fontSize = 12.sp)
             friends.forEach { f ->
-                Text(f.userName, modifier = Modifier.fillMaxWidth().clickable {
+                Text(ProfileNames.pretty(f.userName), modifier = Modifier.fillMaxWidth().clickable {
                     scope.launch {
                         if (safe {
                                 val c = deps.family.openConversation(f.userId)
                                 deps.family.send(c.id, SocialLinks.recommendation(item.name, item.id, deps.api.baseUrl))
-                            }) { Toasts.show("Recommandé à ${f.userName}.", ToastKind.Success); onDismiss() }
+                            }) { Toasts.show("Recommandé à ${ProfileNames.pretty(f.userName)}.", ToastKind.Success); onDismiss() }
                     }
                 }.padding(vertical = 6.dp))
             }

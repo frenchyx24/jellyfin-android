@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.family.ProfileNames
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -413,7 +414,7 @@ private fun ActivityTab(hub: AchievementHub) {
                         Icon(achievementIcon(entry.icon), null, tint = rarityColor(entry.rarity ?: "Common"))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                        Text("${entry.userName} a débloqué « ${entry.title} »", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                        Text("${ProfileNames.pretty(entry.userName)} a débloqué « ${entry.title} »", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                         Text(listOfNotNull(entry.rarity?.let(::rarityName), entry.at?.let(::achievementDate)).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
                     }
                 }

@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.family.ProfileNames
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -130,6 +131,11 @@ private suspend fun attempt(block: suspend () -> Unit): Boolean = try {
     true
 } catch (e: FamilyException) {
     Toasts.show(e.message ?: "Erreur", ToastKind.Warning)
+    false
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Toasts.show("Erreur inattendue, réessayez.", ToastKind.Warning)
     false
 }
 
@@ -745,7 +751,7 @@ private fun ProfileEditDialog(member: FamilyMemberInfo, isHead: Boolean, isMe: B
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Profil de ${member.userName}") },
+        title = { Text("Profil de ${member.displayName.ifBlank { ProfileNames.pretty(member.userName) }}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nom affiché") }, singleLine = true)
@@ -1406,6 +1412,8 @@ private fun CreateProfileDialog(onDismiss: () -> Unit, onInvite: () -> Unit, onC
                 OutlinedTextField(
                     pin, { v -> pin = v.filter(Char::isDigit).take(8) },
                     label = { Text("Code PIN (facultatif, 4 à 8 chiffres)") },
+                    isError = pin.isNotEmpty() && pin.length < 4,
+                    supportingText = { if (pin.isNotEmpty() && pin.length < 4) Text("4 chiffres minimum") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),

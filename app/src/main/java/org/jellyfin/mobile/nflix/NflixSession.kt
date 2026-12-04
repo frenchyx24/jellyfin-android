@@ -55,6 +55,10 @@ class NflixSession(context: Context) {
         get() = prefs.getStringSet(KEY_MIRA_GROUPS, emptySet()).orEmpty()
         set(value) = prefs.edit { putStringSet(KEY_MIRA_GROUPS, value) }
 
+    /** Name shown to the user: Mira name, or a family profile's name, never a technical "nfp." name. */
+    val displayName: String
+        get() = miraName?.takeIf { it.isNotBlank() } ?: org.jellyfin.mobile.nflix.family.ProfileNames.pretty(userName)
+
     internal fun setMiraProfile(profile: MiraProfile?) {
         miraAvatar = MiraProfile.safeAvatar(profile?.avatar)
         prefs.edit {

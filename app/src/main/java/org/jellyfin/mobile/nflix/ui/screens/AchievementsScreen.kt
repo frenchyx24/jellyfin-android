@@ -174,13 +174,13 @@ fun AchievementsScreen() {
                     val heroContext = LocalContext.current
                     if (data != null && nflix != null) NflixHero(data, nflix, loading, onShare = {
                         (data.equipped.firstOrNull() ?: data.badges.filter { it.unlocked }.maxByOrNull { rarityRank(it.rarity) })?.let { best ->
-                            shareBadge(heroContext, best, deps.session.userName, "Niveau ${nflix.level.level} · ${nflix.level.title}")
+                            shareBadge(heroContext, best, deps.session.displayName, "Niveau ${nflix.level.level} · ${nflix.level.title}")
                         }
                     }) { revision++ }
                     else if (data != null) RankHeader(data, loading) { revision++ }
                     else Spacer(Modifier.statusBarsPadding().height(64.dp))
                 }
-                item("profile-cosmetics") { ProfileCosmeticsStrip(hub, deps.api.userId, deps.session.userName, revision) }
+                item("profile-cosmetics") { ProfileCosmeticsStrip(hub, deps.api.userId, deps.session.displayName, revision) }
                 item("daily-challenge") { DailyChallengeSection(hub, revision) }
                 item("season-pass") { SeasonPassSection(hub, revision) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.SeasonPass) } }
                 if (data != null && nflix != null) {
@@ -340,7 +340,7 @@ fun AchievementsScreen() {
                     }
                     Spacer(Modifier.height(10.dp))
                     androidx.compose.material3.OutlinedButton(
-                        onClick = { shareBadge(shareContext, badge, deps.session.userName, extra?.level?.let { "Niveau ${it.level} · ${it.title}" }) },
+                        onClick = { shareBadge(shareContext, badge, deps.session.displayName, extra?.level?.let { "Niveau ${it.level} · ${it.title}" }) },
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) {
