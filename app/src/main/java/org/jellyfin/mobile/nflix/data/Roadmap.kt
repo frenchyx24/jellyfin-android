@@ -68,8 +68,10 @@ data class Roadmap(
          */
         fun parse(text: String?): Roadmap? {
             val raw = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() } ?: return null
+            val seen = HashSet<String>()
             val phases = raw.phases.distinctBy { it.id }.map { p ->
-                p.copy(items = p.items.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctBy { it.id })
+                // An id appears once in the whole plan (the first phase wins).
+                p.copy(items = p.items.filter { it.id.isNotBlank() && it.title.isNotBlank() && seen.add(it.id) })
             }.filter { it.items.isNotEmpty() }
             return raw.copy(phases = phases).takeIf { it.phases.isNotEmpty() }
         }

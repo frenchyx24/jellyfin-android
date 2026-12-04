@@ -1,9 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +15,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +41,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import org.jellyfin.mobile.nflix.data.Roadmap
 import org.jellyfin.mobile.nflix.data.RoadmapItem
@@ -71,7 +68,9 @@ internal fun versionKey(version: String?): List<Int> = version.orEmpty().split('
 private val VersionOrder = Comparator<String?> { a, b ->
     val x = versionKey(a)
     val y = versionKey(b)
-    (0 until maxOf(x.size, y.size)).map { (x.getOrElse(it) { 0 }).compareTo(y.getOrElse(it) { 0 }) }.firstOrNull { it != 0 } ?: 0
+    // Ties ("5.10" vs "5.10.0") fall back to the text, so a sorted map never merges two versions.
+    (0 until maxOf(x.size, y.size)).map { (x.getOrElse(it) { 0 }).compareTo(y.getOrElse(it) { 0 }) }.firstOrNull { it != 0 }
+        ?: a.orEmpty().compareTo(b.orEmpty())
 }
 
 /** Plan d'évolution: what is coming to Nflix, phase by phase, ticked as features ship. */
@@ -102,7 +101,7 @@ private fun RoadmapContent(plan: Roadmap, source: RoadmapRepository.Source) {
     val upcoming = plan.phases.filter { p -> p.items.any { !it.done } }
     val delivered = remember(plan) {
         plan.phases.flatMap { it.items }.filter { it.done }
-            .groupBy { it.version ?: "" }
+            .groupBy { it.version?.trim().orEmpty() }
             .toSortedMap(VersionOrder.reversed())
             .toList()
     }
@@ -111,13 +110,14 @@ private fun RoadmapContent(plan: Roadmap, source: RoadmapRepository.Source) {
             item("header") { RoadmapHeader(plan, source) }
             item("tabs") {
                 Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Nflix.Surface).padding(4.dp),
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Nflix.Surface).padding(4.dp)
+                        .selectableGroup(),
                 ) {
                     listOf(false to "À venir (${plan.total - plan.doneCount})", true to "Déjà livré (${plan.doneCount})").forEach { (value, label) ->
                         val selected = shipped == value
                         Box(
                             Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (selected) Color.White else Color.Transparent)
-                                .clickable { shipped = value }.padding(vertical = 10.dp),
+                                .selectable(selected, role = Role.Tab) { shipped = value }.padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(label, fontWeight = FontWeight.Bold, color = if (selected) Color.Black else Nflix.Muted, style = MaterialTheme.typography.labelLarge)
@@ -130,7 +130,7 @@ private fun RoadmapContent(plan: Roadmap, source: RoadmapRepository.Source) {
                     // Upcoming phases: red, blue, violet (green stays for what shipped).
                     val color = PhaseColors[index % 3]
                     val left = phase.items.filter { !it.done }.sortedBy { if (it.inProgress) 0 else 1 }
-                    item("phase-${phase.id}") { PhaseHeader(phase, color, current = index == 0) }
+                    item("phase-${phase.id}") { PhaseHeader(phase, color, current = phase.id == plan.currentPhase) }
                     items(left, key = { "up-${phase.id}-${it.id}" }) { item -> RoadmapRow(item, color) }
                     item("gap-${phase.id}") { Spacer(Modifier.height(12.dp)) }
                 }
@@ -274,7 +274,7 @@ internal fun DeliveredRow(item: RoadmapItem) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
+            if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
