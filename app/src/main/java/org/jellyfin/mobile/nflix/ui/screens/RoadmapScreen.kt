@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.jellyfin.mobile.nflix.data.Roadmap
 import org.jellyfin.mobile.nflix.data.RoadmapItem
 import org.jellyfin.mobile.nflix.data.RoadmapPhase
@@ -62,9 +63,16 @@ import java.util.Locale
 
 private val Done = Color(0xFF46D39A)
 private val Ongoing = Color(0xFFFFB547)
-private val PhaseColors = listOf(Color(0xFFE50914), Color(0xFF6CB6FF), Color(0xFFB388FF))
+private val PhaseColors = listOf(Color(0xFFE50914), Color(0xFF6CB6FF), Color(0xFFB388FF), Color(0xFF46D39A), Color(0xFFFFB547))
 
-private enum class RoadmapFilter(val label: String) { All("Tout"), Planned("Prévu"), Ongoing("En cours"), Done("Ajouté") }
+/** "5.10.7" → comparable list of numbers (newest first when sorted descending). */
+internal fun versionKey(version: String?): List<Int> = version.orEmpty().split('.').map { it.toIntOrNull() ?: 0 }
+
+private val VersionOrder = Comparator<String?> { a, b ->
+    val x = versionKey(a)
+    val y = versionKey(b)
+    (0 until maxOf(x.size, y.size)).map { (x.getOrElse(it) { 0 }).compareTo(y.getOrElse(it) { 0 }) }.firstOrNull { it != 0 } ?: 0
+}
 
 /** Plan d'évolution: what is coming to Nflix, phase by phase, ticked as features ship. */
 @Composable
@@ -90,52 +98,52 @@ fun RoadmapScreen() {
 
 @Composable
 private fun RoadmapContent(plan: Roadmap, source: RoadmapRepository.Source) {
-    var filter by rememberSaveable { mutableStateOf(RoadmapFilter.All) }
-    var open by rememberSaveable { mutableStateOf<Int?>(null) }
-    val expanded = open ?: plan.currentPhase
-
+    var shipped by rememberSaveable { mutableStateOf(false) }
+    val upcoming = plan.phases.filter { p -> p.items.any { !it.done } }
+    val delivered = remember(plan) {
+        plan.phases.flatMap { it.items }.filter { it.done }
+            .groupBy { it.version ?: "" }
+            .toSortedMap(VersionOrder.reversed())
+            .toList()
+    }
     Box(Modifier.fillMaxSize().background(Nflix.Night)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item("header") { RoadmapHeader(plan, source) }
-            item("filters") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RoadmapFilter.entries.toList(), key = { it.name }) { f ->
-                        val count = when (f) {
-                            RoadmapFilter.All -> plan.total
-                            RoadmapFilter.Planned -> plan.total - plan.doneCount - plan.inProgressCount
-                            RoadmapFilter.Ongoing -> plan.inProgressCount
-                            RoadmapFilter.Done -> plan.doneCount
+            item("tabs") {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(50)).background(Nflix.Surface).padding(4.dp),
+                ) {
+                    listOf(false to "À venir (${plan.total - plan.doneCount})", true to "Déjà livré (${plan.doneCount})").forEach { (value, label) ->
+                        val selected = shipped == value
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(50)).background(if (selected) Color.White else Color.Transparent)
+                                .clickable { shipped = value }.padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(label, fontWeight = FontWeight.Bold, color = if (selected) Color.Black else Nflix.Muted, style = MaterialTheme.typography.labelLarge)
                         }
-                        HubChip("${f.label} ($count)", filter == f) { filter = f }
                     }
                 }
             }
-            plan.phases.forEachIndexed { index, phase ->
-                val color = PhaseColors[index % PhaseColors.size]
-                val shown = phase.items.filter { item ->
-                    when (filter) {
-                        RoadmapFilter.All -> true
-                        RoadmapFilter.Planned -> !item.done && !item.inProgress
-                        RoadmapFilter.Ongoing -> item.inProgress
-                        RoadmapFilter.Done -> item.done
-                    }
+            if (!shipped) {
+                upcoming.forEachIndexed { index, phase ->
+                    // Upcoming phases: red, blue, violet (green stays for what shipped).
+                    val color = PhaseColors[index % 3]
+                    val left = phase.items.filter { !it.done }.sortedBy { if (it.inProgress) 0 else 1 }
+                    item("phase-${phase.id}") { PhaseHeader(phase, color, current = index == 0) }
+                    items(left, key = { "up-${phase.id}-${it.id}" }) { item -> RoadmapRow(item, color) }
+                    item("gap-${phase.id}") { Spacer(Modifier.height(12.dp)) }
                 }
-                val isOpen = filter != RoadmapFilter.All || expanded == phase.id
-                item("phase-${phase.id}") {
-                    PhaseHeader(phase, color, current = phase.id == plan.currentPhase, open = isOpen) {
-                        if (filter == RoadmapFilter.All) open = if (expanded == phase.id) -1 else phase.id
-                    }
-                }
-                if (isOpen) {
-                    if (shown.isEmpty()) {
-                        item("empty-${phase.id}") { EmptyLine("Rien ici pour le moment.") }
-                    }
-                    items(shown, key = { "item-${phase.id}-${it.id}" }) { item -> RoadmapRow(item, color) }
+                if (upcoming.isEmpty()) item("all-done") { EmptyLine("Tout est livré ! De nouvelles idées arrivent bientôt.") }
+            } else {
+                delivered.forEach { (version, list) ->
+                    item("v-$version") { VersionHeader(version, list.size) }
+                    items(list, key = { "done-$version-${it.id}" }) { item -> DeliveredRow(item) }
                 }
             }
             item("footer") {
                 Text(
-                    "Ce plan évolue : l'ordre peut changer selon vos retours. Une fonctionnalité est cochée dès qu'elle arrive dans l'app.",
+                    "Ce plan évolue : l'ordre peut changer selon vos retours. Une fonctionnalité passe dans « Déjà livré » dès qu'elle arrive dans l'app.",
                     style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
                 )
@@ -150,26 +158,20 @@ internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
     val progress = if (plan.total > 0) plan.doneCount.toFloat() / plan.total else 0f
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.32f), Nflix.Night)))
-            .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 8.dp),
+            .background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.28f), Nflix.Night)))
+            .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 4.dp),
     ) {
         Text("Plan d'évolution", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-        if (plan.intro.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(plan.intro, style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
-        }
+        Spacer(Modifier.height(4.dp))
+        Text("Ce qui est arrivé dans Nflix et ce qui arrive ensuite.", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
         Spacer(Modifier.height(16.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("${plan.doneCount}", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black)
-            Text(" / ${plan.total} ajoutées", style = MaterialTheme.typography.titleMedium, color = Nflix.Muted, modifier = Modifier.padding(bottom = 6.dp))
-            Spacer(Modifier.weight(1f))
-            if (plan.inProgressCount > 0) {
-                Text("${plan.inProgressCount} en cours", style = MaterialTheme.typography.labelLarge, color = Ongoing, modifier = Modifier.padding(bottom = 8.dp))
-            }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Counter("${plan.doneCount}", "livrées", Done, Modifier.weight(1f))
+            Counter("${plan.inProgressCount}", "en cours", Ongoing, Modifier.weight(1f))
+            Counter("${plan.total - plan.doneCount - plan.inProgressCount}", "prévues", Nflix.Text, Modifier.weight(1f))
         }
-        Spacer(Modifier.height(8.dp))
-        AchievementProgressBar(progress, Done, height = 8.dp)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(12.dp))
+        AchievementProgressBar(progress, Done, height = 6.dp)
         val updated = plan.updated?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { d ->
             (if (d.dayOfMonth == 1) "1er " else "${d.dayOfMonth} ") + d.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE))
         }
@@ -178,48 +180,44 @@ internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
             RoadmapRepository.Source.Saved -> "serveur injoignable : dernière version enregistrée"
             RoadmapRepository.Source.Bundled -> "serveur injoignable : version incluse dans l'app"
         }
-        Text(
-            listOfNotNull(updated?.let { "Mis à jour le $it" }, origin).joinToString(" · "),
-            style = MaterialTheme.typography.labelSmall, color = Nflix.Muted,
-        )
+        val note = listOfNotNull(updated?.let { "Mis à jour le $it" }, origin).joinToString(" · ")
+        if (note.isNotEmpty()) {
+            Spacer(Modifier.height(6.dp))
+            Text(note, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+        }
     }
 }
 
 @Composable
-internal fun PhaseHeader(phase: RoadmapPhase, color: Color, current: Boolean, open: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(listOf(color.copy(alpha = 0.22f), Nflix.Surface)))
-            .border(1.dp, color.copy(alpha = if (current) 0.6f else 0.18f), shape)
-            .clickable(onClick = onClick).padding(16.dp).animateContentSize(),
-    ) {
+private fun Counter(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = color)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+    }
+}
+
+@Composable
+internal fun PhaseHeader(phase: RoadmapPhase, color: Color, current: Boolean) {
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp).fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
-                Text("${phase.id}", fontWeight = FontWeight.Black, color = Color.White)
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(phase.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
-                    if (current) {
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            "EN COURS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White,
-                            modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
-                }
-                Text(listOf(phase.name, phase.subtitle).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-            }
-            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, if (open) "Replier" else "Déplier", tint = Nflix.Muted)
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { AchievementProgressBar(phase.progress, color, height = 6.dp) }
+            Box(Modifier.size(10.dp).clip(CircleShape).background(color))
             Spacer(Modifier.width(10.dp))
-            Text("${phase.doneCount}/${phase.items.size}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            Text(phase.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+            if (current) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "EN COURS", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(color).padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text("${phase.doneCount}/${phase.items.size}", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted)
         }
+        if (phase.name.isNotBlank()) {
+            Text(phase.name, style = MaterialTheme.typography.titleSmall, color = color, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 2.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.padding(start = 20.dp)) { AchievementProgressBar(phase.progress, color, height = 4.dp) }
     }
 }
 
@@ -227,46 +225,56 @@ internal fun PhaseHeader(phase: RoadmapPhase, color: Color, current: Boolean, op
 internal fun RoadmapRow(item: RoadmapItem, color: Color) {
     val status = roadmapStatusLabel(item)
     Row(
-        Modifier.padding(start = 28.dp, end = 16.dp, top = 3.dp, bottom = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-            .background(if (item.done) Done.copy(alpha = 0.08f) else Nflix.Surface).padding(12.dp)
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
             .semantics(mergeDescendants = true) { contentDescription = "${item.title}, $status" },
         verticalAlignment = Alignment.Top,
     ) {
-        Icon(
-            when {
-                item.done -> Icons.Rounded.CheckCircle
-                item.inProgress -> Icons.Rounded.Timelapse
-                else -> Icons.Rounded.RadioButtonUnchecked
-            },
-            null,
-            tint = when {
-                item.done -> Done
-                item.inProgress -> Ongoing
-                else -> Nflix.Muted
-            },
-            modifier = Modifier.size(24.dp),
-        )
+        Box(Modifier.width(3.dp).height(38.dp).clip(RoundedCornerShape(50)).background(if (item.inProgress) Ongoing else color.copy(alpha = 0.7f)))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
-            )
-            if (item.description.isNotBlank()) {
-                Text(item.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (item.inProgress) {
+                    Icon(Icons.Rounded.Timelapse, null, tint = Ongoing, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("En cours", style = MaterialTheme.typography.labelMedium, color = Ongoing, fontWeight = FontWeight.Bold)
+                }
             }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (item.category.isNotBlank()) Tag(item.category, color)
-                Tag(status, if (item.done) Done else if (item.inProgress) Ongoing else Nflix.Muted)
+            if (item.description.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(item.description, style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+            }
+            if (item.category.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(item.category.uppercase(Locale.FRANCE), style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
             }
         }
     }
 }
 
 @Composable
-private fun Tag(text: String, color: Color) {
-    Text(
-        text, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 2.dp),
-    )
+private fun VersionHeader(version: String, count: Int) {
+    Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (version.isBlank()) "Autres" else "Version $version", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+        Spacer(Modifier.weight(1f))
+        Text("$count nouveauté${if (count > 1) "s" else ""}", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+    }
+}
+
+@Composable
+internal fun DeliveredRow(item: RoadmapItem) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 3.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "${item.title}, livré" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Rounded.CheckCircle, null, tint = Done, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
+        }
+    }
 }

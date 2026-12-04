@@ -150,15 +150,13 @@ class AchievementScreenshotTest {
 
     @Test
     fun roadmap() = shoot("roadmap") {
-        val plan = org.jellyfin.mobile.nflix.data.Roadmap.parse(File("src/main/assets/roadmap.json").readText())!!.let { p ->
-            p.copy(phases = p.phases.mapIndexed { i, ph -> if (i == 0) ph.copy(items = ph.items.mapIndexed { j, it -> when (j) { 0 -> it.copy(status = "done", version = "5.11.0"); 1 -> it.copy(status = "in_progress"); else -> it } }) else ph })
-        }
+        val plan = org.jellyfin.mobile.nflix.data.Roadmap.parse(File("src/main/assets/roadmap.json").readText())!!
+        val next = plan.phases.first { p -> p.items.any { !it.done } }
         Column(Modifier.width(411.dp)) {
             RoadmapHeader(plan, org.jellyfin.mobile.nflix.data.RoadmapRepository.Source.Server)
-            PhaseHeader(plan.phases[0], Color(0xFFE50914), current = true, open = true) {}
-            plan.phases[0].items.take(4).forEach { RoadmapRow(it, Color(0xFFE50914)) }
-            PhaseHeader(plan.phases[1], Color(0xFF6CB6FF), current = false, open = false) {}
-            PhaseHeader(plan.phases[2], Color(0xFFB388FF), current = false, open = false) {}
+            PhaseHeader(next, Color(0xFF46D39A), current = true)
+            next.items.filter { !it.done }.take(3).forEach { RoadmapRow(it.copy(status = if (it.id == "end-time") "in_progress" else it.status), Color(0xFF46D39A)) }
+            plan.phases.flatMap { it.items }.filter { it.done }.take(2).forEach { DeliveredRow(it) }
         }
     }
 }
