@@ -370,6 +370,7 @@ private fun ProfilesTab(me: FamilyMe, switched: Boolean, refresh: () -> Unit, op
     var editing by remember { mutableStateOf<FamilyMemberInfo?>(null) }
     var pinFor by remember { mutableStateOf<FamilyMemberInfo?>(null) }
     var inviteOpen by remember { mutableStateOf(false) }
+    var createOpen by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
     var pinError by remember { mutableStateOf<String?>(null) }
     val canSwitch = ProfileSwitchLogic.canSwitch(me.isHead, deps.switcher.state) && !switched
@@ -409,7 +410,7 @@ private fun ProfilesTab(me: FamilyMe, switched: Boolean, refresh: () -> Unit, op
                                 onEdit = if ((me.isHead && !switched) || isMe) ({ editing = member }) else null,
                             )
                         }
-                        if (me.isHead && !switched) AddProfileTile(family.members.size) { inviteOpen = true }
+                        if (me.isHead && !switched) AddProfileTile(family.members.size) { createOpen = true }
                     }
                 }
             }
@@ -417,7 +418,8 @@ private fun ProfilesTab(me: FamilyMe, switched: Boolean, refresh: () -> Unit, op
         if (me.isHead && !switched) {
             item {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ActionCard(Icons.Rounded.PersonAdd, "Inviter", "un proche", Nflix.Red, Modifier.weight(1f)) { inviteOpen = true }
+                    ActionCard(Icons.Rounded.PersonAdd, "Créer", "un profil", Nflix.Red, Modifier.weight(1f)) { createOpen = true }
+                    ActionCard(Icons.Rounded.GroupAdd, "Inviter", "un compte", Nflix.Warning, Modifier.weight(1f)) { inviteOpen = true }
                     ActionCard(Icons.Rounded.Forum, "Discuter", "en famille", Nflix.Info, Modifier.weight(1f)) { openTab(FamilyTab.Messages) }
                 }
             }
@@ -459,6 +461,7 @@ private fun ProfilesTab(me: FamilyMe, switched: Boolean, refresh: () -> Unit, op
                 ask = when (action) {
                     "promote" -> Ask("Nommer ${member.displayName} responsable ?", "Un responsable gère la famille et peut ouvrir tous les profils.", "Nommer", false) { if (attempt { deps.family.memberAction(member.userId, action) }) refresh() }
                     "demote" -> Ask("Retirer le rôle de responsable ?", "${member.displayName} redeviendra simple membre.", "Retirer le rôle", true) { if (attempt { deps.family.memberAction(member.userId, action) }) refresh() }
+                    "delete" -> Ask("Supprimer le profil ${member.displayName} ?", "Sa liste, ses reprises, son historique et ses succès seront effacés. Cette action est définitive.", "Supprimer", true) { if (attempt { deps.family.deleteProfile(member.userId) }) { Toasts.show("Profil supprimé", ToastKind.Success); refresh() } }
                     else -> Ask("Retirer ${member.displayName} de la famille ?", "Les sessions ouvertes depuis ce profil seront fermées.", "Retirer", true) { if (attempt { deps.family.memberAction(member.userId, action) }) refresh() }
                 }
             },
@@ -479,6 +482,13 @@ private fun ProfilesTab(me: FamilyMe, switched: Boolean, refresh: () -> Unit, op
                 }
             }
         }
+    }
+    if (createOpen) {
+        CreateProfileDialog(
+            onDismiss = { createOpen = false },
+            onInvite = { createOpen = false; inviteOpen = true },
+            onCreated = { createOpen = false; refresh() },
+        )
     }
     if (inviteOpen) {
         UserSearchDialog("Inviter dans la famille", "Inviter", onDismiss = { inviteOpen = false }) { user ->
@@ -604,9 +614,9 @@ private fun AddProfileTile(index: Int, onClick: () -> Unit) {
         Box(
             Modifier.padding(3.dp).size(96.dp).clip(RoundedCornerShape(22.dp)).border(2.dp, Color.White.copy(alpha = .25f), RoundedCornerShape(22.dp)),
             contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Rounded.PersonAdd, "Inviter", tint = Color.White.copy(alpha = .7f), modifier = Modifier.size(36.dp)) }
+        ) { Icon(Icons.Rounded.PersonAdd, "Ajouter un profil", tint = Color.White.copy(alpha = .7f), modifier = Modifier.size(36.dp)) }
         Spacer(Modifier.height(8.dp))
-        Text("Inviter", color = Nflix.Muted, fontSize = 14.sp)
+        Text("Ajouter", color = Nflix.Muted, fontSize = 14.sp)
     }
 }
 
@@ -788,6 +798,8 @@ private fun ProfileEditDialog(member: FamilyMemberInfo, isHead: Boolean, isMe: B
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (member.isHead) {
                             OutlinedButton(onClick = { onMemberAction("demote") }) { Text("Retirer responsable") }
+                        } else if (member.isProfile) {
+                            OutlinedButton(onClick = { onMemberAction("delete") }) { Text("Supprimer le profil", color = Nflix.Red) }
                         } else {
                             if (!member.isKid) OutlinedButton(onClick = { onMemberAction("promote") }) { Text("Nommer responsable") }
                             OutlinedButton(onClick = { onMemberAction("remove") }) { Text("Retirer", color = Nflix.Red) }
@@ -1358,3 +1370,66 @@ private fun PollCard(poll: org.jellyfin.mobile.nflix.family.PollInfo, conversati
         Text("${state.totalVotes} vote(s)${if (state.multiple) " · choix multiple" else ""} — appuyez pour voter", fontSize = 10.sp, color = Nflix.Muted)
     }
 }
+
+/** Family 1.6: a profile without account (its own list, resume points, history and achievements). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreateProfileDialog(onDismiss: () -> Unit, onInvite: () -> Unit, onCreated: () -> Unit) {
+    val deps = LocalDeps.current
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var color by remember { mutableStateOf(ProfileColors[1]) }
+    var kid by remember { mutableStateOf(false) }
+    var pin by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("Nouveau profil") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sans compte ni mot de passe : il s'ouvre depuis « Qui regarde ? », avec sa propre liste, ses reprises et son historique.",
+                    style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+                OutlinedTextField(name, { name = it.take(40) }, label = { Text("Nom du profil") }, singleLine = true)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ProfileColors.forEach { hex ->
+                        Box(
+                            Modifier.size(30.dp).clip(CircleShape).background(parseColor(hex))
+                                .border(if (hex.equals(color, true)) 3.dp else 0.dp, Color.White, CircleShape)
+                                .clickable { color = hex },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Profil enfant", Modifier.weight(1f))
+                    Switch(kid, { kid = it })
+                }
+                OutlinedTextField(
+                    pin, { v -> pin = v.filter(Char::isDigit).take(8) },
+                    label = { Text("Code PIN (facultatif, 4 à 8 chiffres)") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                )
+                TextButton(onClick = onInvite, enabled = !busy) { Text("Inviter plutôt un compte existant") }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !busy && name.isNotBlank() && (pin.isEmpty() || pin.length >= 4),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        val ok = attempt { deps.family.createProfile(name.trim(), color, kid, pin) }
+                        busy = false
+                        if (ok) {
+                            Toasts.show("Profil « ${name.trim()} » créé", ToastKind.Success)
+                            onCreated()
+                        }
+                    }
+                },
+            ) { Text(if (busy) "Création…" else "Créer") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Annuler") } },
+    )
+}
+

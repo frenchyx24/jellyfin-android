@@ -55,7 +55,8 @@ class FamilySwitcher(
             store.save(next)
             apply(login, "family")
             // The profile shows its own name, not the head's Mira identity; the household plan stays.
-            session.setMiraProfile(MiraProfile(null, null, null, currentAccount.miraGroups.ifEmpty { session.miraGroups }))
+            // A profile without account shows the name its head gave it, never its technical user name.
+            session.setMiraProfile(MiraProfile(member.displayName.takeIf { member.isProfile }, null, null, currentAccount.miraGroups.ifEmpty { session.miraGroups }))
             FamilyBadges.reset()
             restart()
         } finally {

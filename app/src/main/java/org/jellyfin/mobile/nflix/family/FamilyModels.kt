@@ -39,6 +39,8 @@ data class FamilyMemberInfo(
     @SerialName("HasImage") val hasImage: Boolean = false,
     @SerialName("IsKid") val isKid: Boolean = false,
     @SerialName("HasPin") val hasPin: Boolean = false,
+    /** Family 1.6: profile without account, created by a head (hidden Jellyfin user). */
+    @SerialName("IsProfile") val isProfile: Boolean = false,
 ) {
     val isHead: Boolean get() = role == "Head"
 }

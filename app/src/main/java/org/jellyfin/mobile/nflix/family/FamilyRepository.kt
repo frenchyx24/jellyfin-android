@@ -48,6 +48,22 @@ class FamilyRepository(private val api: NflixApi) {
 
     suspend fun resolveRequest(id: String, action: String) = call { api.send("POST", "NflixFamily/Requests/$id/$action") }
 
+    /** Family 1.6: creates a profile without account (own lists, resume points and history). */
+    suspend fun createProfile(displayName: String, color: String?, isKid: Boolean, pin: String?) = call {
+        api.send(
+            "POST", "NflixFamily/Profiles",
+            body = buildJsonObject {
+                put("DisplayName", displayName)
+                color?.let { put("AvatarColor", it) }
+                put("IsKid", isKid)
+                pin?.takeIf { it.isNotEmpty() }?.let { put("Pin", it) }
+            },
+        )
+    }
+
+    /** Deletes a profile without account with everything it watched and saved. */
+    suspend fun deleteProfile(userId: String) = call { api.send("DELETE", "NflixFamily/Profiles/$userId") }
+
     suspend fun memberAction(userId: String, action: String) = call { api.send("POST", "NflixFamily/Members/$userId/$action") }
 
     suspend fun updateProfile(userId: String, displayName: String? = null, color: String? = null, useUserImage: Boolean? = null, isKid: Boolean? = null, pin: String? = null, clearPin: Boolean = false) = call {
