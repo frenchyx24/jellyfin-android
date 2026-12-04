@@ -176,10 +176,12 @@ data class MetricCatalogue(
     fun groupOf(id: String?): String? = groups.firstOrNull { g -> g.metrics.any { it.id.equals(id, true) } }?.name
 
     /** Values offered for a parameter kind; days come with their French label. */
-    fun choices(kind: String?): List<Pair<String, String>> = when (kind) {
+    fun choices(kind: String?): List<Pair<String, String>> = choicesRaw(kind).filter { it.first.isNotBlank() }.distinctBy { it.first }
+
+    private fun choicesRaw(kind: String?): List<Pair<String, String>> = when (kind) {
         null -> emptyList()
         "day" -> days
-        "decade" -> suggestions[kind].orEmpty().map { it to (it.toIntOrNull()?.let { y -> "Années ${y % 100}".let { label -> if (y >= 2000) "Années $y" else label } } ?: it) }
+        "decade" -> suggestions[kind].orEmpty().map { it to (it.toIntOrNull()?.let { y -> if (y >= 2000) "Années $y" else "Années ${y % 100}" } ?: it) }
         else -> suggestions[kind].orEmpty().map { it to it }
     }
 
@@ -202,7 +204,7 @@ data class MetricCatalogue(
 
 /** One condition of a custom badge: metric (+ parameter) reaches threshold. */
 @Immutable
-data class BadgeCondition(val metric: String, val parameter: String? = null, val threshold: Int = 1)
+data class BadgeCondition(val metric: String, val parameter: String? = null, val threshold: Int = 1, val raw: JsonObject? = null)
 
 /**
  * A custom badge as the editor sees it: conditions joined by ET (all) or OU (any). Trees deeper than
@@ -246,22 +248,31 @@ data class CustomBadgeDraft(
         )
     }
 
-    private fun leaf(c: BadgeCondition) = buildJsonObject {
-        put("Metric", c.metric)
-        c.parameter?.takeIf { it.isNotBlank() }?.let { put("MetricParameter", it.trim()) }
-        put("Threshold", c.threshold.coerceIn(1, 1_000_000))
+    /** Server fields of the leaf the editor does not know are kept as they were. */
+    private fun leaf(c: BadgeCondition): JsonObject {
+        val known = buildJsonObject {
+            put("Metric", c.metric)
+            c.parameter?.takeIf { it.isNotBlank() }?.let { put("MetricParameter", it.trim()) }
+            put("Threshold", c.threshold.coerceIn(1, 1_000_000))
+        }
+        val kept = c.raw.orEmpty().filterKeys { k -> k !in setOf("Metric", "MetricParameter", "Threshold", "Operator", "Children") }
+        return JsonObject(kept + known)
     }
 
     companion object {
         fun parse(o: JsonObject): CustomBadgeDraft {
             val criteria = PJ.obj(o, "Criteria")
             val children = PJ.objects(criteria, "Children")
-            val leafOf = { c: JsonObject -> PJ.str(c, "Metric")?.let { BadgeCondition(it, PJ.str(c, "MetricParameter"), PJ.int(c, "Threshold").coerceAtLeast(1)) } }
-            val conditions = when {
-                criteria != null && PJ.str(criteria, "Metric") != null -> listOfNotNull(leafOf(criteria))
-                else -> children.mapNotNull(leafOf)
-            }
-            val complex = children.any { PJ.obj(it, "Children") != null || PJ.arr(it, "Children").isNotEmpty() } || conditions.isEmpty()
+            val leafOf = { c: JsonObject -> PJ.str(c, "Metric")?.let { BadgeCondition(it, PJ.str(c, "MetricParameter"), PJ.int(c, "Threshold").coerceAtLeast(1), c) } }
+            val isLeaf = criteria != null && PJ.str(criteria, "Metric") != null
+            val conditions = if (isLeaf) listOfNotNull(leafOf(criteria!!)) else children.mapNotNull(leafOf)
+            val operator = PJ.str(criteria, "Operator")
+            // Anything this flat editor cannot express exactly is kept untouched (see toJson).
+            val complex = !isLeaf && (
+                operator == null || !(operator.equals("And", true) || operator.equals("Or", true)) ||
+                    children.isEmpty() || conditions.size != children.size ||
+                    children.any { PJ.str(it, "Operator") != null || PJ.arr(it, "Children").isNotEmpty() }
+                )
             return CustomBadgeDraft(
                 id = PJ.str(o, "Id"),
                 name = PJ.str(o, "Name").orEmpty(),

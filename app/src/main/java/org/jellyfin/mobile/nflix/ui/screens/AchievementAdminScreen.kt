@@ -112,7 +112,9 @@ fun AchievementAdminScreen() {
                 Text("Réservé aux administrateurs", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
             }
             val allowed = achievementAdmin(jellyfinAdmin.value == true, deps.session.lastMethod, deps.session.miraGroups)
-            if (jellyfinAdmin.value != null && !allowed) {
+            if (jellyfinAdmin.value == null && jellyfinAdmin !is org.jellyfin.mobile.nflix.ui.Load.Failed) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(color = Nflix.Red) }
+            } else if (!allowed) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Text("Cette page est réservée aux administrateurs.", color = Nflix.Muted) }
             } else {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -307,7 +309,7 @@ private fun BadgeEditorSheet(start: CustomBadgeDraft, catalog: MetricCatalogue, 
     var draft by remember(start) { mutableStateOf(start) }
     var picking by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden })) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (start.id == null) "Nouveau badge" else "Modifier le badge", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
             // Live preview
@@ -434,7 +436,7 @@ private fun ConditionCard(
             }
             if (choices.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(choices, key = { it.first }) { (value, label) -> HubChip(label, condition.parameter == value) { onChange(condition.copy(parameter = value)) } }
+                    items(choices, key = { "p-" + it.first }) { (value, label) -> HubChip(label, condition.parameter == value) { onChange(condition.copy(parameter = value)) } }
                 }
             }
             if (kind != "day") {
@@ -449,9 +451,11 @@ private fun ConditionCard(
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Au moins", modifier = Modifier.padding(end = 10.dp))
+                var text by remember(condition.metric) { mutableStateOf(condition.threshold.toString()) }
                 OutlinedTextField(
-                    condition.threshold.toString(), { v -> v.filter(Char::isDigit).take(7).toIntOrNull()?.let { onChange(condition.copy(threshold = it)) } },
+                    text, { v -> text = v.filter(Char::isDigit).take(7); text.toIntOrNull()?.let { onChange(condition.copy(threshold = it)) } },
                     Modifier.width(120.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = text.toIntOrNull()?.let { it < 1 } ?: true,
                 )
                 Text(metric?.unit.orEmpty(), modifier = Modifier.padding(start = 10.dp), color = Nflix.Muted)
             }
@@ -476,7 +480,7 @@ private fun MetricPickerDialog(catalog: MetricCatalogue, challengeOnly: Boolean,
                         val metrics = group.metrics.filter { (!challengeOnly || it.usableInChallenge) && (query.isBlank() || it.label.contains(query.trim(), true) || group.name.contains(query.trim(), true)) }
                         if (metrics.isNotEmpty()) {
                             item("g-${group.name}") { Text(group.name, style = MaterialTheme.typography.labelLarge, color = Nflix.Red, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp)) }
-                            items(metrics, key = { "m-${it.id}" }) { m ->
+                            items(metrics, key = { "m-${group.name}-${it.id}" }) { m ->
                                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onPick(m) }.padding(vertical = 8.dp, horizontal = 6.dp)) {
                                     Text(m.label, style = MaterialTheme.typography.bodyMedium)
                                     m.parameterLabel?.let { Text("Choix : ${it.lowercase()}", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted) }
@@ -523,7 +527,8 @@ private data class ChallengeDraft(
                 parameter?.takeIf { it.isNotBlank() }?.let { put("MetricParameter", it.trim()) }
                 put("TargetValue", target.coerceIn(1, 1_000_000))
                 put("IsChallenge", true)
-                put("CountFromStart", raw?.let { PJ.bool(it, "CountFromStart") } ?: true)
+                // Saved from this editor, a challenge always counts from its start (as the editor says).
+                put("CountFromStart", true)
                 put("RewardScore", reward.coerceIn(0, 100_000))
                 put("ChallengeStart", start.toString())
                 put("ChallengeEnd", end.toString())
@@ -535,7 +540,7 @@ private data class ChallengeDraft(
         fun parse(o: JsonObject): ChallengeDraft {
             fun date(key: String) = PJ.str(o, key)?.let { runCatching { OffsetDateTime.parse(it) }.getOrNull() }
             return ChallengeDraft(
-                id = PJ.str(o, "Id"),
+                id = PJ.str(o, "Id") ?: PJ.str(o, "Key"),
                 title = PJ.str(o, "Title").orEmpty(),
                 description = PJ.str(o, "Description").orEmpty(),
                 icon = PJ.str(o, "Icon") ?: "emoji_events",
@@ -608,7 +613,7 @@ private fun AdminChallengesV2(hub: AchievementHub) {
     if (draft != null && catalog != null && current != null) {
         ChallengeEditorSheet(draft, catalog, busy, onDismiss = { editing = null }) { saved ->
             val json = saved.toJson()
-            val next = if (saved.id == null) current + json else current.map { if (PJ.str(it, "Id") == saved.id) json else it }
+            val next = if (saved.id == null) current + json else current.map { if ((PJ.str(it, "Id") ?: PJ.str(it, "Key")) == saved.id) json else it }
             run { hub.saveChallenges(next).also { if (it.success) editing = null } }
         }
     }
@@ -625,7 +630,7 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
     val zone = ZoneId.systemDefault()
     val metric = catalog.find(draft.metric)
     val days = java.time.Duration.between(draft.start, draft.end).toDays().coerceAtLeast(1)
-    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(onDismissRequest = { if (!busy) onDismiss() }, containerColor = Nflix.Surface, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { !busy || it != androidx.compose.material3.SheetValue.Hidden })) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (start.id == null) "Nouveau défi" else "Modifier le défi", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
             OutlinedTextField(draft.title, { draft = draft.copy(title = it.take(80)) }, Modifier.fillMaxWidth(), label = { Text("Titre") }, singleLine = true)
@@ -639,16 +644,18 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
                 val choices = catalog.choices(kind)
                 if (choices.isNotEmpty()) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(choices, key = { it.first }) { (value, label) -> HubChip(label, draft.parameter == value) { draft = draft.copy(parameter = value) } }
+                        items(choices, key = { "p-" + it.first }) { (value, label) -> HubChip(label, draft.parameter == value) { draft = draft.copy(parameter = value) } }
                     }
                 }
                 if (kind != "day") OutlinedTextField(draft.parameter.orEmpty(), { draft = draft.copy(parameter = it.take(120)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(metric.parameterLabel ?: "Valeur") })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("À atteindre", modifier = Modifier.padding(end = 10.dp))
+                var targetText by remember { mutableStateOf(draft.target.toString()) }
                 OutlinedTextField(
-                    draft.target.toString(), { v -> v.filter(Char::isDigit).take(7).toIntOrNull()?.let { draft = draft.copy(target = it) } },
+                    targetText, { v -> targetText = v.filter(Char::isDigit).take(7); targetText.toIntOrNull()?.let { draft = draft.copy(target = it) } },
                     Modifier.width(120.dp), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    isError = targetText.toIntOrNull()?.let { it < 1 } ?: true,
                 )
                 Text(metric?.unit.orEmpty(), modifier = Modifier.padding(start = 10.dp), color = Nflix.Muted)
             }
@@ -703,7 +710,7 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
                         draft.title.isBlank() -> "Donnez un titre au défi."
                         metric?.parameter != null && draft.parameter.isNullOrBlank() -> "Choisissez une valeur pour l'objectif."
                         !draft.end.isAfter(draft.start) -> "La fin doit être après le début."
-                        draft.end.isBefore(OffsetDateTime.now()) -> "Ce défi serait déjà terminé."
+                        (start.id == null || draft.end != start.end) && draft.end.isBefore(OffsetDateTime.now()) -> "Ce défi serait déjà terminé."
                         else -> null
                     }
                     if (error == null) onSave(draft)

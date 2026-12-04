@@ -96,18 +96,22 @@ internal data class Look(val colors: List<Color>, val effect: String, val emoji:
 }
 
 internal fun ShopItem.look(): Look = Look(
-    colors.map { hexColor(it) }.ifEmpty { listOfNotNull(color?.let { hexColor(it) }) },
+    colors.map { hexColor(it) }.ifEmpty { listOfNotNull(color?.let { hexColor(it) }) }.ifEmpty { listOf(Nflix.Red, Nflix.RedDeep) },
     effect ?: "gradient",
     emoji ?: icon?.takeIf { it.codePoints().anyMatch { c -> c > 0x2000 } },
 )
 
 private val DefaultTheme = Look(listOf(Color(0xFF1A1A1A), Color(0xFF3A0D10), Color(0xFFE50914)), "gradient", null)
 
-/** Seconds-long loop shared by an effect; [period] in ms. */
+/** Seconds-long loop shared by an effect; [period] in ms. Frozen mid-way when not animated. */
 @Composable
-private fun loop(period: Int): State<Float> = rememberInfiniteTransition(label = "cosmetic").animateFloat(
-    0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "cosmetic-t",
-)
+private fun loop(period: Int, animate: Boolean): State<Float> {
+    val reduced = rememberAchievementReducedMotion()
+    if (!animate || reduced) return remember { mutableStateOf(0.35f) }
+    return rememberInfiniteTransition(label = "cosmetic").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(period, easing = LinearEasing), RepeatMode.Restart), label = "cosmetic-t",
+    )
+}
 
 /** Stable pseudo-random numbers for particle positions. */
 private class Seeds(count: Int, seed: Int) {
@@ -136,6 +140,7 @@ internal fun CosmeticProfileCard(
     catalog: Map<String, ShopItem>,
     modifier: Modifier = Modifier,
     height: Dp = 168.dp,
+    animate: Boolean = true,
     picture: @Composable BoxScope.() -> Unit,
     extra: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -149,12 +154,12 @@ internal fun CosmeticProfileCard(
         modifier
             .fillMaxWidth()
             .height(height)
-            .cosmeticBorder(border, 24.dp)
+            .cosmeticBorder(border, 24.dp, animate)
             .padding(3.dp)
             .clip(shape),
     ) {
         ThemeLayer(theme)
-        if (background != null && background.effect != "none") BackgroundEffect(background, Modifier.fillMaxSize())
+        if (background != null && background.effect != "none") BackgroundEffect(background, Modifier.fillMaxSize(), animate)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.55f)))))
         val avatarSize = (height - 48.dp).coerceIn(48.dp, 84.dp)
         Row(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,7 +219,7 @@ private fun BoxScope.ThemeLayer(theme: Look) {
 
 /** Animated background of a profile card (stars, nebula, rain, snow...). */
 @Composable
-internal fun BackgroundEffect(look: Look, modifier: Modifier) {
+internal fun BackgroundEffect(look: Look, modifier: Modifier, animate: Boolean = true) {
     val t by loop(
         when (look.effect) {
             "matrix", "rain" -> 2_400
@@ -222,6 +227,7 @@ internal fun BackgroundEffect(look: Look, modifier: Modifier) {
             "blackhole", "galaxy" -> 14_000
             else -> 12_000
         },
+        animate,
     )
     val seeds = remember(look.effect) { Seeds(64, look.effect.hashCode()) }
     Canvas(modifier) {
@@ -394,9 +400,9 @@ private fun DrawScope.waves(t: Float, look: Look) {
 
 /** Animated border of a profile card (shimmer, plasma, ember, holo, crystal, pulse, rainbow). */
 @Composable
-internal fun Modifier.cosmeticBorder(look: Look?, radius: Dp): Modifier {
+internal fun Modifier.cosmeticBorder(look: Look?, radius: Dp, animate: Boolean = true): Modifier {
     if (look == null || look.effect == "none") return this.border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(radius))
-    val t by loop(if (look.effect == "pulse" || look.effect == "ember") 1_800 else 4_000)
+    val t by loop(if (look.effect == "pulse" || look.effect == "ember") 1_800 else 4_000, animate && look.effect != "crystal")
     return drawWithContent {
         drawContent()
         val stroke = 3.dp.toPx()
@@ -442,9 +448,10 @@ private fun List<Color>.rotateBy(t: Float): List<Color> {
 
 /** A showcase badge inside the equipped frame (solid, holo, neon, frost, gem). */
 @Composable
-internal fun CosmeticFrame(frame: ShopItem?, size: Dp, content: @Composable BoxScope.() -> Unit) {
-    val look = frame?.look()
-    val t by loop(5_000)
+internal fun CosmeticFrame(frame: ShopItem?, size: Dp, animate: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    val look = frame?.look()?.let { if (it.colors.isEmpty()) it.copy(colors = listOf(Nflix.Red, Nflix.RedDeep)) else it }
+    // Only the holographic frame moves; the others are drawn once.
+    val t by loop(5_000, animate && look?.effect == "holo")
     Box(
         Modifier.size(size).drawWithContent {
             drawContent()
@@ -473,8 +480,8 @@ internal fun CosmeticFrame(frame: ShopItem?, size: Dp, content: @Composable BoxS
 
 /** Swatch used in shop rows: a mini rendering of the cosmetic itself. */
 @Composable
-internal fun CosmeticSwatch(item: ShopItem, modifier: Modifier = Modifier) {
-    val look = item.look()
+internal fun CosmeticSwatch(item: ShopItem, modifier: Modifier = Modifier, animate: Boolean = false) {
+    val look = item.look().let { if (it.colors.isEmpty()) it.copy(colors = listOf(Nflix.Red, Nflix.RedDeep)) else it }
     val shape = RoundedCornerShape(14.dp)
     Box(modifier.size(56.dp).clip(shape), contentAlignment = Alignment.Center) {
         when (item.kind) {
@@ -484,12 +491,12 @@ internal fun CosmeticSwatch(item: ShopItem, modifier: Modifier = Modifier) {
             }
             "Background" -> {
                 Box(Modifier.matchParentSize().background(Brush.linearGradient(listOf(look.at(0, Color.Black), Color.Black))))
-                BackgroundEffect(look, Modifier.matchParentSize())
+                BackgroundEffect(look, Modifier.matchParentSize(), animate)
             }
-            "ProfileBorder" -> Box(Modifier.matchParentSize().background(Nflix.Surface).cosmeticBorder(look, 14.dp))
+            "ProfileBorder" -> Box(Modifier.matchParentSize().background(Nflix.Surface).cosmeticBorder(look, 14.dp, animate))
             "BadgeFrame" -> {
                 Box(Modifier.matchParentSize().background(Nflix.Surface))
-                CosmeticFrame(item, 44.dp) { Text("🏆", fontSize = 18.sp) }
+                CosmeticFrame(item, 44.dp, animate) { Text("🏆", fontSize = 18.sp) }
             }
             "RankTitle" -> {
                 Box(Modifier.matchParentSize().background(Color(0xFF111111)))

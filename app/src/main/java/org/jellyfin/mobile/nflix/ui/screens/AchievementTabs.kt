@@ -196,7 +196,7 @@ internal fun ChallengeCard(c: ChallengeView, modifier: Modifier, onClick: () -> 
                     modifier = Modifier.weight(1f),
                 )
                 Text(
-                    listOfNotNull(c.rank?.let { "${it}ᵉ sur ${c.participants}" }, c.finishers.takeIf { it > 0 }?.let { "$it réussi${if (it > 1) "s" else ""}" }).joinToString(" · "),
+                    listOfNotNull(c.rank?.let { "${if (it == 1) "1er" else "${it}ᵉ"} sur ${c.participants}" }, c.finishers.takeIf { it > 0 }?.let { "$it réussi${if (it > 1) "s" else ""}" }).joinToString(" · "),
                     style = MaterialTheme.typography.labelSmall, color = Nflix.Muted,
                 )
             }
@@ -364,6 +364,7 @@ internal fun ShopTabV2(hub: AchievementHub, name: String, userId: String?) {
             }
         }
         loadingState(shop) { reloader.reload() }
+        if (shop is org.jellyfin.mobile.nflix.ui.Load.Ready) loadingState(mine) { reloader.reload() }
     }
     val current = owned
     preview?.let { item ->

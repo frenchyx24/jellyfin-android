@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -82,10 +82,10 @@ fun AchievementCompareScreen(otherUserId: String) {
                 }
                 item("score") { Scoreline(detail) }
                 item("stats-title") { SectionTitle("Chiffres", "Le plus haut l'emporte") }
-                items(detail.stats, key = { "st-${it.label}" }) { s -> DuelBar(s.label, s.me, s.them, s.unit) }
+                itemsIndexed(detail.stats, key = { i, s -> "st-$i-${s.label}" }) { _, s -> DuelBar(s.label, s.me, s.them, s.unit) }
                 if (detail.categories.isNotEmpty()) {
                     item("cat-title") { SectionTitle("Catégories de badges", "Badges débloqués par catégorie") }
-                    items(detail.categories, key = { "cat-${it.category}" }) { c -> DuelBar(categoryName(c.category).ifBlank { c.label }, c.me.toLong(), c.them.toLong(), "/ ${c.total}") }
+                    itemsIndexed(detail.categories, key = { i, c -> "cat-$i-${c.category}" }) { _, c -> DuelBar(categoryName(c.category).ifBlank { c.label }, c.me.toLong(), c.them.toLong(), "/ ${c.total}") }
                 }
                 if (detail.onlyMe.isNotEmpty()) item("only-me") { BadgeStrip("Que vous avez", detail.onlyMe) }
                 if (detail.onlyThem.isNotEmpty()) item("only-them") { BadgeStrip("Que ${ProfileNames.pretty(detail.them.name)} a", detail.onlyThem) }
@@ -162,7 +162,7 @@ private fun BadgeStrip(title: String, badges: List<MiniBadge>) {
     Column(Modifier.padding(top = 10.dp)) {
         SectionTitle(title, "${badges.size} badge${if (badges.size > 1) "s" else ""}")
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(badges, key = { it.id }) { b ->
+            itemsIndexed(badges, key = { i, b -> "b-$i-${b.id}" }) { _, b ->
                 Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(58.dp).clip(CircleShape).background(rarityColor(b.rarity).copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
                         Icon(achievementIcon(b.icon), null, tint = rarityColor(b.rarity))
