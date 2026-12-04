@@ -154,7 +154,7 @@ class AchievementScreenshotTest {
             p.copy(phases = p.phases.mapIndexed { i, ph -> if (i == 0) ph.copy(items = ph.items.mapIndexed { j, it -> when (j) { 0 -> it.copy(status = "done", version = "5.11.0"); 1 -> it.copy(status = "in_progress"); else -> it } }) else ph })
         }
         Column(Modifier.width(411.dp)) {
-            RoadmapHeader(plan, offline = false)
+            RoadmapHeader(plan, org.jellyfin.mobile.nflix.data.RoadmapRepository.Source.Server)
             PhaseHeader(plan.phases[0], Color(0xFFE50914), current = true, open = true) {}
             plan.phases[0].items.take(4).forEach { RoadmapRow(it, Color(0xFFE50914)) }
             PhaseHeader(plan.phases[1], Color(0xFF6CB6FF), current = false, open = false) {}

@@ -44,4 +44,14 @@ class RoadmapTest {
         assertNull(Roadmap.parse("<html>"))
         assertNull(Roadmap.parse("""{"phases":[]}"""))
     }
+
+    @Test
+    fun duplicatesAndUntitledItemsAreDropped() {
+        val plan = Roadmap.parse(
+            """{"phases":[{"id":1,"title":"P1","items":[{"id":"a","title":"A"},{"id":"a","title":"A bis"},{"id":"b"}]},
+               {"id":1,"title":"Doublon","items":[{"id":"c","title":"C"}]}]}""",
+        )!!
+        assertEquals(1, plan.phases.size)
+        assertEquals(listOf("a"), plan.phases[0].items.map { it.id })
+    }
 }

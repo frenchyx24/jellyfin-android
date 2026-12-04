@@ -19,7 +19,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 @Serializable
 data class RoadmapItem(
     val id: String,
-    val title: String,
+    val title: String = "",
     val description: String = "",
     val category: String = "",
     /** planned, in_progress or done. */
@@ -62,9 +62,17 @@ data class Roadmap(
     companion object {
         internal val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true; explicitNulls = false }
 
-        /** Parses a plan; null when the text is not a usable plan. */
-        fun parse(text: String?): Roadmap? = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() }
-            ?.takeIf { it.phases.isNotEmpty() && it.total > 0 }
+        /**
+         * Parses a plan; null when the text is not a usable plan. Phases with a repeated id, items
+         * without title and repeated items are dropped, so the list never has duplicate keys.
+         */
+        fun parse(text: String?): Roadmap? {
+            val raw = text?.let { runCatching { json.decodeFromString(serializer(), it) }.getOrNull() } ?: return null
+            val phases = raw.phases.distinctBy { it.id }.map { p ->
+                p.copy(items = p.items.filter { it.id.isNotBlank() && it.title.isNotBlank() }.distinctBy { it.id })
+            }.filter { it.items.isNotEmpty() }
+            return raw.copy(phases = phases).takeIf { it.phases.isNotEmpty() }
+        }
     }
 }
 
@@ -72,24 +80,27 @@ data class Roadmap(
 class RoadmapRepository(private val api: NflixApi, private val context: Context) {
     private val prefs get() = context.getSharedPreferences("nflix_roadmap", Context.MODE_PRIVATE)
 
-    /** The plan to show right away (cache or shipped copy). */
-    fun cached(): Roadmap = Roadmap.parse(prefs.getString(KEY, null)) ?: bundled()
+    /** Where the plan shown comes from. */
+    enum class Source { Server, Saved, Bundled }
 
-    /** Fresh plan from the server; falls back to [cached] when offline. Second value: true when fresh. */
-    suspend fun load(): Pair<Roadmap, Boolean> = withContext(Dispatchers.IO) {
-        val fresh = runCatching {
+    /** Plan to show before the server answers (cache, else the copy shipped in the app). Off the main thread. */
+    suspend fun local(): Pair<Roadmap, Source> = withContext(Dispatchers.IO) {
+        Roadmap.parse(prefs.getString(KEY, null))?.let { it to Source.Saved } ?: (bundled() to Source.Bundled)
+    }
+
+    /** Fresh plan from the server; null when the server is unreachable or sends something unusable. */
+    suspend fun fetch(): Roadmap? = withContext(Dispatchers.IO) {
+        val text = try {
             val url = "${api.baseUrl}/NflixWeb/roadmap.json".toHttpUrl().newBuilder()
                 .addQueryParameter("t", (System.currentTimeMillis() / 60_000).toString())
                 .build()
             api.raw("GET", url)
-        }.getOrNull()
-        val parsed = Roadmap.parse(fresh)
-        if (parsed != null) {
-            prefs.edit { putString(KEY, fresh) }
-            parsed to true
-        } else {
-            cached() to false
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
         }
+        Roadmap.parse(text)?.also { prefs.edit { putString(KEY, text) } }
     }
 
     private fun bundled(): Roadmap = Roadmap.parse(

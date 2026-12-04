@@ -72,20 +72,31 @@ fun RoadmapScreen() {
     val deps = LocalDeps.current
     val context = LocalContext.current
     val repo = remember(deps.api) { RoadmapRepository(deps.api, context.applicationContext) }
-    var plan by remember { mutableStateOf(repo.cached()) }
-    var offline by remember { mutableStateOf(false) }
+    var plan by remember { mutableStateOf<Roadmap?>(null) }
+    var source by remember { mutableStateOf(RoadmapRepository.Source.Server) }
     LaunchedEffect(repo) {
-        val (fresh, live) = repo.load()
-        plan = fresh
-        offline = !live
+        val (local, from) = repo.local()
+        plan = local
+        source = from
+        repo.fetch()?.let { plan = it; source = RoadmapRepository.Source.Server }
     }
+    val current = plan
+    if (current == null) {
+        Box(Modifier.fillMaxSize().background(Nflix.Night), contentAlignment = Alignment.Center) { androidx.compose.material3.CircularProgressIndicator(color = Nflix.Red) }
+        return
+    }
+    RoadmapContent(current, source)
+}
+
+@Composable
+private fun RoadmapContent(plan: Roadmap, source: RoadmapRepository.Source) {
     var filter by rememberSaveable { mutableStateOf(RoadmapFilter.All) }
     var open by rememberSaveable { mutableStateOf<Int?>(null) }
     val expanded = open ?: plan.currentPhase
 
     Box(Modifier.fillMaxSize().background(Nflix.Night)) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-            item("header") { RoadmapHeader(plan, offline) }
+            item("header") { RoadmapHeader(plan, source) }
             item("filters") {
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(RoadmapFilter.entries.toList(), key = { it.name }) { f ->
@@ -135,7 +146,7 @@ fun RoadmapScreen() {
 }
 
 @Composable
-internal fun RoadmapHeader(plan: Roadmap, offline: Boolean) {
+internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
     val progress = if (plan.total > 0) plan.doneCount.toFloat() / plan.total else 0f
     Column(
         Modifier.fillMaxWidth()
@@ -159,9 +170,16 @@ internal fun RoadmapHeader(plan: Roadmap, offline: Boolean) {
         Spacer(Modifier.height(8.dp))
         AchievementProgressBar(progress, Done, height = 8.dp)
         Spacer(Modifier.height(8.dp))
-        val updated = plan.updated?.let { runCatching { LocalDate.parse(it).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRANCE)) }.getOrNull() }
+        val updated = plan.updated?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { d ->
+            (if (d.dayOfMonth == 1) "1er " else "${d.dayOfMonth} ") + d.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE))
+        }
+        val origin = when (source) {
+            RoadmapRepository.Source.Server -> null
+            RoadmapRepository.Source.Saved -> "serveur injoignable : dernière version enregistrée"
+            RoadmapRepository.Source.Bundled -> "serveur injoignable : version incluse dans l'app"
+        }
         Text(
-            listOfNotNull(updated?.let { "Mis à jour le $it" }, "hors ligne : dernière version enregistrée".takeIf { offline }).joinToString(" · "),
+            listOfNotNull(updated?.let { "Mis à jour le $it" }, origin).joinToString(" · "),
             style = MaterialTheme.typography.labelSmall, color = Nflix.Muted,
         )
     }
