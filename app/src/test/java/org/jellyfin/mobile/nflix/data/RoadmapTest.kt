@@ -20,9 +20,9 @@ class RoadmapTest {
         val ids = plan.phases.flatMap { p -> p.items.map { it.id } }
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(plan.phases.all { p -> p.items.all { it.title.isNotBlank() && it.status in setOf("planned", "in_progress", "done") } })
-        // Phases 1 to 4 are what already shipped; the work goes on in phase 5.
-        assertTrue(plan.phases.take(4).all { p -> p.items.all { it.done && it.version != null } })
-        assertEquals(5, plan.currentPhase)
+        // Phases 1 to 5 shipped; the work goes on in phase 6.
+        assertTrue(plan.phases.take(5).all { p -> p.items.all { it.done && it.version != null } })
+        assertEquals(6, plan.currentPhase)
     }
 
     @Test

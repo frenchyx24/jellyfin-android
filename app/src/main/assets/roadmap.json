@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "intro": "Tout ce qui est déjà arrivé dans Nflix (phases 1 à 4, validées) et les prochaines nouveautés (phases 5 à 7), cochées dès qu'elles sont disponibles.",
   "phases": [
     {
@@ -422,16 +422,16 @@
           "title": "Heure de fin affichée",
           "description": "« Se termine à 22 h 47 » sur la fiche et dans le lecteur.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "av-sync",
           "title": "Décalage son et sous-titres",
           "description": "Resynchroniser quand le son ou les sous-titres sont en avance ou en retard.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "lang-per-series",
@@ -446,72 +446,72 @@
           "title": "Marquer une saison vue",
           "description": "En un geste, avec annulation.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "drop-series",
           "title": "Abandonner une série",
           "description": "La retirer de « Continuer » sans perdre l'historique.",
           "category": "Accueil",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "long-press",
           "title": "Aperçu au long appui",
           "description": "Appui long sur une affiche : aperçu, ajout à ma liste, marquer vu.",
           "category": "Accueil",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "new-since-visit",
           "title": "Nouveautés depuis ma visite",
           "description": "Pastille et liste de ce qui a été ajouté depuis la dernière ouverture.",
           "category": "Accueil",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "search-history",
           "title": "Recherches récentes et tendances",
           "description": "Historique de recherche et recherches populaires du serveur.",
           "category": "Accueil",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "season-progress",
           "title": "Où j'en suis",
           "description": "Saisons avec une barre de progression par saison.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "cast-details",
           "title": "Casting enrichi",
           "description": "Photo, âge, rôles connus et autres titres disponibles.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "combined-filters",
           "title": "Filtres combinés",
           "description": "Genre, année, note, durée, non vu : combinables et enregistrables.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "new-episode-alert",
           "title": "Nouvel épisode de mes séries",
           "description": "Notification dès qu'un épisode d'une série suivie arrive.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "request-ready",
@@ -526,24 +526,24 @@
           "title": "Centre de notifications",
           "description": "Historique des notifications dans l'app.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "notif-actions",
           "title": "Actions rapides",
           "description": "« Regarder », « Ajouter à ma liste » directement depuis la notification.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "notif-settings",
           "title": "Réglages par type",
           "description": "Choisir précisément quelles notifications recevoir.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "report-problem",
@@ -558,32 +558,32 @@
           "title": "Diagnostic de lecture",
           "description": "Comprendre pourquoi ça saccade et proposer une solution.",
           "category": "Pratique",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "auto-pause",
           "title": "Pause automatique",
           "description": "Pause quand le casque est retiré ou le téléphone retourné.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "chapter-thumbs",
           "title": "Chapitres illustrés",
           "description": "Liste des chapitres avec vignettes pour sauter à une scène.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "history-edit",
           "title": "Historique modifiable",
           "description": "Retirer un titre de l'historique ou corriger une progression.",
           "category": "Pratique",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         }
       ]
     },
@@ -750,8 +750,8 @@
           "title": "Notifications groupées",
           "description": "Une seule notification résumée au lieu de plusieurs.",
           "category": "Notifications",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.12"
         },
         {
           "id": "series-finale",
