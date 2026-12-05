@@ -55,6 +55,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -74,6 +75,9 @@ import org.jellyfin.mobile.nflix.ui.seasonGlow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,6 +93,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.jellyfin.mobile.nflix.data.CachedHome
 import org.jellyfin.mobile.nflix.data.CachedHomeRow
 import org.jellyfin.mobile.nflix.data.HomeCache
+import org.jellyfin.mobile.nflix.data.DroppedSeries
 import timber.log.Timber
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -170,6 +175,53 @@ fun HomeScreen() {
     }
     data.value?.let { lastHome = it }
     val home = lastHome
+    val droppedVersion = DroppedSeries.version
+    val userId = deps.session.userId
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val visitPrefs = remember(appContext) { appContext.getSharedPreferences("nflix_home_visits", Context.MODE_PRIVATE) }
+    val visitKey = "last:${userId.orEmpty().replace("-", "").lowercase()}"
+    var lastVisit by remember(userId) {
+        mutableStateOf(visitPrefs.getLong(visitKey, 0L).takeIf { it > 0L })
+    }
+    DisposableEffect(lifecycle, visitKey) {
+        fun saveVisit() {
+            val now = System.currentTimeMillis()
+            visitPrefs.edit().putLong(visitKey, now).apply()
+            lastVisit = now
+        }
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) saveVisit()
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            saveVisit()
+        }
+    }
+    val visibleRows = remember(home, droppedVersion, userId) {
+        home?.rows.orEmpty().map { row ->
+            if (row.key == "resume" || row.key == "nextup") {
+                row.copy(items = row.items.filterNot { DroppedSeries.isDropped(userId, it.seriesId) })
+            } else row
+        }.filterNot { (it.key == "resume" || it.key == "nextup") && it.items.isEmpty() }
+    }
+    val sinceVisit = remember(home, lastVisit) {
+        val threshold = lastVisit ?: return@remember emptyList()
+        home?.rows.orEmpty().asSequence().flatMap { it.items.asSequence() }
+            .filter { item ->
+                item.type in setOf("Movie", "Series", "Episode") &&
+                    runCatching { java.time.Instant.parse(item.dateCreated).toEpochMilli() > threshold }.getOrDefault(false)
+            }
+            .sortedByDescending { runCatching { java.time.Instant.parse(it.dateCreated).toEpochMilli() }.getOrDefault(0L) }
+            .distinctBy { if (it.type == "Episode") it.seriesId ?: it.id else it.id }
+            .take(30)
+            .toList()
+    }
+    val rowsWithNew = remember(visibleRows, sinceVisit) {
+        if (sinceVisit.isEmpty()) visibleRows else listOf(
+            HomeRow("since-visit", "Nouveau depuis votre dernière visite · ${sinceVisit.size}", sinceVisit),
+        ) + visibleRows
+    }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 260 } }
 
     // Drop the spinner once the reload triggered by the swipe has really finished.
@@ -208,10 +260,9 @@ fun HomeScreen() {
                     // Top of home: Reprendre → À suivre → Plateformes → Top 10, then the other rows unchanged.
                     val leading = home.rows.filter { it.key == "resume" || it.key == "nextup" }
                     val top = home.rows.filter { it.key == "top" }
-                    val ordered = leading + top + home.rows.filter { it.key != "resume" && it.key != "nextup" && it.key != "top" }
                     val distributorsAfter = leading.lastOrNull()?.key
                     if (distributorsAfter == null) distributorSection(home.distributors)
-                    ordered.forEach { row ->
+                    rowsWithNew.forEach { row ->
                         rowSection(
                             key = row.key,
                             title = row.title,

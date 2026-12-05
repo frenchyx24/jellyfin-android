@@ -124,6 +124,7 @@ data class Item(
     @SerialName("LocalTrailerCount") val localTrailerCount: Int? = null,
     @SerialName("AirDays") val airDays: List<String> = emptyList(),
     @SerialName("AirTime") val airTime: String? = null,
+    @SerialName("DateCreated") val dateCreated: String = "",
 ) {
     val isFolderLike: Boolean get() = type in setOf("Series", "Season", "BoxSet", "MusicAlbum", "MusicArtist", "Playlist", "CollectionFolder", "Folder")
     val isPlayableVideo: Boolean get() = type in setOf("Movie", "Episode", "Video", "MusicVideo", "Trailer")

@@ -36,7 +36,7 @@ class JellyfinRepository(private val api: NflixApi) {
     val userDataChanges: StateFlow<Map<String, UserData>> = _userDataChanges.asStateFlow()
 
     private val listFields = listOf(
-        "PrimaryImageAspectRatio", "Overview", "Genres", "ProductionYear", "CommunityRating", "OfficialRating",
+        "PrimaryImageAspectRatio", "Overview", "Genres", "ProductionYear", "DateCreated", "CommunityRating", "OfficialRating",
         "ParentId", "ChildCount", "MediaSourceCount", "RemoteTrailers", "Taglines",
         "Studios", "Tags", "ProductionLocations", "OriginalTitle",
     )
@@ -240,6 +240,58 @@ class JellyfinRepository(private val api: NflixApi) {
         itemCache.invalidate(item.id)
     }
 
+    /** Mark season and episodes together; return episode ids that were already played for undo. */
+    suspend fun setSeasonPlayed(season: Item, episodes: List<Item>, played: Boolean): Set<String> {
+        val previouslyPlayed = seasonUndoSet(episodes.filter { effectiveUserData(it)?.played == true }.map { it.id })
+        episodes.forEach { setPlayed(it, played) }
+        setPlayed(season, played)
+        return previouslyPlayed
+    }
+
+    /** Recently played or resumable video history, newest first. */
+    suspend fun history(start: Int = 0, limit: Int = 40, force: Boolean = false): ItemsPage = page(
+        "Items",
+        baseQuery() + mapOf(
+            "userId" to api.userId,
+            "recursive" to true,
+            "includeItemTypes" to "Movie,Episode",
+            "filters" to "IsPlayed|IsResumable",
+            "sortBy" to "DatePlayed",
+            "sortOrder" to "Descending",
+            "startIndex" to start,
+            "limit" to limit,
+        ),
+        force,
+    )
+
+    suspend fun personCredits(personId: String): List<Item> = page(
+        "Items",
+        baseQuery(detailFields) + mapOf(
+            "userId" to api.userId,
+            "recursive" to true,
+            "personIds" to personId,
+            "includeItemTypes" to "Movie,Series",
+            "sortBy" to "ProductionYear,SortName",
+            "sortOrder" to "Descending",
+            "limit" to 200,
+        ),
+    ).items
+
+    /** Set exact playback position, including clearing resume progress. */
+    suspend fun setPlaybackPosition(item: Item, positionTicks: Long) {
+        val current = effectiveUserData(item) ?: UserData()
+        val position = positionTicks.coerceAtLeast(0)
+        _userDataChanges.update { it + (item.id to current.copy(positionTicks = position, playedPercentage = null, played = false)) }
+        runCatching {
+            api.send(
+                "POST", "UserItems/${item.id}/UserData", mapOf("userId" to api.userId),
+                kotlinx.serialization.json.buildJsonObject { put("PlaybackPositionTicks", kotlinx.serialization.json.JsonPrimitive(position)) },
+            )
+        }.onFailure { _userDataChanges.update { map -> map + (item.id to current) } }
+        pageCache.invalidate()
+        itemCache.invalidate(item.id)
+    }
+
     /** Jellyfin Enhanced "remove from continue watching": reset the resume position. */
     suspend fun removeFromResume(item: Item) {
         val current = effectiveUserData(item) ?: UserData()
@@ -370,3 +422,6 @@ class JellyfinRepository(private val api: NflixApi) {
         fun parseNoticeLevel(json: JsonObject?, key: String) = json?.get(key)?.jsonPrimitive?.contentOrNull
     }
 }
+
+/** Snapshot of watched episode ids, retained to restore mixed season state after undo. */
+internal fun seasonUndoSet(playedEpisodeIds: Collection<String>): Set<String> = playedEpisodeIds.toSet()

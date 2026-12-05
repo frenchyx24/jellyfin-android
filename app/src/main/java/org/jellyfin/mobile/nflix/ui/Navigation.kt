@@ -34,6 +34,7 @@ sealed class Route(val key: String) {
     data class NoticeDetail(val id: String) : Route("notices/$id")
     data object Support : Route("support")
     data object Profile : Route("profile")
+    data object History : Route("history")
     data object Badges : Route("badges")
     data class Audiobook(val id: String) : Route("audiobook/$id")
     data object LikedSongs : Route("liked-songs")
@@ -63,6 +64,7 @@ sealed class Route(val key: String) {
     data object HorusRequests : Route("horus-requests")
     data object Releases : Route("releases")
     data object AlertSettings : Route("alert-settings")
+    data object Notifications : Route("notifications")
     data class AchievementHub(val tab: String = "Quests") : Route("achievement-hub/$tab")
     /** "Mes stats": activity heatmap, records, recap, goals, categories, suggestions, comparisons. */
     data object AchievementStats : Route("achievement-stats")

@@ -80,6 +80,19 @@ object PlaybackPrefs {
         get() = prefs.getBoolean("dialogue_boost", false)
         set(value) = prefs.edit { putBoolean("dialogue_boost", value) }
 
+    var pauseFaceDown: Boolean
+        get() = prefs.getBoolean("pause_face_down", false)
+        set(value) = prefs.edit { putBoolean("pause_face_down", value) }
+
+    fun audioDelay(itemId: String): Int = prefs.getInt("audio_delay:$itemId", 0)
+    fun subtitleDelay(itemId: String): Int = prefs.getInt("subtitle_delay:$itemId", 0)
+    fun setAudioDelay(itemId: String, valueMs: Int) = prefs.edit {
+        putInt("audio_delay:$itemId", PlaybackLogic.clampDelay(valueMs))
+    }
+    fun setSubtitleDelay(itemId: String, valueMs: Int) = prefs.edit {
+        putInt("subtitle_delay:$itemId", PlaybackLogic.clampDelay(valueMs))
+    }
+
     /** Shortcut / widget: last started title. */
     fun rememberLast(id: String, name: String) = prefs.edit { putString("last_id", id); putString("last_name", name) }
 

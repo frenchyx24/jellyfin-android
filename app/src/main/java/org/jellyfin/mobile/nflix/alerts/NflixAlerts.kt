@@ -27,6 +27,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import org.jellyfin.mobile.MainActivity
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.ApiClientController
@@ -61,6 +64,13 @@ class AlertPrefs(context: Context) {
 
     fun setHorusSeen(keys: Set<String>) = prefs.edit { putStringSet("horus_seen", keys) }
 
+    var episodeCursor: Long?
+        get() = prefs.getLong(KEY_EPISODE_CURSOR, 0).takeIf { it > 0 }
+        set(value) { prefs.edit { if (value == null) remove(KEY_EPISODE_CURSOR) else putLong(KEY_EPISODE_CURSOR, value) } }
+
+    fun seenEpisodes(): Set<String> = prefs.getStringSet(KEY_EPISODES, emptySet()).orEmpty().toSet()
+    fun setSeenEpisodes(ids: Set<String>) = prefs.edit { putStringSet(KEY_EPISODES, ids) }
+
     fun kindSwitch(kind: AlertKind): Boolean = prefs.getBoolean("kind_${kind.wire}", true)
 
     fun setEnabled(kind: AlertKind, enabled: Boolean) {
@@ -83,6 +93,36 @@ class AlertPrefs(context: Context) {
         prefs.edit { putStringSet(KEY_POSTED, left.mapTo(HashSet()) { it.toString() }) }
     }
 
+    fun history(): List<AlertHistoryEntry> = runCatching {
+        Json.decodeFromString(ListSerializer(AlertHistoryEntry.serializer()), prefs.getString(KEY_HISTORY, "[]").orEmpty())
+    }.getOrDefault(emptyList()).filter { System.currentTimeMillis() - it.timeMs <= HISTORY_AGE_MS }.take(200)
+
+    fun record(alert: NflixAlert) {
+        val now = System.currentTimeMillis()
+        val entry = AlertHistoryEntry(
+            id = "${alert.kind}:${alert.id}",
+            type = alert.kind,
+            title = alert.title,
+            text = alert.body,
+            timeMs = if (alert.createdAt > 0) alert.createdAt * 1000 else now,
+            deepLink = alert.itemId,
+        )
+        val prior = history().firstOrNull { it.id == entry.id }
+        saveHistory((history().filterNot { it.id == entry.id } + entry.copy(read = prior?.read ?: false)).sortedByDescending { it.timeMs }.take(200))
+    }
+
+    fun markRead(id: String) = saveHistory(history().map { if (it.id == id) it.copy(read = true) else it })
+    fun updateText(id: String, text: String) = saveHistory(history().map { if (it.id == id) it.copy(text = text) else it })
+    fun markAllRead() = saveHistory(history().map { it.copy(read = true) })
+    fun deleteHistory(id: String) = saveHistory(history().filterNot { it.id == id })
+    fun clearHistory() = prefs.edit { remove(KEY_HISTORY) }
+
+    private fun saveHistory(entries: List<AlertHistoryEntry>) {
+        val cutoff = System.currentTimeMillis() - HISTORY_AGE_MS
+        val retained = entries.filter { it.timeMs >= cutoff }.sortedByDescending { it.timeMs }.take(200)
+        prefs.edit { putString(KEY_HISTORY, Json.encodeToString(ListSerializer(AlertHistoryEntry.serializer()), retained)) }
+    }
+
     /** Badges already reported as unlocked, so only new ones notify. */
     fun knownBadges(): Set<String>? = prefs.getStringSet(KEY_BADGES, null)
 
@@ -99,6 +139,7 @@ class AlertPrefs(context: Context) {
 
     fun clearAccount() = prefs.edit {
         remove(KEY_POSTED); remove(KEY_BADGES); remove(KEY_LAST_RUN); remove(KEY_BADGE_CURSOR)
+        remove(KEY_EPISODE_CURSOR); remove(KEY_EPISODES); remove(KEY_HISTORY)
         prefs.all.keys.filter { it.startsWith("chat_") }.forEach { remove(it) }
     }
 
@@ -108,13 +149,32 @@ class AlertPrefs(context: Context) {
         const val KEY_BADGES = "known_badges"
         const val KEY_LAST_RUN = "last_run"
         const val KEY_BADGE_CURSOR = "badge_cursor"
+        const val KEY_EPISODE_CURSOR = "episode_cursor"
+        const val KEY_EPISODES = "episode_ids"
+        const val KEY_HISTORY = "history"
+        const val HISTORY_AGE_MS = 60L * 24 * 60 * 60 * 1000
     }
 }
+
+@Serializable
+data class AlertHistoryEntry(
+    val id: String,
+    val type: String,
+    val title: String,
+    val text: String,
+    val timeMs: Long,
+    val deepLink: String? = null,
+    val read: Boolean = false,
+)
 
 /** Android side of the alerts: channel, notifications and the periodic worker. */
 object NflixAlerts {
     const val CHANNEL = "nflix_alerts"
     const val EXTRA_OPEN_ITEM = "org.jellyfin.mobile.nflix.OPEN_ITEM"
+    const val ACTION_ADD_TO_LIST = "org.jellyfin.mobile.nflix.ADD_TO_LIST"
+    const val EXTRA_ACTION_ITEM = "org.jellyfin.mobile.nflix.ACTION_ITEM"
+    const val EXTRA_ACTION_ALERT_ID = "org.jellyfin.mobile.nflix.ACTION_ALERT_ID"
+    const val EXTRA_ACTION_KIND = "org.jellyfin.mobile.nflix.ACTION_KIND"
     private const val WORK = "nflix-alerts"
     private const val WORK_NOW = "nflix-alerts-now"
     private val ITEM_ID = Regex("[0-9a-fA-F]{32}")
@@ -130,12 +190,21 @@ object NflixAlerts {
 
     fun createChannel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        AlertKind.entries.forEach { kind ->
+            manager.createNotificationChannel(
+                NotificationChannel(channelId(kind), kind.label, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = kind.description
+                },
+            )
+        }
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Alertes Nflix", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Demandes Horus disponibles, nouveaux épisodes des séries suivies et succès."
+                description = "Ancien canal d'alertes Nflix."
             },
         )
     }
+
+    fun channelId(kind: AlertKind): String = "nflix_alert_${kind.wire}"
 
     fun permissionGranted(context: Context): Boolean =
         Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -153,7 +222,10 @@ object NflixAlerts {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         alert.itemId?.takeIf { ITEM_ID.matches(it) }?.let { intent.putExtra(EXTRA_OPEN_ITEM, it) }
         val open = PendingIntent.getActivity(context, intId(alert.id), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val kind = AlertKind.of(alert.kind)
+        val channel = kind?.let(::channelId) ?: CHANNEL
+        val group = "nflix_${alert.kind}"
+        val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(alert.title)
             .setContentText(alert.body)
@@ -161,27 +233,45 @@ object NflixAlerts {
             .setColor(0xFFE50914.toInt())
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setOnlyAlertOnce(true)
-            .setGroup("nflix_" + alert.kind)
+            .setGroup(group)
             .setContentIntent(open)
             .setAutoCancel(true)
-            .build()
+        if (kind == AlertKind.Episode || kind == AlertKind.Horus) {
+            val watchIntent = Intent(context, MainActivity::class.java)
+                .setData(android.net.Uri.parse("nflix://notification/watch/${alert.kind}/${alert.id}"))
+                .putExtra(EXTRA_OPEN_ITEM, alert.itemId)
+                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+            val watch = PendingIntent.getActivity(context, intId(alert.id) xor 0x51000000, watchIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            val listIntent = Intent(context, NotificationActionReceiver::class.java)
+                .setAction(ACTION_ADD_TO_LIST)
+                .putExtra(EXTRA_ACTION_ITEM, alert.itemId)
+                .putExtra(EXTRA_ACTION_ALERT_ID, alert.id)
+                .putExtra(EXTRA_ACTION_KIND, alert.kind)
+            val addToList = PendingIntent.getBroadcast(context, intId(alert.id) xor 0x52000000, listIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            builder.addAction(0, "Regarder", watch).addAction(0, "Ma liste", addToList)
+        }
+        val notification = builder.build()
         @Suppress("MissingPermission")
         return runCatching {
             val manager = NotificationManagerCompat.from(context)
             manager.notify(tag, intId(alert.id), notification)
-            if (alert.kind == AlertKind.Chat.wire) {
-                // Group summary so several conversations collapse into one "Messages Famille" stack.
-                val summary = NotificationCompat.Builder(context, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("Messages Famille")
-                    .setColor(0xFFE50914.toInt())
-                    .setGroup("nflix_" + alert.kind)
-                    .setGroupSummary(true)
-                    .setOnlyAlertOnce(true)
-                    .setAutoCancel(true)
-                    .build()
-                manager.notify(tag, CHAT_SUMMARY_ID, summary)
-            }
+            AlertPrefs(context).record(alert)
+            val lines = manager.activeNotifications.orEmpty()
+                .filter { it.notification.group == group && it.id != CHAT_SUMMARY_ID }
+                .mapNotNull { it.notification.extras?.getCharSequence(android.app.Notification.EXTRA_TEXT)?.toString() }
+                .distinct().takeLast(5)
+            val summary = NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(kind?.label ?: alert.title)
+                .setContentText(if (lines.size == 1) lines.single() else "${lines.size} notifications")
+                .setStyle(NotificationCompat.InboxStyle().setSummaryText(kind?.label).also { style -> lines.forEach(style::addLine) })
+                .setColor(0xFFE50914.toInt())
+                .setGroup(group)
+                .setGroupSummary(true)
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(tag, CHAT_SUMMARY_ID xor (kind?.ordinal ?: 0), summary)
         }
             .onFailure { Timber.w(it, "Alert notification refused") }
             .isSuccess
@@ -236,6 +326,12 @@ object NflixAlerts {
             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    fun markAddedToList(context: Context, alertId: Long, kindWire: String, itemId: String) {
+        val alert = NflixAlert(alertId, kindWire, "Ajouté à ma liste", "Ajouté à ma liste", itemId)
+        AlertPrefs(context).updateText("$kindWire:$alertId", "Ajouté à ma liste")
+        post(context, alert, TAG_LOCAL)
     }
 }
 

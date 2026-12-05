@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -64,6 +65,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +77,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,7 +94,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.jellyfin.mobile.nflix.data.Item
+import org.jellyfin.mobile.nflix.data.DroppedSeries
 import org.jellyfin.mobile.nflix.ui.Badge
 import org.jellyfin.mobile.nflix.ui.CastButton
 import org.jellyfin.mobile.nflix.ui.CastRemoteSheet
@@ -122,6 +132,7 @@ fun DetailScreen(id: String, origin: String?) {
     val listState = rememberLazyListState()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val merged = item?.let { base -> userData[base.id]?.let { base.copy(userData = it) } ?: base }
+    val snackbar = remember { SnackbarHostState() }
 
     val accent = rememberAccent(item?.let { deps.jellyfin.primary(it, 120) })
     val trailerUrl = rememberLoad("hero-trailer", id) {
@@ -149,7 +160,7 @@ fun DetailScreen(id: String, origin: String?) {
                 if (merged.type == "Series") item(key = "next-up") { SeriesProgress(merged, accent, Modifier.appear(80)) }
                 item(key = "overview") { Overview(merged, Modifier.appear(120)) }
                 when (merged.type) {
-                    "Series" -> item(key = "seasons") { Seasons(merged, accent) }
+                    "Series" -> item(key = "seasons") { Seasons(merged, accent, snackbar) }
                     "Season" -> item(key = "episodes") { EpisodeList(merged.seriesId ?: merged.id, merged.id, accent) }
                     "BoxSet" -> item(key = "children") { CollectionChildren(merged) }
                 }
@@ -160,6 +171,11 @@ fun DetailScreen(id: String, origin: String?) {
             }
         }
         val m = merged
+        if (m?.type == "Series" && DroppedSeries.isDropped(deps.session.userId, m.id)) {
+            Text("Abandonnée", style = MaterialTheme.typography.labelSmall, color = Nflix.Warning,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp))
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp))
         if (m != null && m.type in setOf("Episode", "Season") && m.seriesId != null) {
             // Episodes and seasons: a breadcrumb back up to the show, always on screen.
             TitleBreadcrumb(m, accent, solid = collapsed)
@@ -274,6 +290,10 @@ private fun MetaLine(item: Item, centered: Boolean = false) {
         item.year?.let { Text(it.toString(), style = MaterialTheme.typography.labelMedium, color = Nflix.Muted) }
         item.episodeLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted) }
         formatRuntime(item.runtimeMinutes)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted) }
+        if (item.type == "Movie" || item.type == "Episode") {
+            endTimeText(item.runtimeMinutes, item.userData?.positionTicks ?: 0L, item.userData?.playedPercentage)
+                ?.let { Text("Se termine à $it", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted) }
+        }
         item.officialRating?.let { Badge(it, Color.White.copy(alpha = 0.16f)) }
         item.maxHeight?.let { height ->
             Badge(when { height >= 2000 -> "4K"; height >= 1000 -> "HD"; else -> "SD" }, Color.White.copy(alpha = 0.16f))
@@ -337,6 +357,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
             val favorite = data?.favorite == true
             ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setFavorite(item, !favorite) } }
             if (item.type == "Series") FollowBell(item.id, item.name)
+            if (item.type == "Series") DropSeriesAction(item)
             if (!item.isBook) {
                 val played = data?.played == true
                 ActionIcon(if (played) Icons.Rounded.CheckCircle else Icons.Rounded.Visibility, if (played) "Vu" else "Marquer vu", played, accent) {
@@ -436,12 +457,21 @@ private fun typesForItem(item: Item) = when (item.type) {
 }
 
 @Composable
-private fun Seasons(series: Item, accent: Color) {
+private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
     val deps = LocalDeps.current
     val seasons = rememberLoad("seasons", series.id) { deps.jellyfin.seasons(series.id) }.value.orEmpty()
     if (seasons.isEmpty()) return
     var selected by rememberSaveable(series.id) { mutableStateOf(-1) }
     val index = if (selected >= 0) selected.coerceIn(0, seasons.lastIndex) else seasons.indexOfFirst { (it.userData?.unplayed ?: 0) > 0 }.coerceAtLeast(0)
+    val allEpisodes = rememberLoad("series-progress", series.id) {
+        seasons.flatMap { season -> deps.jellyfin.episodes(series.id, season.id) }
+    }.value
+    val watched = allEpisodes?.let { seasonProgressCounts(it.map { episode -> episode.userData?.played == true }).first } ?: 0
+    if (allEpisodes != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Text("$watched / ${allEpisodes.size} épisodes vus", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+        }
+    }
     Column(Modifier.padding(top = 18.dp)) {
         ScrollableTabRow(
             selectedTabIndex = index,
@@ -458,7 +488,7 @@ private fun Seasons(series: Item, accent: Color) {
             }
         }
         val season = seasons[index]
-        SeasonTools(season, accent)
+        SeasonTools(season, accent, snackbar)
         AnimatedContent(
             index,
             transitionSpec = {
@@ -565,6 +595,26 @@ private fun CastCard(person: org.jellyfin.mobile.nflix.data.Person) {
 fun PersonScreen(id: String, name: String) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    val details = rememberLoad("person-details", id) {
+        runCatching { deps.api.getJson("Persons/$id", mapOf("userId" to deps.api.userId)) }.getOrNull()
+    }.value
+    fun textField(key: String) = details?.let { runCatching { it.jsonObject[key]?.jsonPrimitive?.contentOrNull }.getOrNull() }
+    val birthDate = textField("BirthDate")?.take(10)
+    val deathDate = textField("DeathDate")?.take(10)
+    val birthplace = details?.let {
+        runCatching { it.jsonObject["ProductionLocations"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull }.getOrNull()
+    }
+    val overview = textField("Overview")
+    val credits = rememberLoad("person-credits", id) {
+        runCatching { deps.jellyfin.personCredits(id) }.getOrDefault(emptyList())
+    }.value.orEmpty()
+    val knownRoles = credits.flatMap { credit ->
+        credit.people.filter { it.id == id }.map { person -> person.role?.let { "$it · ${credit.name}" } ?: credit.name }
+    }.distinct().take(12)
+    val age = birthDate?.let { runCatching {
+        val birth = java.time.LocalDate.parse(it)
+        java.time.Period.between(birth, deathDate?.let(java.time.LocalDate::parse) ?: java.time.LocalDate.now()).years
+    }.getOrNull() }
     Box(Modifier.fillMaxSize()) {
         BrowseGrid(
             viewId = null, types = "Movie,Series", key = "person-$id",
@@ -574,6 +624,25 @@ fun PersonScreen(id: String, name: String) {
                         NImage(deps.api.imageUrl(id, "Primary", null, 400), Modifier.size(140.dp).clip(CircleShape), placeholderIcon = Icons.Rounded.Person)
                         Spacer(Modifier.height(12.dp))
                         Text(name, style = MaterialTheme.typography.headlineSmall)
+                        if (birthDate != null) {
+                            val life = buildList {
+                                add("Né(e) le $birthDate")
+                                if (deathDate != null) add("décédé(e) le $deathDate")
+                                else age?.let { add("$it ans") }
+                            }.joinToString(" · ")
+                            Text(life, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+                        }
+                        birthplace?.takeIf { it.isNotBlank() }?.let {
+                            Text("Lieu de naissance : $it", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+                        }
+                        overview?.takeIf { it.isNotBlank() }?.let {
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = Nflix.Text, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp))
+                        }
+                        Text("Rôles connus", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                        knownRoles.forEach { role ->
+                            Text(role, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp))
+                        }
+                        Text("Disponible sur Nflix", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                         PersonMusicLink(name)
                     }
                 }
@@ -617,22 +686,43 @@ private fun SeriesProgress(series: Item, accent: Color, modifier: Modifier = Mod
 
 /** Season header tools: watched count and "mark the whole season". */
 @Composable
-private fun SeasonTools(season: Item, accent: Color) {
+private fun SeasonTools(season: Item, accent: Color, snackbar: SnackbarHostState) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val played = (userData[season.id] ?: season.userData)?.played == true
+    val episodes = rememberLoad("season-progress", season.id) {
+        deps.jellyfin.episodes(season.seriesId ?: "", season.id)
+    }.value
+    val watchedCount = episodes?.let { seasonProgressCounts(it.map { episode -> (userData[episode.id] ?: episode.userData)?.played == true }).first }
+    val totalCount = episodes?.size
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val unplayed = season.userData?.unplayed
-        Text(
-            when { played -> "Saison vue"; unplayed != null && unplayed > 0 -> "$unplayed épisode${if (unplayed > 1) "s" else ""} non vu${if (unplayed > 1) "s" else ""}"; else -> "" },
-            style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                when { played -> "Saison terminée"; unplayed != null && unplayed > 0 -> "$unplayed épisode${if (unplayed > 1) "s" else ""} non vu${if (unplayed > 1) "s" else ""}"; else -> "" },
+                style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
+            )
+            if (watchedCount != null && totalCount != null && totalCount > 0) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { watchedCount.toFloat() / totalCount },
+                    modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                    color = accent,
+                    trackColor = Nflix.Outline,
+                )
+                Text("$watchedCount / $totalCount épisodes", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+            }
+        }
         androidx.compose.material3.TextButton(onClick = {
             scope.launch {
-                val episodes = deps.jellyfin.episodes(season.seriesId ?: return@launch, season.id)
-                episodes.forEach { deps.jellyfin.setPlayed(it, !played) }
-                deps.jellyfin.setPlayed(season, !played)
+                val list = episodes ?: return@launch
+                val oldSeasonPlayed = played
+                val oldEpisodes = deps.jellyfin.setSeasonPlayed(season, list, !played)
+                val result = snackbar.showSnackbar("Saison mise à jour", "Annuler")
+                if (result == SnackbarResult.ActionPerformed) {
+                    list.forEach { deps.jellyfin.setPlayed(it, it.id in oldEpisodes) }
+                    deps.jellyfin.setPlayed(season, oldSeasonPlayed)
+                }
             }
         }) {
             Icon(if (played) Icons.Rounded.RemoveDone else Icons.Rounded.DoneAll, null, tint = accent, modifier = Modifier.size(18.dp))
@@ -640,6 +730,45 @@ private fun SeasonTools(season: Item, accent: Color) {
             Text(if (played) "Marquer la saison non vue" else "Marquer la saison vue", color = accent)
         }
     }
+}
+
+@Composable
+private fun DropSeriesAction(series: Item) {
+    val deps = LocalDeps.current
+    val dropped = DroppedSeries.isDropped(deps.session.userId, series.id)
+    var confirm by remember(series.id) { mutableStateOf(false) }
+    ActionIcon(Icons.Rounded.RemoveCircleOutline, if (dropped) "Reprendre" else "Abandonner", dropped) {
+        if (dropped) DroppedSeries.restore(deps.session.userId, series.id) else confirm = true
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Abandonner la série ?") },
+            text = { Text("Elle quittera « Reprendre » et « À suivre », mais son historique sera conservé.") },
+            confirmButton = {
+                TextButton(onClick = { DroppedSeries.drop(deps.session.userId, series.id); confirm = false }) { Text("Abandonner") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Annuler") } },
+        )
+    }
+}
+
+internal fun endTimeText(runtimeMinutes: Int?, positionTicks: Long, playedPercentage: Double?, now: java.time.LocalTime = java.time.LocalTime.now()): String? {
+    val runtime = runtimeMinutes?.takeIf { it > 0 } ?: return null
+    val totalTicks = runtime * 600_000_000L
+    val remainingTicks = when {
+        positionTicks > 0L -> (totalTicks - positionTicks).coerceAtLeast(0L)
+        playedPercentage != null -> (totalTicks * (1.0 - playedPercentage.coerceIn(0.0, 100.0) / 100.0)).toLong()
+        else -> totalTicks
+    }
+    if (remainingTicks <= 0L) return null
+    val end = now.plusSeconds((remainingTicks / 10_000_000L))
+    return "%02d h %02d".format(end.hour, end.minute)
+}
+
+internal fun seasonProgressCounts(played: Iterable<Boolean>): Pair<Int, Int> {
+    val states = played.toList()
+    return states.count { it } to states.size
 }
 
 /** Announced episodes from the release calendar, greyed with their estimated date on Nflix. */

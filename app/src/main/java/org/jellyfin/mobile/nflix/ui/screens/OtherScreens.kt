@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
@@ -135,6 +136,7 @@ fun ProfileScreen() {
     val entrance = rememberProfileEntrance()
 
     val spaceEntries = buildList {
+        add(ProfileEntry("history", Icons.Rounded.History, "Historique", "Vos lectures récentes et leur progression", ProfileAccents.Playback) { navigator.open(Route.History) })
         if (isAdmin) add(ProfileEntry("admin", Icons.Rounded.AdminPanelSettings, "Administration", "Distributeurs, demandes à valider, activité, bibliothèques", ProfileAccents.Admin) { navigator.open(Route.Admin) })
         val familyBadge = org.jellyfin.mobile.nflix.family.FamilyBadges.total
         add(
@@ -161,7 +163,7 @@ fun ProfileScreen() {
         ProfileEntry("horus", Icons.Rounded.Inbox, "Demandes", null, ProfileAccents.Horus) { navigator.open(Route.HorusRequests) },
     )
     val newsEntries = listOf(
-        ProfileEntry("alerts", Icons.Rounded.NotificationsActive, "Notifications", "Demandes Horus, séries suivies, succès", ProfileAccents.Alerts) { navigator.open(Route.AlertSettings) },
+        ProfileEntry("alerts", Icons.Rounded.NotificationsActive, "Notifications", "Historique et préférences", ProfileAccents.Alerts) { navigator.open(Route.Notifications) },
         ProfileEntry("notices", Icons.Rounded.Campaign, "Annonces", "Les nouvelles de Nflix", ProfileAccents.Notices) { navigator.open(Route.Notices) },
         ProfileEntry("support", Icons.Rounded.Report, "Mes signalements", "Problèmes et idées envoyés à Mira", ProfileAccents.Alerts) { navigator.open(Route.Support) },
     )

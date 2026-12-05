@@ -125,6 +125,10 @@
             android:exported="true"
             tools:ignore="ExportedReceiver" />
 
+        <receiver
+            android:name=".nflix.alerts.NotificationActionReceiver"
+            android:exported="false" />
+
         <provider
             android:name=".ui.content.ImageProvider"
             android:authorities="${applicationId}.image-provider"

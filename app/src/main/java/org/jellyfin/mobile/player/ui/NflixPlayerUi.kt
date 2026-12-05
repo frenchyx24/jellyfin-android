@@ -102,6 +102,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -124,6 +125,8 @@ import org.jellyfin.mobile.player.qualityoptions.QualityOption
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
+import org.jellyfin.mobile.nflix.playback.PlaybackLogic
+import org.jellyfin.mobile.nflix.playback.PlaybackPrefs
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.coil.SubsetTransformation
 import org.jellyfin.sdk.api.client.ApiClient
@@ -144,6 +147,8 @@ class NflixPlayerUiState {
     var speed by mutableFloatStateOf(1f)
     var resizeMode by mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT)
     var buffering by mutableStateOf(false)
+    var audioDelayMs by mutableIntStateOf(0)
+    var subtitleDelayMs by mutableIntStateOf(0)
 
     /** Bumped after a track change so the panels re-read the selected streams. */
     var revision by mutableIntStateOf(0)
@@ -170,6 +175,12 @@ interface NflixPlayerActions {
     fun setSpeed(speed: Float)
     fun setBitrate(bitrate: Int?)
     fun setDecoder(type: DecoderType)
+    fun setPauseFaceDown(enabled: Boolean)
+    fun supportsVlcDelay(): Boolean
+    fun setAudioDelay(delayMs: Int)
+    fun setSubtitleDelay(delayMs: Int)
+    fun chapterImageUrl(source: JellyfinMediaSource, index: Int): String?
+    fun toggleEngine()
     fun qualityOptions(): List<QualityOption>
     fun imageUrl(source: JellyfinMediaSource, kind: ArtKind): String?
 }
@@ -382,8 +393,8 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
                             Panel.Speed -> SpeedPanel(state, actions)
                             Panel.Quality -> QualityPanel(state, source, actions)
                             Panel.Format -> FormatPanel(state, actions)
-                            Panel.Chapters -> ChaptersPanel(source, position, actions) { panel = null }
-                            Panel.Info -> InfoPanel(state, source)
+                            Panel.Chapters -> ChaptersPanel(source, position, actions, thumbnails) { panel = null }
+                            Panel.Info -> InfoPanel(state, source, actions, buffered - position)
                         }
                     }
                 }
@@ -487,6 +498,14 @@ private fun BottomBar(
                 if (showRemaining) "-" + formatTime(duration - (scrub ?: position)) else formatTime(duration),
                 color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { showRemaining = !showRemaining; actions.keepAlive() }.padding(4.dp),
+            )
+        }
+        if (duration > position && state.speed > 0f) {
+            Text(
+                "Se termine à ${org.jellyfin.mobile.nflix.playback.PlaybackLogic.endTime(System.currentTimeMillis(), duration - position, state.speed)}",
+                color = Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.End).padding(top = 3.dp),
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -650,6 +669,29 @@ private fun TracksPanel(state: NflixPlayerUiState, source: JellyfinMediaSource, 
                 actions.selectSubtitle(stream.index)
             }
         }
+        item { PanelHeader("Synchronisation") }
+        if (actions.supportsVlcDelay()) {
+            item { DelayControl("Audio", state.audioDelayMs, actions::setAudioDelay) }
+            item { DelayControl("Sous-titres", state.subtitleDelayMs, actions::setSubtitleDelay) }
+            item {
+                Choice("Réinitialiser", "Remettre les deux décalages à zéro", state.audioDelayMs == 0 && state.subtitleDelayMs == 0) {
+                    actions.setAudioDelay(0)
+                    actions.setSubtitleDelay(0)
+                }
+            }
+        } else {
+            item { Text("Synchronisation disponible avec le lecteur VLC uniquement.", color = Muted, fontSize = 13.sp) }
+        }
+    }
+}
+
+@Composable
+private fun DelayControl(label: String, delayMs: Int, onChange: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        IconCircle(Icons.Rounded.Replay10, "Retarder $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, -1)) }
+        Text("${if (delayMs > 0) "+" else ""}${delayMs} ms", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
+        IconCircle(Icons.Rounded.Forward10, "Avancer $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, 1)) }
     }
 }
 
@@ -710,20 +752,49 @@ private fun FormatPanel(state: NflixPlayerUiState, actions: NflixPlayerActions) 
 }
 
 @Composable
-private fun ChaptersPanel(source: JellyfinMediaSource, position: Long, actions: NflixPlayerActions, onDone: () -> Unit) {
+private fun ChaptersPanel(source: JellyfinMediaSource, position: Long, actions: NflixPlayerActions, thumbnails: TrickplayThumbnails, onDone: () -> Unit) {
     val chapters = source.item?.chapters.orEmpty()
     val current = chapters.indexOfLast { it.startPositionTicks / Constants.TICKS_PER_MILLISECOND <= position }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         items(chapters.size) { index ->
             val chapter = chapters[index]
             val start = chapter.startPositionTicks / Constants.TICKS_PER_MILLISECOND
-            Choice(chapter.name ?: "Chapitre ${index + 1}", formatTime(start), index == current) { actions.seekTo(start); onDone() }
+            val imageUrl = actions.chapterImageUrl(source, index)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(if (index == current) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                    .clickable { actions.seekTo(start); onDone() }
+                    .padding(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (imageUrl != null) {
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = chapter.name ?: "Chapitre ${index + 1}",
+                        modifier = Modifier.size(width = 112.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                } else {
+                    val tile = thumbnails.tileOf(source, start)
+                    val bitmap by produceState<ImageBitmap?>(null, tile) {
+                        if (tile >= 0) thumbnails.load(source, tile)?.let { value = it.asImageBitmap() }
+                    }
+                    Box(Modifier.size(width = 112.dp, height = 64.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
+                        bitmap?.let { Image(it, chapter.name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(chapter.name ?: "Chapitre ${index + 1}", color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(formatTime(start), color = Muted, fontSize = 12.sp)
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource) {
+private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource, actions: NflixPlayerActions, bufferedAheadMs: Long) {
+    val context = LocalContext.current
     val video = source.selectedVideoStream
     val audio = source.selectedAudioStream
     val method = when {
@@ -734,6 +805,13 @@ private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource) {
     }
     val rows = listOfNotNull(
         "Mode" to method,
+        // The server lists its reasons in the transcoding URL (TranscodeReasons=A,B).
+        "Conversion" to source.sourceInfo.transcodingUrl
+            ?.substringAfter("TranscodeReasons=", "")?.substringBefore('&')
+            ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
+            ?.split(',')?.filter { it.isNotBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?.joinToString { PlaybackLogic.transcodeReason(it) },
         "Décodeur" to when (state.decoder) {
             DecoderType.HARDWARE -> "Matériel (MediaCodec)"
             DecoderType.SOFTWARE -> "Logiciel / FFmpeg"
@@ -742,14 +820,36 @@ private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource) {
         video?.let { "Vidéo" to listOfNotNull(it.codec?.uppercase(), it.width?.let { w -> "${w}×${it.height}" }, it.videoRangeType?.toString()?.takeIf { r -> r != "SDR" && r != "UNKNOWN" }, it.bitRate?.let { b -> "%.1f Mb/s".format(Locale.FRANCE, b / 1_000_000f) }).joinToString(" · ") },
         audio?.let { "Audio" to listOfNotNull(it.codec?.uppercase(), it.channelLayout, it.language).joinToString(" · ") },
         source.sourceInfo.container?.let { "Conteneur" to it.uppercase() },
+        "Tampon" to "${(bufferedAheadMs.coerceAtLeast(0) / 1000)} s",
+        "Réseau" to runCatching {
+            val manager = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            @Suppress("DEPRECATION")
+            manager.activeNetworkInfo?.typeName ?: "Indisponible"
+        }.getOrDefault("Indisponible"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Choice(
+            "Pause en retournant le téléphone",
+            "Pause après une seconde, désactivée par défaut",
+            org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown,
+        ) { actions.setPauseFaceDown(!org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown) }
         rows.forEach { (label, value) ->
             Row {
                 Text(label, color = Muted, fontSize = 14.sp, modifier = Modifier.width(96.dp))
-                Text(value, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(value ?: "Aucune", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             }
         }
+        Choice("Baisser la qualité", "Réduit le débit pour limiter les coupures", false) {
+            val options = actions.qualityOptions()
+            val current = (source as? RemoteJellyfinMediaSource)?.maxStreamingBitrate ?: Int.MAX_VALUE
+            options.lastOrNull { it.bitrate > 0 && it.bitrate < current }?.let { actions.setBitrate(it.bitrate) }
+        }
+        Choice("Désactiver les sous-titres", "À essayer si l’image est convertie", false) { actions.selectSubtitle(-1) }
+        Choice(
+            "Utiliser ${if (PlaybackPrefs.vlcEngine) "ExoPlayer" else "VLC"} au prochain lancement",
+            "Ne change pas la lecture en cours",
+            false,
+        ) { actions.toggleEngine() }
         Text(
             "Le moteur Nflix lit le fichier d’origine avec le décodeur matériel, bascule sur FFmpeg si besoin, et ne demande une conversion au serveur qu’en dernier recours.",
             color = Muted, fontSize = 13.sp, lineHeight = 18.sp,

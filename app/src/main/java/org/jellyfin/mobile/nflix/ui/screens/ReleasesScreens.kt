@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.nflix.alerts.AlertKind
 import org.jellyfin.mobile.nflix.alerts.CalendarEvent
@@ -442,6 +444,91 @@ fun AlertSettingsScreen() {
 }
 
 @Composable
+fun NotificationsScreen() {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    var history by remember { mutableStateOf(deps.alertPrefs.history()) }
+    val refresh = { history = deps.alertPrefs.history() }
+    val grouped = history.groupBy {
+        java.time.Instant.ofEpochMilli(it.timeMs).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+    }
+    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+        LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+            item {
+                Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)) {
+                    Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        Text("Tout marquer comme lu", color = Nflix.Red, modifier = Modifier.clickable {
+                            deps.alertPrefs.markAllRead()
+                            refresh()
+                        }.padding(8.dp))
+                        Text("Tout effacer", color = Nflix.Muted, modifier = Modifier.clickable {
+                            deps.alertPrefs.clearHistory()
+                            refresh()
+                        }.padding(8.dp))
+                    }
+                }
+            }
+            if (history.isEmpty()) item {
+                Text("Aucune notification pour le moment.", color = Nflix.Muted, modifier = Modifier.padding(24.dp))
+            }
+            grouped.forEach { (day, entries) ->
+                item(key = "day-$day") {
+                    Text(
+                        when (day) {
+                            java.time.LocalDate.now() -> "Aujourd'hui"
+                            java.time.LocalDate.now().minusDays(1) -> "Hier"
+                            else -> day.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRENCH))
+                        },
+                        color = Nflix.Muted,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 18.dp, top = 14.dp, bottom = 6.dp),
+                    )
+                }
+                items(entries, key = { it.id }) { entry ->
+                    var drag by remember(entry.id) { mutableStateOf(0f) }
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
+                            .pointerInput(entry.id) {
+                                detectHorizontalDragGestures(
+                                    onHorizontalDrag = { _, amount -> drag += amount },
+                                    onDragEnd = {
+                                        if (kotlin.math.abs(drag) > 100f) {
+                                            deps.alertPrefs.deleteHistory(entry.id)
+                                            refresh()
+                                        }
+                                        drag = 0f
+                                    },
+                                )
+                            }
+                            .clickable {
+                                deps.alertPrefs.markRead(entry.id)
+                                refresh()
+                                entry.deepLink?.let { navigator.open(Route.Item(it)) }
+                            }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (!entry.read) Box(Modifier.size(8.dp).clip(CircleShape).background(Nflix.Red))
+                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                            Text(entry.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (entry.text.isNotBlank()) Text(entry.text, color = Nflix.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                java.time.Instant.ofEpochMilli(entry.timeMs).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                                color = Nflix.Muted,
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        BackButton()
+    }
+}
+
+@Composable
 private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
@@ -527,4 +614,3 @@ private fun InstantPushCard(deps: org.jellyfin.mobile.nflix.ui.AppDeps) {
         }
     }
 }
-

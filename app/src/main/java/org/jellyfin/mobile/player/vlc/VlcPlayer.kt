@@ -337,6 +337,11 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
 
     fun disableSubtitles(): Boolean = mp.setSpuTrack(-1).also { refreshTracks() }
 
+    /** VLC delay APIs use microseconds; UI and preferences use milliseconds. */
+    fun setAudioDelayMs(delayMs: Int) = mp.setAudioDelay(delayMs.toLong() * 1_000L)
+
+    fun setSubtitleDelayMs(delayMs: Int) = mp.setSpuDelay(delayMs.toLong() * 1_000L)
+
     // ------------------------------------------------------------------ VLC events
 
     private fun onVlcEvent(event: MediaPlayer.Event) {

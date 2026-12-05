@@ -190,14 +190,22 @@ private sealed interface SearchState {
 }
 
 private object SearchHistory {
-    private fun prefs(context: Context) = context.getSharedPreferences("nflix_search", Context.MODE_PRIVATE)
-    fun load(context: Context): List<String> = prefs(context).getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
-    fun add(context: Context, query: String): List<String> {
-        val next = (listOf(query.trim()) + load(context).filterNot { it.equals(query.trim(), true) }).take(8)
-        prefs(context).edit { putString("recent", next.joinToString("\n")) }
+    private fun prefs(context: Context, userId: String?) =
+        context.getSharedPreferences("nflix_search_${userId.orEmpty().replace("-", "").lowercase()}", Context.MODE_PRIVATE)
+    fun load(context: Context, userId: String?): List<String> =
+        prefs(context, userId).getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }.take(10)
+    fun add(context: Context, userId: String?, query: String): List<String> {
+        val term = query.trim()
+        val next = (listOf(term) + load(context, userId).filterNot { it.equals(term, true) }).take(10)
+        prefs(context, userId).edit { putString("recent", next.joinToString("\n")) }
         return next
     }
-    fun clear(context: Context) = prefs(context).edit { remove("recent") }
+    fun remove(context: Context, userId: String?, query: String): List<String> {
+        val next = load(context, userId).filterNot { it.equals(query, true) }
+        prefs(context, userId).edit { putString("recent", next.joinToString("\n")) }
+        return next
+    }
+    fun clear(context: Context, userId: String?) = prefs(context, userId).edit { remove("recent") }
 }
 
 private fun bestMatch(items: List<Item>, query: String): Item? {
@@ -246,7 +254,9 @@ fun SearchScreen() {
     var filter by rememberSaveable { mutableStateOf(SearchFilter.All) }
     var state by remember { mutableStateOf<SearchState>(SearchState.Idle) }
     var horus by remember { mutableStateOf<List<HorusMedia>>(emptyList()) }
-    var recent by remember { mutableStateOf(SearchHistory.load(context)) }
+    val userId = deps.session.userId
+    var recent by remember(userId) { mutableStateOf(SearchHistory.load(context, userId)) }
+    var trending by remember(userId) { mutableStateOf<List<Item>>(emptyList()) }
     var local by remember { mutableStateOf<List<Item>>(emptyList()) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -259,6 +269,11 @@ fun SearchScreen() {
         value = withContext(Dispatchers.Default) { SearchIndex(items) }
     }
     val catalog = index.items
+    LaunchedEffect(userId) {
+        trending = runCatching {
+            deps.jellyfin.items(includeTypes = "Movie,Series", sort = org.jellyfin.mobile.nflix.data.LibrarySort.Popular, limit = 20).items
+        }.getOrDefault(emptyList())
+    }
     LaunchedEffect(index) {
         snapshotFlow { query }.debounce(60).distinctUntilChanged().collectLatest { q ->
             val p = SearchQuery.parse(q)
@@ -374,7 +389,7 @@ fun SearchScreen() {
     var ytHistory by remember { mutableStateOf<List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry>>(emptyList()) }
     // Refresh after each completed search so the "recherches récentes" line is never stale.
     LaunchedEffect(done?.query) { runCatching { deps.yt.history(10) }.onSuccess { ytHistory = it } }
-    fun saveRecent(q: String = query) { if (q.trim().length >= 2) recent = SearchHistory.add(context, q) }
+    fun saveRecent(q: String = query) { if (q.trim().length >= 2) recent = SearchHistory.add(context, userId, q) }
     fun open(item: Item) {
         saveRecent()
         if (item.id.startsWith("dz:")) {
@@ -481,7 +496,13 @@ fun SearchScreen() {
             modifier = Modifier.fillMaxSize(),
         ) { current ->
             when (current) {
-                "idle" -> SearchIdle(recent, catalog, ytHistory, onPick = { query = it }, onOpen = ::open, onClear = { SearchHistory.clear(context); recent = emptyList() })
+                "idle" -> SearchIdle(
+                    recent, catalog, ytHistory, trending,
+                    onPick = { query = it },
+                    onOpen = ::open,
+                    onRemoveRecent = { term -> recent = SearchHistory.remove(context, userId, term) },
+                    onClear = { SearchHistory.clear(context, userId); recent = emptyList() },
+                )
                 "loading" -> SearchSkeleton()
                 "error" -> SearchMessage(Icons.Rounded.CloudOff, "Recherche indisponible", (state as? SearchState.Failed)?.message)
                 "empty" -> SearchMessage(Icons.Rounded.SearchOff, "Aucun résultat pour « ${query.trim()} »", "Essayez quelques lettres du titre, un acteur, un genre ou une année.")
@@ -568,8 +589,10 @@ private fun SearchIdle(
     recent: List<String>,
     catalog: List<Item>,
     ytHistory: List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry> = emptyList(),
+    trending: List<Item> = emptyList(),
     onPick: (String) -> Unit,
     onOpen: (Item) -> Unit,
+    onRemoveRecent: (String) -> Unit,
     onClear: () -> Unit,
 ) {
     val navigator = LocalNavigator.current
@@ -581,7 +604,7 @@ private fun SearchIdle(
             item(key = "recent-title") {
                 Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("Recherches récentes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("Effacer", color = Nflix.Red, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(8.dp))
+                    Text("Tout effacer", color = Nflix.Red, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(8.dp))
                 }
             }
             item(key = "recent") {
@@ -594,6 +617,9 @@ private fun SearchIdle(
                             Icon(Icons.Rounded.History, null, tint = Nflix.Muted, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(term, style = MaterialTheme.typography.labelLarge)
+                            IconButton(onClick = { onRemoveRecent(term) }, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Supprimer $term", tint = Nflix.Muted)
+                            }
                         }
                     }
                 }
@@ -634,6 +660,9 @@ private fun SearchIdle(
         }
         if (ideas.isNotEmpty()) {
             rowSection("ideas", "À découvrir", ideas, { it.id }) { item -> SearchCard(item, onOpen) }
+        }
+        if (trending.isNotEmpty()) {
+            rowSection("trending", "Tendances sur Nflix", trending, { it.id }) { item -> SearchCard(item, onOpen) }
         }
         item(key = "tips") {
             Column(Modifier.padding(horizontal = 20.dp).appear(120).clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

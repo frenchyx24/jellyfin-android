@@ -2,9 +2,17 @@ package org.jellyfin.mobile.player.ui
 
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Rect
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -90,6 +98,36 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private val nflixUi = NflixPlayerUiState()
     private val qualityOptionsProvider: org.jellyfin.mobile.player.qualityoptions.QualityOptionsProvider by inject()
     private var pauseArtworkJob: Job? = null
+    private var faceDownSince = 0L
+    private var sensorManager: SensorManager? = null
+    private var faceDownSensor: Sensor? = null
+    private val audioNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                viewModel.playerOrNull?.takeIf { it.isPlaying }?.pause()
+            }
+        }
+    }
+    private val faceDownListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            if (viewModel.playerOrNull?.isPlaying != true || !org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown) {
+                faceDownSince = 0L
+                return
+            }
+            if (org.jellyfin.mobile.nflix.playback.PlaybackLogic.isFaceDown(event.values[0], event.values[1], event.values[2])) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (faceDownSince == 0L) faceDownSince = now
+                if (now - faceDownSince >= 1_000L) {
+                    viewModel.playerOrNull?.pause()
+                    faceDownSince = 0L
+                }
+            } else {
+                faceDownSince = 0L
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+    }
 
     private lateinit var playerFullscreenHelper: PlayerFullscreenHelper
     lateinit var playerLockScreenHelper: PlayerLockScreenHelper
@@ -155,6 +193,9 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             bindPauseMetadata(mediaSource)
             playerMenus?.onQueueItemChanged(mediaSource, viewModel.queueManager.hasNext())
             nflixUi.source = mediaSource
+            nflixUi.audioDelayMs = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.audioDelay(mediaSource.itemId.toString())
+            nflixUi.subtitleDelayMs = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.subtitleDelay(mediaSource.itemId.toString())
+            applySyncDelays()
             nflixUi.hasNext = viewModel.queueManager.hasNext()
             if (mediaSource != null) viewModel.applyRememberedTracks()
             nflixUi.revision++
@@ -321,6 +362,36 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             onBitrateChanged(bitrate) { nflixUi.revision++ }
         }
         override fun setDecoder(type: DecoderType) = onDecoderSelected(type)
+        override fun setPauseFaceDown(enabled: Boolean) {
+            org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown = enabled
+            updateFaceDownSensor()
+        }
+        override fun supportsVlcDelay(): Boolean = viewModel.playerOrNull is org.jellyfin.mobile.player.vlc.VlcPlayer
+        override fun setAudioDelay(delayMs: Int) {
+            nflixUi.audioDelayMs = org.jellyfin.mobile.nflix.playback.PlaybackLogic.clampDelay(delayMs)
+            viewModel.mediaSourceOrNull?.let { org.jellyfin.mobile.nflix.playback.PlaybackPrefs.setAudioDelay(it.itemId.toString(), nflixUi.audioDelayMs) }
+            applySyncDelays()
+        }
+        override fun setSubtitleDelay(delayMs: Int) {
+            nflixUi.subtitleDelayMs = org.jellyfin.mobile.nflix.playback.PlaybackLogic.clampDelay(delayMs)
+            viewModel.mediaSourceOrNull?.let { org.jellyfin.mobile.nflix.playback.PlaybackPrefs.setSubtitleDelay(it.itemId.toString(), nflixUi.subtitleDelayMs) }
+            applySyncDelays()
+        }
+        override fun chapterImageUrl(source: org.jellyfin.mobile.player.source.JellyfinMediaSource, index: Int): String? {
+            val chapter = source.item?.chapters?.getOrNull(index) ?: return null
+            val tag = chapter.imageTag ?: return null
+            return apiClient.imageApi.getItemImageUrl(
+                itemId = source.itemId,
+                imageType = ImageType.CHAPTER,
+                imageIndex = index,
+                tag = tag,
+                maxWidth = 480,
+            )
+        }
+        override fun toggleEngine() {
+            org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine = !org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine
+            requireContext().toast("Lecteur modifié pour la prochaine lecture.")
+        }
         override fun qualityOptions(): List<org.jellyfin.mobile.player.qualityoptions.QualityOption> {
             val video = viewModel.mediaSourceOrNull?.selectedVideoStream
             val width = video?.width ?: return emptyList()
@@ -353,9 +424,21 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         }
     }
 
+    private fun applySyncDelays() {
+        val vlc = viewModel.playerOrNull as? org.jellyfin.mobile.player.vlc.VlcPlayer ?: return
+        vlc.setAudioDelayMs(nflixUi.audioDelayMs)
+        vlc.setSubtitleDelayMs(nflixUi.subtitleDelayMs)
+    }
+
     private val pauseStateListener = object : Player.Listener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) = updatePauseScreen()
-        override fun onPlaybackStateChanged(playbackState: Int) = updatePauseScreen()
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updatePauseScreen()
+            updateFaceDownSensor()
+        }
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            updatePauseScreen()
+            updateFaceDownSensor()
+        }
     }
 
     private fun updatePauseScreen() {
@@ -404,10 +487,14 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     override fun onStart() {
         super.onStart()
         orientationListener.enable()
+        requireContext().registerReceiver(audioNoisyReceiver, IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     override fun onResume() {
         super.onResume()
+        sensorManager = requireContext().getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        faceDownSensor = sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        updateFaceDownSensor()
 
         // When returning from another app, fullscreen mode for landscape orientation has to be set again
         if (isLandscape()) {
@@ -418,6 +505,23 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         if (viewModel.playerOrNull == null) {
             parentFragmentManager.popBackStack()
         }
+    }
+
+    private fun updateFaceDownSensor() {
+        sensorManager?.unregisterListener(faceDownListener)
+        faceDownSince = 0L
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) &&
+            org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown &&
+            viewModel.playerOrNull?.isPlaying == true
+        ) {
+            faceDownSensor?.let { sensorManager?.registerListener(faceDownListener, it, SensorManager.SENSOR_DELAY_NORMAL) }
+        }
+    }
+
+    override fun onPause() {
+        sensorManager?.unregisterListener(faceDownListener)
+        faceDownSince = 0L
+        super.onPause()
     }
 
     /**
@@ -606,6 +710,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     override fun onStop() {
         super.onStop()
         orientationListener.disable()
+        runCatching { requireContext().unregisterReceiver(audioNoisyReceiver) }
     }
 
     override fun onDestroyView() {
