@@ -25,8 +25,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.events.ActivityEventHandler
 import org.jellyfin.mobile.events.ActivityEvent
-import org.jellyfin.mobile.player.interaction.PlayOptions
-import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import org.jellyfin.mobile.player.cast.Chromecast
 import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
@@ -199,24 +197,9 @@ class MainActivity : AppCompatActivity() {
         intent?.removeExtra(alerts.EXTRA_PLAY_ITEM)
         openItem?.takeIf(alerts::isJellyfinId)?.let { id ->
             mainViewModel.requestOpenItem(id)
-            if (playItem) {
-                val uuid = id.toUUIDOrNull()
-                if (uuid != null) {
-                    activityEventHandler.emit(
-                        ActivityEvent.LaunchNativePlayer(
-                            PlayOptions(
-                                ids = listOf(uuid),
-                                mediaSourceId = null,
-                                startIndex = 0,
-                                startPosition = null,
-                                audioStreamIndex = null,
-                                subtitleStreamIndex = null,
-                                playFromDownloads = false,
-                            ),
-                        ),
-                    )
-                }
-            }
+            // « Regarder »: handed to the UI, which plays through AppDeps.play (kid rules, resume,
+            // episode queue, cast). A StateFlow keeps the request across a cold start.
+            if (playItem) org.jellyfin.mobile.nflix.alerts.PendingPlay.request(id)
         }
         if (intent?.getBooleanExtra(NflixMusicService.EXTRA_OPEN_PLAYER, false) == true) {
             intent.removeExtra(NflixMusicService.EXTRA_OPEN_PLAYER)

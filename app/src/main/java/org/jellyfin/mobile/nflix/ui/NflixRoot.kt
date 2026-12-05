@@ -63,6 +63,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -164,6 +165,15 @@ fun NflixRoot(deps: AppDeps, navigator: Navigator, backEnabled: Boolean = true) 
         }
     }
 
+    // « Regarder » from a notification: plays through the normal path (kid rules, resume, queue).
+    val pendingPlay by org.jellyfin.mobile.nflix.alerts.PendingPlay.request.collectAsState()
+    val playScope = rememberCoroutineScope()
+    LaunchedEffect(pendingPlay) {
+        val id = org.jellyfin.mobile.nflix.alerts.PendingPlay.take() ?: return@LaunchedEffect
+        runCatching { deps.jellyfin.item(id) }.getOrNull()?.let { item ->
+            if (item.isPlayableVideo) deps.play(playScope, item, navigator = navigator)
+        }
+    }
     CompositionLocalProvider(LocalDeps provides deps, LocalNavigator provides navigator) {
         BackHandler(enabled = backEnabled && (navigator.stack.size > 1 || navigator.current != Route.Home)) { navigator.back() }
         Box(Modifier.fillMaxSize().background(Nflix.Night).seasonBackdrop()) {
