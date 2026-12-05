@@ -211,7 +211,7 @@ fun HistoryScreen() {
         AlertDialog(
             onDismissRequest = { removeSelected = null },
             title = { Text("Retirer de l’historique ?") },
-            text = { Text("Cette action efface PlayCount et LastPlayedDate. Annuler restaure la progression au mieux.") },
+            text = { Text("Cette action efface le nombre de lectures et la date de dernière lecture. Annuler restaure la progression au mieux.") },
             confirmButton = {
                 TextButton(onClick = {
                     removeSelected = null

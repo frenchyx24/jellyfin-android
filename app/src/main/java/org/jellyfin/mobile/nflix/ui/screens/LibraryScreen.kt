@@ -205,10 +205,10 @@ fun BrowseGrid(
     val advanced = remember(decade, minRating, studioId, selectedGenre, year, minRuntime, maxRuntime, unplayed) {
         AdvancedFilter(decade, minRating, studioId, selectedGenre, year, minRuntime, maxRuntime, unplayed)
     }
-    val savedPrefs = remember(userId) {
-        context.getSharedPreferences("nflix_saved_filters_${userId.orEmpty().replace("-", "").lowercase()}", 0)
+    val savedPrefs = remember(userId, key, viewId, types) {
+        context.getSharedPreferences("nflix_saved_filters_${userId.orEmpty().replace("-", "").lowercase()}_${viewId ?: key}_${types.orEmpty()}", 0)
     }
-    var savedFilters by remember(userId) { mutableStateOf(decodeSavedFilters(savedPrefs.getString("filters", "").orEmpty())) }
+    var savedFilters by remember(userId, key, viewId, types) { mutableStateOf(decodeSavedFilters(savedPrefs.getString("filters", "").orEmpty())) }
     var filterName by remember { mutableStateOf("") }
     var nameDialog by remember { mutableStateOf(false) }
     var editingSaved by remember { mutableStateOf<NamedAdvancedFilter?>(null) }
@@ -290,7 +290,7 @@ fun BrowseGrid(
         header?.invoke(this)
         item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                if (savedFilters.isNotEmpty()) {
+                if (video && savedFilters.isNotEmpty()) {
                     Text("Filtres enregistrés", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                         items(savedFilters, key = { "saved-${it.name}" }) { saved ->

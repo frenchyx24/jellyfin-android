@@ -12,18 +12,25 @@ class EpisodeAlertSource(private val api: () -> NflixApi?) : LocalAlertSource {
         if (!prefs.isEnabled(AlertKind.Episode)) return emptyList()
         val client = api() ?: return emptyList()
         val followedSeries = buildSet {
-            addAll(query(client, 100, false, "includeItemTypes" to "Series", "filters" to "IsResumable", "isFavorite" to true).map { normalize(it.id) })
+            addAll(query(client, 100, false, "includeItemTypes" to "Series", "isFavorite" to true).map { normalize(it.id) })
             addAll(nextUp(client).mapNotNull { it.seriesId?.let(::normalize) })
         }
-        val latest = query(
-            client,
-            50,
-            false,
-            "includeItemTypes" to "Episode",
-            "sortBy" to "DateCreated",
-            "sortOrder" to "Descending",
-        )
-        return plan(latest, followedSeries, prefs.episodeCursor, prefs.seenEpisodes(), System.currentTimeMillis(), prefs.notifiedItemIds()) { cursor, seen ->
+        val seen = prefs.seenEpisodes()
+        val cutoff = System.currentTimeMillis() - 14L * 24 * 60 * 60 * 1000
+        val latest = buildList {
+            for (page in 0 until 5) {
+                val items = query(client, 100, false,
+                    "includeItemTypes" to "Episode",
+                    "sortBy" to "DateCreated",
+                    "sortOrder" to "Descending",
+                    "startIndex" to page * 100,
+                )
+                addAll(items)
+                if (items.isEmpty() || items.any { it.id in seen } ||
+                    items.any { (createdAt(it) ?: Long.MAX_VALUE) < cutoff }) break
+            }
+        }
+        return plan(latest, followedSeries, prefs.episodeCursor, seen, System.currentTimeMillis(), prefs.notifiedItemIds()) { cursor, seen ->
             prefs.episodeCursor = cursor
             prefs.setSeenEpisodes(seen)
         }

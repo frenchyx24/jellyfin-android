@@ -41,6 +41,10 @@ import org.jellyfin.mobile.nflix.ui.LocalNavigator
 import org.jellyfin.mobile.nflix.ui.NImage
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.Route
+import org.jellyfin.mobile.nflix.ui.ItemMenu
+import org.jellyfin.mobile.nflix.ui.ToastMessage
+import org.jellyfin.mobile.nflix.ui.Toasts
+import org.jellyfin.mobile.nflix.ui.ToastKind
 import org.jellyfin.mobile.nflix.ui.formatRuntime
 
 object ItemPreview {
@@ -67,6 +71,7 @@ fun ItemPreviewSheetHost() {
     val current = userData[item.id]?.let { item.copy(userData = it) } ?: item
     val favorite = current.userData?.favorite == true
     val played = current.userData?.played == true
+    val dropped = DroppedSeries.version.let { DroppedSeries.isDropped(deps.session.userId, when (current.type) { "Series" -> current.id; "Episode" -> current.seriesId; else -> null }) }
     val seriesId = when (current.type) {
         "Series" -> current.id
         "Episode" -> current.seriesId
@@ -140,12 +145,19 @@ fun ItemPreviewSheetHost() {
             if (seriesId != null) {
                 OutlinedButton(
                     onClick = {
-                        DroppedSeries.drop(deps.session.userId, seriesId)
+                        if (dropped) DroppedSeries.restore(deps.session.userId, seriesId) else {
+                            DroppedSeries.drop(deps.session.userId, seriesId)
+                            Toasts.show(ToastMessage("Série abandonnée", ToastKind.Info, actionLabel = "Annuler", onAction = { DroppedSeries.restore(deps.session.userId, seriesId) }))
+                        }
                         ItemPreview.dismiss()
                     },
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                ) { Text("Abandonner la série") }
+                ) { Text(if (dropped) "Reprendre la série" else "Abandonner la série") }
             }
+            OutlinedButton(
+                onClick = { ItemPreview.dismiss(); ItemMenu.show(current) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) { Text("Plus d'options") }
         }
     }
 }

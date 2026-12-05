@@ -465,7 +465,7 @@ private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
     var selected by rememberSaveable(series.id) { mutableStateOf(-1) }
     val index = if (selected >= 0) selected.coerceIn(0, seasons.lastIndex) else seasons.indexOfFirst { (it.userData?.unplayed ?: 0) > 0 }.coerceAtLeast(0)
     val allEpisodes = rememberLoad("series-progress", series.id) {
-        deps.jellyfin.episodes(series.id)
+        deps.jellyfin.seriesProgressEpisodes(series.id)
     }.value
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val latestEpisodes = allEpisodes?.map { episode -> userData[episode.id]?.let { episode.copy(userData = it) } ?: episode }
@@ -502,7 +502,7 @@ private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
             label = "season",
         ) { shown ->
             val shownSeason = seasons[shown.coerceIn(0, seasons.lastIndex)]
-            EpisodeList(series.id, shownSeason.id, accent, latestEpisodes?.filter { it.seasonId == shownSeason.id }.orEmpty(), useLoadedEpisodes = true)
+             EpisodeList(series.id, shownSeason.id, accent)
         }
         UpcomingEpisodes(series, accent)
     }
@@ -513,11 +513,14 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val episodes = rememberLoad("episodes", seasonId) { if (useLoadedEpisodes) loadedEpisodes.orEmpty() else deps.jellyfin.episodes(seriesId, seasonId) }
+    var retry by rememberSaveable(seasonId) { mutableStateOf(0) }
+    val episodes = rememberLoad("episodes", seasonId, retry) { deps.jellyfin.episodes(seriesId, seasonId) }
     val userData by deps.jellyfin.userDataChanges.collectAsState()
-    val list = if (useLoadedEpisodes) loadedEpisodes.orEmpty() else episodes.value
+    val list = if (useLoadedEpisodes) loadedEpisodes else episodes.value
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (list == null) repeat(3) { Skeleton(Modifier.fillMaxWidth().height(96.dp)) }
+        if (episodes is org.jellyfin.mobile.nflix.ui.Load.Failed) {
+            TextButton(onClick = { retry++ }) { Text("Épisodes indisponibles. Réessayer") }
+        } else if (list == null) repeat(3) { Skeleton(Modifier.fillMaxWidth().height(96.dp)) }
         list.orEmpty().forEachIndexed { i, base ->
             val episode = userData[base.id]?.let { base.copy(userData = it) } ?: base
             Row(
@@ -601,7 +604,7 @@ fun PersonScreen(id: String, name: String) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val details = rememberLoad("person-details", id) {
-        runCatching { deps.api.getJson("Users/${deps.api.userId}/Items/$id", mapOf("fields" to "PremiereDate,EndDate,ProductionLocations,Overview")) }.getOrNull()
+        runCatching { deps.api.getJson("Items/$id", mapOf("userId" to deps.api.userId, "fields" to "PremiereDate,EndDate,ProductionLocations,Overview")) }.getOrNull()
     }.value
     fun textField(key: String) = details?.let { runCatching { it.jsonObject[key]?.jsonPrimitive?.contentOrNull }.getOrNull() }
     val birthDate = textField("PremiereDate")?.take(10)

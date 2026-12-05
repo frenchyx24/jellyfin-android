@@ -188,7 +188,7 @@ fun HomeScreen() {
     val home = lastHome
     val droppedVersion = DroppedSeries.version
     val userId = deps.session.userId
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycle = androidx.lifecycle.ProcessLifecycleOwner.get().lifecycle
     val visitPrefs = remember(appContext) { appContext.getSharedPreferences("nflix_home_visits", Context.MODE_PRIVATE) }
     val visitKey = "last:${userId.orEmpty().replace("-", "").lowercase()}"
     val lastVisit = remember(userId) { visitPrefs.getLong(visitKey, 0L).takeIf { it > 0L } }

@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.events.ActivityEventHandler
+import org.jellyfin.mobile.events.ActivityEvent
+import org.jellyfin.mobile.player.interaction.PlayOptions
+import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import org.jellyfin.mobile.player.cast.Chromecast
 import org.jellyfin.mobile.player.cast.IChromecast
 import org.jellyfin.mobile.player.ui.PlayerFragment
@@ -189,9 +192,31 @@ class MainActivity : AppCompatActivity() {
             intent?.data = null
             org.jellyfin.mobile.nflix.tv.TvLink.propose(request)
         }
-        intent?.getStringExtra(org.jellyfin.mobile.nflix.alerts.NflixAlerts.EXTRA_OPEN_ITEM)?.let { id ->
-            intent.removeExtra(org.jellyfin.mobile.nflix.alerts.NflixAlerts.EXTRA_OPEN_ITEM)
-            if (Regex("[0-9a-fA-F]{32}").matches(id)) mainViewModel.requestOpenItem(id)
+        val alerts = org.jellyfin.mobile.nflix.alerts.NflixAlerts
+        val openItem = intent?.getStringExtra(alerts.EXTRA_OPEN_ITEM)
+        val playItem = intent?.getBooleanExtra(alerts.EXTRA_PLAY_ITEM, false) == true
+        intent?.removeExtra(alerts.EXTRA_OPEN_ITEM)
+        intent?.removeExtra(alerts.EXTRA_PLAY_ITEM)
+        openItem?.takeIf(alerts::isJellyfinId)?.let { id ->
+            mainViewModel.requestOpenItem(id)
+            if (playItem) {
+                val uuid = id.toUUIDOrNull()
+                if (uuid != null) {
+                    activityEventHandler.emit(
+                        ActivityEvent.LaunchNativePlayer(
+                            PlayOptions(
+                                ids = listOf(uuid),
+                                mediaSourceId = null,
+                                startIndex = 0,
+                                startPosition = null,
+                                audioStreamIndex = null,
+                                subtitleStreamIndex = null,
+                                playFromDownloads = false,
+                            ),
+                        ),
+                    )
+                }
+            }
         }
         if (intent?.getBooleanExtra(NflixMusicService.EXTRA_OPEN_PLAYER, false) == true) {
             intent.removeExtra(NflixMusicService.EXTRA_OPEN_PLAYER)

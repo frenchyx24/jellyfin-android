@@ -137,6 +137,9 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun episodes(seriesId: String, seasonId: String? = null) =
         page("Shows/$seriesId/Episodes", baseQuery(listFields + "MediaSources" + "UserData") + mapOf("userId" to api.userId, "seasonId" to seasonId)).items
 
+    suspend fun seriesProgressEpisodes(seriesId: String) =
+        page("Shows/$seriesId/Episodes", mapOf("userId" to api.userId, "fields" to "UserData", "enableImages" to false, "enableUserData" to true)).items
+
     suspend fun children(parentId: String, sortBy: String = "SortName", includeTypes: String? = null) =
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
 
@@ -250,15 +253,26 @@ class JellyfinRepository(private val api: NflixApi) {
 
     /** Recently played or resumable video history, newest first. */
     suspend fun history(start: Int = 0, limit: Int = 40, force: Boolean = false): ItemsPage {
-        val query = baseQuery() + mapOf(
+        val query = mapOf<String, Any?>(
             "userId" to api.userId,
             "recursive" to true,
             "includeItemTypes" to "Movie,Episode",
             "sortBy" to "DatePlayed",
             "sortOrder" to "Descending",
+            "fields" to "UserData,SeriesName,ImageTags,RunTimeTicks,ParentIndexNumber,IndexNumber",
+            // Image tags only (no extra fields): the history shows posters.
+            "enableImages" to true,
+            "imageTypeLimit" to 1,
+            "enableUserData" to true,
+            // The 100 most recent titles (50 watched + 50 in progress) are enough for a history.
+            "limit" to 50,
         )
-        val all = page("Items", query + mapOf("startIndex" to 0, "limit" to 5000), force)
-        val recent = all.items.filter { it.userData?.lastPlayedDate != null }
+        val pages = coroutineScope {
+            listOf("IsPlayed", "IsResumable").map { filter ->
+                async { page("Items", query + mapOf("filters" to filter, "startIndex" to 0), force) }
+            }.map { it.await() }
+        }
+        val recent = pages.flatMap { it.items }.distinctBy { it.id }.filter { it.userData?.lastPlayedDate != null }
             .sortedByDescending { it.userData?.lastPlayedDate }
         return ItemsPage(recent.drop(start).take(limit), recent.size)
     }

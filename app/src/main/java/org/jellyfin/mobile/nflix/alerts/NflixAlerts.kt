@@ -42,7 +42,6 @@ import java.util.concurrent.TimeUnit
 /** Per-kind switches and the small local ledger of notifications already posted. */
 class AlertPrefs(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("nflix_alerts", Context.MODE_PRIVATE)
-    private val historyLock = Any()
     private val _version = MutableStateFlow(0)
     val version: StateFlow<Int> = _version.asStateFlow()
 
@@ -70,9 +69,14 @@ class AlertPrefs(context: Context) {
         get() = prefs.getLong(KEY_EPISODE_CURSOR, 0).takeIf { it > 0 }
         set(value) { prefs.edit { if (value == null) remove(KEY_EPISODE_CURSOR) else putLong(KEY_EPISODE_CURSOR, value) } }
 
-    fun seenEpisodes(): Set<String> = runCatching {
+    fun seenEpisodes(): Set<String> = try {
         Json.decodeFromString(ListSerializer(String.serializer()), prefs.getString(KEY_EPISODES, "[]").orEmpty()).toCollection(LinkedHashSet())
-    }.getOrDefault(emptySet())
+    } catch (_: ClassCastException) {
+        prefs.edit { remove(KEY_EPISODES); remove(KEY_EPISODE_CURSOR) }
+        emptySet()
+    } catch (_: Exception) {
+        emptySet()
+    }
     fun setSeenEpisodes(ids: List<String>) = prefs.edit {
         putString(KEY_EPISODES, Json.encodeToString(ListSerializer(String.serializer()), ids.takeLast(800)))
     }
@@ -166,6 +170,7 @@ class AlertPrefs(context: Context) {
     }
 
     private companion object {
+        val historyLock = Any()
         const val KEY_MASTER = "master"
         const val KEY_POSTED = "posted"
         const val KEY_BADGES = "known_badges"
@@ -237,7 +242,7 @@ object NflixAlerts {
 
     fun canNotify(context: Context): Boolean {
         if (!permissionGranted(context) || !NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-        val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL)
+        val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(channelId(AlertKind.Announcement))
         return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
@@ -249,7 +254,7 @@ object NflixAlerts {
         alert.itemId?.takeIf(::isJellyfinId)?.let { intent.putExtra(EXTRA_OPEN_ITEM, it) }
         val open = PendingIntent.getActivity(context, intId(alert.id), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val kind = AlertKind.of(alert.kind)
-        val channel = kind?.let(::channelId) ?: CHANNEL
+        val channel = kind?.let(::channelId) ?: channelId(AlertKind.Announcement)
         val group = "nflix_${alert.kind}"
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)
@@ -370,7 +375,7 @@ object NflixAlerts {
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
         entry.deepLink?.takeIf(::isJellyfinId)?.let { intent.putExtra(EXTRA_OPEN_ITEM, it) }
         val open = PendingIntent.getActivity(context, intId(alertId), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val notification = NotificationCompat.Builder(context, AlertKind.of(kindWire)?.let(::channelId) ?: CHANNEL)
+        val notification = NotificationCompat.Builder(context, AlertKind.of(kindWire)?.let(::channelId) ?: channelId(AlertKind.Announcement))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(entry.title)
             .setContentText(entry.text)
