@@ -171,7 +171,8 @@ fun DetailScreen(id: String, origin: String?) {
             }
         }
         val m = merged
-        if (m?.type == "Series" && DroppedSeries.isDropped(deps.session.userId, m.id)) {
+        val droppedSeriesVersion = DroppedSeries.version
+        if (droppedSeriesVersion >= 0 && m?.type == "Series" && DroppedSeries.isDropped(deps.session.userId, m.id)) {
             Text("Abandonnée", style = MaterialTheme.typography.labelSmall, color = Nflix.Warning,
                 modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 12.dp))
         }
@@ -464,12 +465,14 @@ private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
     var selected by rememberSaveable(series.id) { mutableStateOf(-1) }
     val index = if (selected >= 0) selected.coerceIn(0, seasons.lastIndex) else seasons.indexOfFirst { (it.userData?.unplayed ?: 0) > 0 }.coerceAtLeast(0)
     val allEpisodes = rememberLoad("series-progress", series.id) {
-        seasons.flatMap { season -> deps.jellyfin.episodes(series.id, season.id) }
+        deps.jellyfin.episodes(series.id)
     }.value
-    val watched = allEpisodes?.let { seasonProgressCounts(it.map { episode -> episode.userData?.played == true }).first } ?: 0
+    val userData by deps.jellyfin.userDataChanges.collectAsState()
+    val latestEpisodes = allEpisodes?.map { episode -> userData[episode.id]?.let { episode.copy(userData = it) } ?: episode }
+    val watched = latestEpisodes?.let { seasonProgressCounts(it.map { episode -> episode.userData?.played == true }).first } ?: 0
     if (allEpisodes != null) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Text("$watched / ${allEpisodes.size} épisodes vus", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+            Text("$watched / ${latestEpisodes.orEmpty().size} épisodes vus", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
         }
     }
     Column(Modifier.padding(top = 18.dp)) {
@@ -488,7 +491,8 @@ private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
             }
         }
         val season = seasons[index]
-        SeasonTools(season, accent, snackbar)
+        val seasonEpisodes = latestEpisodes?.filter { it.seasonId == season.id }.orEmpty()
+        SeasonTools(season, seasonEpisodes, accent, snackbar)
         AnimatedContent(
             index,
             transitionSpec = {
@@ -497,20 +501,21 @@ private fun Seasons(series: Item, accent: Color, snackbar: SnackbarHostState) {
             },
             label = "season",
         ) { shown ->
-            EpisodeList(series.id, seasons[shown.coerceIn(0, seasons.lastIndex)].id, accent)
+            val shownSeason = seasons[shown.coerceIn(0, seasons.lastIndex)]
+            EpisodeList(series.id, shownSeason.id, accent, latestEpisodes?.filter { it.seasonId == shownSeason.id }.orEmpty(), useLoadedEpisodes = true)
         }
         UpcomingEpisodes(series, accent)
     }
 }
 
 @Composable
-private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nflix.Red) {
+private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nflix.Red, loadedEpisodes: List<Item>? = null, useLoadedEpisodes: Boolean = false) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val episodes = rememberLoad("episodes", seasonId) { deps.jellyfin.episodes(seriesId, seasonId) }
+    val episodes = rememberLoad("episodes", seasonId) { if (useLoadedEpisodes) loadedEpisodes.orEmpty() else deps.jellyfin.episodes(seriesId, seasonId) }
     val userData by deps.jellyfin.userDataChanges.collectAsState()
-    val list = episodes.value
+    val list = if (useLoadedEpisodes) loadedEpisodes.orEmpty() else episodes.value
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (list == null) repeat(3) { Skeleton(Modifier.fillMaxWidth().height(96.dp)) }
         list.orEmpty().forEachIndexed { i, base ->
@@ -596,11 +601,15 @@ fun PersonScreen(id: String, name: String) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val details = rememberLoad("person-details", id) {
-        runCatching { deps.api.getJson("Persons/$id", mapOf("userId" to deps.api.userId)) }.getOrNull()
+        runCatching { deps.api.getJson("Users/${deps.api.userId}/Items/$id", mapOf("fields" to "PremiereDate,EndDate,ProductionLocations,Overview")) }.getOrNull()
     }.value
     fun textField(key: String) = details?.let { runCatching { it.jsonObject[key]?.jsonPrimitive?.contentOrNull }.getOrNull() }
-    val birthDate = textField("BirthDate")?.take(10)
-    val deathDate = textField("DeathDate")?.take(10)
+    val birthDate = textField("PremiereDate")?.take(10)
+    val deathDate = textField("EndDate")?.take(10)
+    fun formatFrenchDate(value: String): String? = runCatching {
+        java.time.LocalDate.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("d MMMM uuuu", java.util.Locale.FRENCH))
+            .replaceFirstChar { it.lowercase(java.util.Locale.FRENCH) }
+    }.getOrNull()
     val birthplace = details?.let {
         runCatching { it.jsonObject["ProductionLocations"]?.jsonArray?.firstOrNull()?.jsonPrimitive?.contentOrNull }.getOrNull()
     }
@@ -626,8 +635,8 @@ fun PersonScreen(id: String, name: String) {
                         Text(name, style = MaterialTheme.typography.headlineSmall)
                         if (birthDate != null) {
                             val life = buildList {
-                                add("Né(e) le $birthDate")
-                                if (deathDate != null) add("décédé(e) le $deathDate")
+                                add("Né(e) le ${formatFrenchDate(birthDate) ?: birthDate}")
+                                if (deathDate != null) add("décédé(e) le ${formatFrenchDate(deathDate) ?: deathDate}")
                                 else age?.let { add("$it ans") }
                             }.joinToString(" · ")
                             Text(life, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
@@ -638,7 +647,7 @@ fun PersonScreen(id: String, name: String) {
                         overview?.takeIf { it.isNotBlank() }?.let {
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = Nflix.Text, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp))
                         }
-                        Text("Rôles connus", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
+                        if (knownRoles.isNotEmpty()) Text("Rôles connus", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
                         knownRoles.forEach { role ->
                             Text(role, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 2.dp))
                         }
@@ -686,16 +695,13 @@ private fun SeriesProgress(series: Item, accent: Color, modifier: Modifier = Mod
 
 /** Season header tools: watched count and "mark the whole season". */
 @Composable
-private fun SeasonTools(season: Item, accent: Color, snackbar: SnackbarHostState) {
+private fun SeasonTools(season: Item, episodes: List<Item>, accent: Color, snackbar: SnackbarHostState) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val played = (userData[season.id] ?: season.userData)?.played == true
-    val episodes = rememberLoad("season-progress", season.id) {
-        deps.jellyfin.episodes(season.seriesId ?: "", season.id)
-    }.value
-    val watchedCount = episodes?.let { seasonProgressCounts(it.map { episode -> (userData[episode.id] ?: episode.userData)?.played == true }).first }
-    val totalCount = episodes?.size
+    val watchedCount = seasonProgressCounts(episodes.map { episode -> (userData[episode.id] ?: episode.userData)?.played == true }).first
+    val totalCount = episodes.size
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val unplayed = season.userData?.unplayed
         Column(Modifier.weight(1f)) {
@@ -703,7 +709,7 @@ private fun SeasonTools(season: Item, accent: Color, snackbar: SnackbarHostState
                 when { played -> "Saison terminée"; unplayed != null && unplayed > 0 -> "$unplayed épisode${if (unplayed > 1) "s" else ""} non vu${if (unplayed > 1) "s" else ""}"; else -> "" },
                 style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
             )
-            if (watchedCount != null && totalCount != null && totalCount > 0) {
+            if (totalCount > 0) {
                 androidx.compose.material3.LinearProgressIndicator(
                     progress = { watchedCount.toFloat() / totalCount },
                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
@@ -715,12 +721,20 @@ private fun SeasonTools(season: Item, accent: Color, snackbar: SnackbarHostState
         }
         androidx.compose.material3.TextButton(onClick = {
             scope.launch {
-                val list = episodes ?: return@launch
+                val list = episodes
                 val oldSeasonPlayed = played
+                val oldEpisodeStates = list.associate { episode ->
+                    val data = userData[episode.id] ?: episode.userData
+                    episode.id to ((data?.played == true) to (data?.positionTicks ?: 0L))
+                }
                 val oldEpisodes = deps.jellyfin.setSeasonPlayed(season, list, !played)
                 val result = snackbar.showSnackbar("Saison mise à jour", "Annuler")
                 if (result == SnackbarResult.ActionPerformed) {
-                    list.forEach { deps.jellyfin.setPlayed(it, it.id in oldEpisodes) }
+                    list.forEach {
+                        val (wasPlayed, positionTicks) = oldEpisodeStates[it.id] ?: ((it.id in oldEpisodes) to 0L)
+                        deps.jellyfin.setPlayed(it, wasPlayed)
+                        if (!wasPlayed) deps.jellyfin.setPlaybackPosition(it, positionTicks)
+                    }
                     deps.jellyfin.setPlayed(season, oldSeasonPlayed)
                 }
             }
@@ -735,7 +749,8 @@ private fun SeasonTools(season: Item, accent: Color, snackbar: SnackbarHostState
 @Composable
 private fun DropSeriesAction(series: Item) {
     val deps = LocalDeps.current
-    val dropped = DroppedSeries.isDropped(deps.session.userId, series.id)
+    val droppedSeriesVersion = DroppedSeries.version
+    val dropped = droppedSeriesVersion >= 0 && DroppedSeries.isDropped(deps.session.userId, series.id)
     var confirm by remember(series.id) { mutableStateOf(false) }
     ActionIcon(Icons.Rounded.RemoveCircleOutline, if (dropped) "Reprendre" else "Abandonner", dropped) {
         if (dropped) DroppedSeries.restore(deps.session.userId, series.id) else confirm = true

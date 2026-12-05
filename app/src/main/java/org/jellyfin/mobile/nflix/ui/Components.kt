@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -129,10 +131,18 @@ fun AvatarImage(source: String?, modifier: Modifier = Modifier, fallback: @Compo
 fun Modifier.pressable(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val haptic = LocalHapticFeedback.current
     val scale by animateFloatAsState(if (pressed) 0.95f else 1f, spring(dampingRatio = 0.6f, stiffness = 600f), label = "press")
     return this
         .graphicsLayer { scaleX = scale; scaleY = scale }
-        .combinedClickable(interactionSource = interaction, indication = null, onClick = onClick, onLongClick = onLongClick)
+        .combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick?.let { action ->
+                { haptic.performHapticFeedback(HapticFeedbackType.LongPress); action() }
+            },
+        )
 }
 
 fun Modifier.bottomScrim(start: Float = 0.35f, color: Color = Nflix.Night): Modifier = drawWithCache {
@@ -175,7 +185,7 @@ fun PosterCard(
     onLongClick: (() -> Unit)? = null,
     showQualityBadges: Boolean = false,
 ) {
-    Column(modifier.width(width).pressable(onClick, onLongClick ?: { ItemMenu.show(item) })) {
+    Column(modifier.width(width).pressable(onClick, onLongClick ?: { org.jellyfin.mobile.nflix.ui.screens.ItemPreview.show(item) })) {
         Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(8.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(8.dp))) {
             NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = item.name)
             if (showQualityBadges) {

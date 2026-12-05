@@ -151,6 +151,17 @@ private data class HomeData(
     val distributors: List<Pair<org.jellyfin.mobile.nflix.data.Distributor, List<Item>>> = emptyList(),
 )
 
+internal fun selectNewSinceVisit(items: List<Item>, threshold: Long): List<Item> =
+    items.asSequence()
+        .filter { item ->
+            item.type in setOf("Movie", "Series", "Episode") &&
+                runCatching { java.time.Instant.parse(item.dateCreated).toEpochMilli() > threshold }.getOrDefault(false)
+        }
+        .sortedByDescending { runCatching { java.time.Instant.parse(it.dateCreated).toEpochMilli() }.getOrDefault(0L) }
+        .distinctBy { if (it.type == "Episode") it.seriesId ?: it.id else it.id }
+        .take(30)
+        .toList()
+
 private const val HeroHeightDp = 560
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,22 +191,16 @@ fun HomeScreen() {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val visitPrefs = remember(appContext) { appContext.getSharedPreferences("nflix_home_visits", Context.MODE_PRIVATE) }
     val visitKey = "last:${userId.orEmpty().replace("-", "").lowercase()}"
-    var lastVisit by remember(userId) {
-        mutableStateOf(visitPrefs.getLong(visitKey, 0L).takeIf { it > 0L })
-    }
+    val lastVisit = remember(userId) { visitPrefs.getLong(visitKey, 0L).takeIf { it > 0L } }
     DisposableEffect(lifecycle, visitKey) {
-        fun saveVisit() {
-            val now = System.currentTimeMillis()
-            visitPrefs.edit().putLong(visitKey, now).apply()
-            lastVisit = now
-        }
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) saveVisit()
+            if (event == Lifecycle.Event.ON_STOP) {
+                visitPrefs.edit().putLong(visitKey, System.currentTimeMillis()).apply()
+            }
         }
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            saveVisit()
         }
     }
     val visibleRows = remember(home, droppedVersion, userId) {
@@ -207,20 +212,7 @@ fun HomeScreen() {
     }
     val sinceVisit = remember(home, lastVisit) {
         val threshold = lastVisit ?: return@remember emptyList()
-        home?.rows.orEmpty().asSequence().flatMap { it.items.asSequence() }
-            .filter { item ->
-                item.type in setOf("Movie", "Series", "Episode") &&
-                    runCatching { java.time.Instant.parse(item.dateCreated).toEpochMilli() > threshold }.getOrDefault(false)
-            }
-            .sortedByDescending { runCatching { java.time.Instant.parse(it.dateCreated).toEpochMilli() }.getOrDefault(0L) }
-            .distinctBy { if (it.type == "Episode") it.seriesId ?: it.id else it.id }
-            .take(30)
-            .toList()
-    }
-    val rowsWithNew = remember(visibleRows, sinceVisit) {
-        if (sinceVisit.isEmpty()) visibleRows else listOf(
-            HomeRow("since-visit", "Nouveau depuis votre dernière visite · ${sinceVisit.size}", sinceVisit),
-        ) + visibleRows
+        selectNewSinceVisit(home?.rows.orEmpty().flatMap { it.items }, threshold)
     }
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 260 } }
 
@@ -258,11 +250,16 @@ fun HomeScreen() {
                 data is Load.Failed -> item(key = "home-error") { EmptyState(Icons.Rounded.Info, "Accueil indisponible", data.message) }
                 home != null -> {
                     // Top of home: Reprendre → À suivre → Plateformes → Top 10, then the other rows unchanged.
-                    val leading = home.rows.filter { it.key == "resume" || it.key == "nextup" }
-                    val top = home.rows.filter { it.key == "top" }
+                    val sinceRow = sinceVisit.takeIf { it.isNotEmpty() }?.let {
+                        HomeRow("since-visit", "Nouveau depuis votre dernière visite · ${it.size}", it)
+                    }
+                    val leading = visibleRows.filter { it.key == "resume" || it.key == "nextup" }
+                    val top = visibleRows.filter { it.key == "top" }
+                    val rest = visibleRows.filter { it.key != "resume" && it.key != "nextup" && it.key != "top" }
+                    val orderedRows = leading + top + listOfNotNull(sinceRow) + rest
                     val distributorsAfter = leading.lastOrNull()?.key
                     if (distributorsAfter == null) distributorSection(home.distributors)
-                    rowsWithNew.forEach { row ->
+                    orderedRows.forEach { row ->
                         rowSection(
                             key = row.key,
                             title = row.title,
@@ -280,7 +277,7 @@ fun HomeScreen() {
                                     progress = merged.progress,
                                     origin = origin,
                                     onClick = { deps.play(scope, merged, navigator = navigator) },
-                                    onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(merged) },
+                                    onLongClick = { ItemPreview.show(merged) },
                                     width = 260.dp,
                                 ) {
                                     Box(

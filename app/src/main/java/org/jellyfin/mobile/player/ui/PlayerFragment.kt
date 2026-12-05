@@ -26,6 +26,7 @@ import android.widget.ImageButton
 import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.setPadding
@@ -101,6 +102,8 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private var faceDownSince = 0L
     private var sensorManager: SensorManager? = null
     private var faceDownSensor: Sensor? = null
+    private var audioNoisyReceiverRegistered = false
+    private var listenerPlayer: Player? = null
     private val audioNoisyReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action == android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
@@ -154,9 +157,12 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
         // Observe ViewModel
         viewModel.player.observe(this) { player ->
+            listenerPlayer?.removeListener(pauseStateListener)
             playerView.player = player
             if (player is org.jellyfin.mobile.player.vlc.VlcPlayer) attachVlcLayout(player)
             player?.addListener(pauseStateListener)
+            listenerPlayer = player
+            updateAudioNoisyReceiver()
             updatePauseScreen()
             // Automatically close fragment, unless we're in PiP mode
             if (player == null && !(AndroidVersion.isAtLeastN && requireActivity().isInPictureInPictureMode)) {
@@ -364,6 +370,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         override fun setDecoder(type: DecoderType) = onDecoderSelected(type)
         override fun setPauseFaceDown(enabled: Boolean) {
             org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown = enabled
+            nflixUi.pauseFaceDown = enabled
             updateFaceDownSensor()
         }
         override fun supportsVlcDelay(): Boolean = viewModel.playerOrNull is org.jellyfin.mobile.player.vlc.VlcPlayer
@@ -432,12 +439,34 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
 
     private val pauseStateListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (isPlaying) applySyncDelays()
+            updateAudioNoisyReceiver()
             updatePauseScreen()
             updateFaceDownSensor()
         }
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) applySyncDelays()
+            updateAudioNoisyReceiver()
             updatePauseScreen()
             updateFaceDownSensor()
+        }
+    }
+
+    private fun updateAudioNoisyReceiver() {
+        val player = viewModel.playerOrNull
+        val shouldRegister = player is org.jellyfin.mobile.player.vlc.VlcPlayer &&
+            player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED
+        if (shouldRegister && !audioNoisyReceiverRegistered && isAdded) {
+            ContextCompat.registerReceiver(
+                requireContext(),
+                audioNoisyReceiver,
+                IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+            audioNoisyReceiverRegistered = true
+        } else if (!shouldRegister && audioNoisyReceiverRegistered) {
+            runCatching { requireContext().unregisterReceiver(audioNoisyReceiver) }
+            audioNoisyReceiverRegistered = false
         }
     }
 
@@ -487,7 +516,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     override fun onStart() {
         super.onStart()
         orientationListener.enable()
-        requireContext().registerReceiver(audioNoisyReceiver, IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+        updateAudioNoisyReceiver()
     }
 
     override fun onResume() {
@@ -710,7 +739,6 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     override fun onStop() {
         super.onStop()
         orientationListener.disable()
-        runCatching { requireContext().unregisterReceiver(audioNoisyReceiver) }
     }
 
     override fun onDestroyView() {
@@ -726,7 +754,11 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     override fun onDestroy() {
-        viewModel.playerOrNull?.removeListener(pauseStateListener)
+        if (audioNoisyReceiverRegistered) {
+            runCatching { requireContext().unregisterReceiver(audioNoisyReceiver) }
+            audioNoisyReceiverRegistered = false
+        }
+        listenerPlayer?.removeListener(pauseStateListener)
         super.onDestroy()
         with(requireActivity()) {
             // Reset screen orientation

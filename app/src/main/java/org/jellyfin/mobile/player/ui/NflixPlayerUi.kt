@@ -63,6 +63,8 @@ import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -149,6 +151,7 @@ class NflixPlayerUiState {
     var buffering by mutableStateOf(false)
     var audioDelayMs by mutableIntStateOf(0)
     var subtitleDelayMs by mutableIntStateOf(0)
+    var pauseFaceDown by mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown)
 
     /** Bumped after a track change so the panels re-read the selected streams. */
     var revision by mutableIntStateOf(0)
@@ -689,9 +692,9 @@ private fun TracksPanel(state: NflixPlayerUiState, source: JellyfinMediaSource, 
 private fun DelayControl(label: String, delayMs: Int, onChange: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        IconCircle(Icons.Rounded.Replay10, "Retarder $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, -1)) }
+        IconCircle(Icons.Rounded.Remove, "Avancer $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, -1)) }
         Text("${if (delayMs > 0) "+" else ""}${delayMs} ms", color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 8.dp))
-        IconCircle(Icons.Rounded.Forward10, "Avancer $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, 1)) }
+        IconCircle(Icons.Rounded.Add, "Retarder $label de 50 ms") { onChange(PlaybackLogic.stepDelay(delayMs, 1)) }
     }
 }
 
@@ -831,8 +834,8 @@ private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource, ac
         Choice(
             "Pause en retournant le téléphone",
             "Pause après une seconde, désactivée par défaut",
-            org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown,
-        ) { actions.setPauseFaceDown(!org.jellyfin.mobile.nflix.playback.PlaybackPrefs.pauseFaceDown) }
+            state.pauseFaceDown,
+        ) { actions.setPauseFaceDown(!state.pauseFaceDown) }
         rows.forEach { (label, value) ->
             Row {
                 Text(label, color = Muted, fontSize = 14.sp, modifier = Modifier.width(96.dp))
@@ -842,7 +845,7 @@ private fun InfoPanel(state: NflixPlayerUiState, source: JellyfinMediaSource, ac
         Choice("Baisser la qualité", "Réduit le débit pour limiter les coupures", false) {
             val options = actions.qualityOptions()
             val current = (source as? RemoteJellyfinMediaSource)?.maxStreamingBitrate ?: Int.MAX_VALUE
-            options.lastOrNull { it.bitrate > 0 && it.bitrate < current }?.let { actions.setBitrate(it.bitrate) }
+            options.filter { it.bitrate > 0 && it.bitrate < current }.maxByOrNull { it.bitrate }?.let { actions.setBitrate(it.bitrate) }
         }
         Choice("Désactiver les sous-titres", "À essayer si l’image est convertie", false) { actions.selectSubtitle(-1) }
         Choice(

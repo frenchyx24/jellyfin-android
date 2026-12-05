@@ -36,7 +36,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,6 +55,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -82,7 +88,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.nflix.alerts.AlertKind
 import org.jellyfin.mobile.nflix.alerts.CalendarEvent
@@ -447,6 +452,8 @@ fun AlertSettingsScreen() {
 fun NotificationsScreen() {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var history by remember { mutableStateOf(deps.alertPrefs.history()) }
     val refresh = { history = deps.alertPrefs.history() }
     val grouped = history.groupBy {
@@ -456,7 +463,10 @@ fun NotificationsScreen() {
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item {
                 Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp, bottom = 8.dp)) {
-                    Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Notifications", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { navigator.open(Route.AlertSettings) }) { Text("Réglages", color = Nflix.Red) }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text("Tout marquer comme lu", color = Nflix.Red, modifier = Modifier.clickable {
                             deps.alertPrefs.markAllRead()
@@ -486,44 +496,51 @@ fun NotificationsScreen() {
                     )
                 }
                 items(entries, key = { it.id }) { entry ->
-                    var drag by remember(entry.id) { mutableStateOf(0f) }
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
-                            .pointerInput(entry.id) {
-                                detectHorizontalDragGestures(
-                                    onHorizontalDrag = { _, amount -> drag += amount },
-                                    onDragEnd = {
-                                        if (kotlin.math.abs(drag) > 100f) {
-                                            deps.alertPrefs.deleteHistory(entry.id)
-                                            refresh()
-                                        }
-                                        drag = 0f
-                                    },
+                    val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { value ->
+                        if (value != SwipeToDismissBoxValue.Settled) {
+                            scope.launch {
+                            deps.alertPrefs.deleteHistory(entry.id)
+                            history = history.filterNot { it.id == entry.id }
+                            if (snackbarHostState.showSnackbar("Notification supprimée", "Annuler") == SnackbarResult.ActionPerformed) {
+                                deps.alertPrefs.restoreHistory(entry)
+                                refresh()
+                            }
+                        }
+                        }
+                        true
+                    })
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        backgroundContent = { Box(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 3.dp).clip(RoundedCornerShape(14.dp)).background(Nflix.Red.copy(alpha = 0.35f))) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
+                                .clickable {
+                                    deps.alertPrefs.markRead(entry.id)
+                                    refresh()
+                                    entry.deepLink?.takeIf(NflixAlerts::isJellyfinId)?.let { navigator.open(Route.Item(it)) }
+                                }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!entry.read) Box(Modifier.size(8.dp).clip(CircleShape).background(Nflix.Red))
+                            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                                Text(entry.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (entry.text.isNotBlank()) Text(entry.text, color = Nflix.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    java.time.Instant.ofEpochMilli(entry.timeMs).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                                    color = Nflix.Muted,
+                                    style = MaterialTheme.typography.labelSmall,
                                 )
                             }
-                            .clickable {
-                                deps.alertPrefs.markRead(entry.id)
-                                refresh()
-                                entry.deepLink?.let { navigator.open(Route.Item(it)) }
-                            }
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (!entry.read) Box(Modifier.size(8.dp).clip(CircleShape).background(Nflix.Red))
-                        Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                            Text(entry.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (entry.text.isNotBlank()) Text(entry.text, color = Nflix.Muted, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(
-                                java.time.Instant.ofEpochMilli(entry.timeMs).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-                                color = Nflix.Muted,
-                                style = MaterialTheme.typography.labelSmall,
-                            )
                         }
                     }
                 }
             }
         }
+        SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
         BackButton()
     }
 }

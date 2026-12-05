@@ -12,29 +12,32 @@ class EpisodeAlertSource(private val api: () -> NflixApi?) : LocalAlertSource {
         if (!prefs.isEnabled(AlertKind.Episode)) return emptyList()
         val client = api() ?: return emptyList()
         val followedSeries = buildSet {
-            addAll(query(client, "includeItemTypes" to "Series", "isFavorite" to true).map { normalize(it.id) })
-            addAll(query(client, "includeItemTypes" to "Episode", "isPlayed" to true).mapNotNull { it.seriesId?.let(::normalize) })
-            addAll(query(client, "includeItemTypes" to "Episode", "filters" to "IsResumable").mapNotNull { it.seriesId?.let(::normalize) })
+            addAll(query(client, 100, false, "includeItemTypes" to "Series", "filters" to "IsResumable", "isFavorite" to true).map { normalize(it.id) })
+            addAll(nextUp(client).mapNotNull { it.seriesId?.let(::normalize) })
         }
         val latest = query(
             client,
+            50,
+            false,
             "includeItemTypes" to "Episode",
             "sortBy" to "DateCreated",
             "sortOrder" to "Descending",
-            "limit" to 250,
         )
-        return plan(latest, followedSeries, prefs.episodeCursor, prefs.seenEpisodes(), System.currentTimeMillis()) { cursor, seen ->
+        return plan(latest, followedSeries, prefs.episodeCursor, prefs.seenEpisodes(), System.currentTimeMillis(), prefs.notifiedItemIds()) { cursor, seen ->
             prefs.episodeCursor = cursor
             prefs.setSeenEpisodes(seen)
         }
     }
 
-    private suspend fun query(api: NflixApi, vararg params: Pair<String, Any?>): List<Item> {
+    private suspend fun nextUp(api: NflixApi): List<Item> =
+        api.get("Shows/NextUp", ItemsPage.serializer(), mapOf("userId" to api.userId, "limit" to 100)).items
+
+    private suspend fun query(api: NflixApi, limit: Int, includeUserData: Boolean, vararg params: Pair<String, Any?>): List<Item> {
         val query = buildMap {
             put("userId", api.userId)
             put("recursive", true)
-            put("limit", 1000)
-            put("fields", "UserData,DateCreated")
+            put("limit", limit)
+            put("fields", if (includeUserData) "UserData,DateCreated" else "DateCreated")
             params.forEach { (key, value) -> put(key, value) }
         }
         return api.get("Items", ItemsPage.serializer(), query).items
@@ -52,18 +55,21 @@ class EpisodeAlertSource(private val api: () -> NflixApi?) : LocalAlertSource {
             cursorMs: Long?,
             seen: Set<String>,
             nowMs: Long,
-            store: (Long, Set<String>) -> Unit,
+            notified: Set<String> = emptySet(),
+            store: (Long, List<String>) -> Unit,
         ): List<NflixAlert> {
             val ordered = latest.sortedByDescending { createdAt(it) ?: Long.MIN_VALUE }
-            val currentSeen = seen.toMutableSet()
+            val currentSeen = seen.toMutableList()
             val fresh = if (cursorMs == null) emptyList() else ordered.filter { item ->
-                val date = createdAt(item)
-                item.type == "Episode" && item.id !in currentSeen &&
+                item.type == "Episode" && item.id !in currentSeen && NflixAlerts.itemKey(item.id) !in notified &&
                     item.seriesId?.let(::normalize)?.let(followedSeries::contains) == true &&
-                    date != null && date > cursorMs
+                    createdAt(item) != null
             }
-            ordered.forEach { currentSeen += it.id }
-            store(nowMs, currentSeen.toList().takeLast(800).toSet())
+            ordered.asReversed().forEach { item ->
+                currentSeen.remove(item.id)
+                currentSeen += item.id
+            }
+            store(nowMs, currentSeen.takeLast(800))
             return fresh.distinctBy { it.id }.take(8).map { item ->
                 val ep = item.episodeLabel?.let { "$it · " }.orEmpty()
                 NflixAlert(

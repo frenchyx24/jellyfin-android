@@ -70,6 +70,7 @@ fun HistoryScreen() {
     var loadingMore by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var selected by remember { mutableStateOf<Item?>(null) }
+    var removeSelected by remember { mutableStateOf<Item?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(reload) {
         loading = true
@@ -89,8 +90,8 @@ fun HistoryScreen() {
     }
     fun restore(item: Item, previous: UserData) {
         scope.launch {
-            deps.jellyfin.setPlaybackPosition(item, resumeTicks(previous, item))
             deps.jellyfin.setPlayed(item, previous.played)
+            if (!previous.played) deps.jellyfin.setPlaybackPosition(item, resumeTicks(previous, item))
             reload++
         }
     }
@@ -132,16 +133,7 @@ fun HistoryScreen() {
                             item = display,
                             image = deps.jellyfin.primary(display, 240),
                             onOpen = { navigator.open(Route.Item(item.id)) },
-                            onRemove = {
-                                val previous = snapshot(item)
-                                scope.launch {
-                                    deps.jellyfin.setPlayed(item, false)
-                                    deps.jellyfin.setPlaybackPosition(item, 0)
-                                    entries = entries.filterNot { it.id == item.id }
-                                    val result = snackbar.showSnackbar("Retiré de l’historique", "Annuler")
-                                    if (result == SnackbarResult.ActionPerformed) restore(item, previous)
-                                }
-                            },
+                            onRemove = { removeSelected = item },
                             onCorrect = { selected = item },
                         )
                     }
@@ -213,6 +205,27 @@ fun HistoryScreen() {
                 }
             },
             dismissButton = { TextButton(onClick = { selected = null }) { Text("Fermer") } },
+        )
+    }
+    removeSelected?.let { item ->
+        AlertDialog(
+            onDismissRequest = { removeSelected = null },
+            title = { Text("Retirer de l’historique ?") },
+            text = { Text("Cette action efface PlayCount et LastPlayedDate. Annuler restaure la progression au mieux.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removeSelected = null
+                    val previous = snapshot(item)
+                    scope.launch {
+                        deps.jellyfin.setPlayed(item, false)
+                        deps.jellyfin.setPlaybackPosition(item, 0)
+                        entries = entries.filterNot { it.id == item.id }
+                        val result = snackbar.showSnackbar("Retiré de l’historique", "Annuler")
+                        if (result == SnackbarResult.ActionPerformed) restore(item, previous)
+                    }
+                }) { Text("Retirer") }
+            },
+            dismissButton = { TextButton(onClick = { removeSelected = null }) { Text("Annuler") } },
         )
     }
 }

@@ -19,7 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -42,10 +46,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -62,6 +69,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -92,6 +104,24 @@ internal fun typesFor(collectionType: String?): String? = when (collectionType) 
     "homevideos" -> "Video,Photo"
     else -> null
 }
+
+private data class NamedAdvancedFilter(val name: String, val filter: AdvancedFilter)
+
+private fun encodeSavedFilters(filters: List<NamedAdvancedFilter>): String = filters.joinToString("\n") {
+    "${java.net.URLEncoder.encode(it.name, Charsets.UTF_8.name())}\t${it.filter.serialize()}"
+}
+
+private fun decodeSavedFilters(serialized: String): List<NamedAdvancedFilter> =
+    serialized.lineSequence().mapNotNull { line ->
+        val parts = line.split('\t', limit = 2)
+        if (parts.size != 2) return@mapNotNull null
+        runCatching {
+            NamedAdvancedFilter(
+                java.net.URLDecoder.decode(parts[0], Charsets.UTF_8.name()),
+                AdvancedFilter.deserialize(parts[1]) ?: return@runCatching null,
+            )
+        }.getOrNull()
+    }.toList()
 
 @Composable
 fun LibraryScreen() {
@@ -159,14 +189,43 @@ fun BrowseGrid(
 ) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
+    val userId = deps.session.userId
     var sort by rememberSaveable(key) { mutableStateOf(LibrarySort.Added) }
     var filter by rememberSaveable(key) { mutableStateOf(initialFilter) }
     var selectedGenre by rememberSaveable(key) { mutableStateOf(genre) }
     var sortMenu by remember { mutableStateOf(false) }
     var decade by rememberSaveable(key) { mutableStateOf<Int?>(null) }
     var minRating by rememberSaveable(key) { mutableStateOf<Int?>(null) }
+    var year by rememberSaveable(key) { mutableStateOf<Int?>(null) }
+    var minRuntime by rememberSaveable(key) { mutableStateOf<Int?>(null) }
+    var maxRuntime by rememberSaveable(key) { mutableStateOf<Int?>(null) }
+    var unplayed by rememberSaveable(key) { mutableStateOf(false) }
     var filterMenu by remember { mutableStateOf(false) }
-    val advanced = remember(decade, minRating, studioId) { AdvancedFilter(decade, minRating, studioId) }
+    val advanced = remember(decade, minRating, studioId, selectedGenre, year, minRuntime, maxRuntime, unplayed) {
+        AdvancedFilter(decade, minRating, studioId, selectedGenre, year, minRuntime, maxRuntime, unplayed)
+    }
+    val savedPrefs = remember(userId) {
+        context.getSharedPreferences("nflix_saved_filters_${userId.orEmpty().replace("-", "").lowercase()}", 0)
+    }
+    var savedFilters by remember(userId) { mutableStateOf(decodeSavedFilters(savedPrefs.getString("filters", "").orEmpty())) }
+    var filterName by remember { mutableStateOf("") }
+    var nameDialog by remember { mutableStateOf(false) }
+    var editingSaved by remember { mutableStateOf<NamedAdvancedFilter?>(null) }
+    val haptic = LocalHapticFeedback.current
+    fun storeSaved(next: List<NamedAdvancedFilter>) {
+        savedFilters = next
+        savedPrefs.edit().putString("filters", encodeSavedFilters(next)).apply()
+    }
+    fun applySaved(saved: AdvancedFilter) {
+        decade = saved.decade
+        minRating = saved.minRating
+        selectedGenre = saved.genre
+        year = saved.year
+        minRuntime = saved.minRuntimeMinutes
+        maxRuntime = saved.maxRuntimeMinutes
+        unplayed = saved.unplayed
+    }
     val video = !square && types?.contains("Music") != true && types != "Playlist"
     val items = remember(key, sort, filter, selectedGenre, advanced) { mutableStateListOf<Item>() }
     var total by remember(key, sort, filter, selectedGenre, advanced) { mutableIntStateOf(-1) }
@@ -231,6 +290,29 @@ fun BrowseGrid(
         header?.invoke(this)
         item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
             Column {
+                if (savedFilters.isNotEmpty()) {
+                    Text("Filtres enregistrés", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        items(savedFilters, key = { "saved-${it.name}" }) { saved ->
+                            Text(
+                                saved.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Nflix.Text,
+                                modifier = Modifier.clip(CircleShape)
+                                    .background(Nflix.SurfaceHigh)
+                                    .combinedClickable(
+                                        onClick = { applySaved(saved.filter) },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            filterName = saved.name
+                                            editingSaved = saved
+                                        },
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(countLabel, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, modifier = Modifier.weight(1f))
                     if (video) {
@@ -266,7 +348,19 @@ fun BrowseGrid(
                                 }
                                 if (advanced.active) {
                                     HorizontalDivider()
-                                    DropdownMenuItem(text = { Text("Effacer les filtres") }, onClick = { decade = null; minRating = null; filterMenu = false })
+                                    DropdownMenuItem(
+                                        text = { Text("Effacer les filtres") },
+                                        onClick = {
+                                            decade = null
+                                            minRating = null
+                                            selectedGenre = null
+                                            year = null
+                                            minRuntime = null
+                                            maxRuntime = null
+                                            unplayed = false
+                                            filterMenu = false
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -285,9 +379,29 @@ fun BrowseGrid(
                         }
                     }
                 }
+                if (advanced.active) {
+                    TextButton(onClick = { filterName = ""; nameDialog = true }) {
+                        Text("Enregistrer ce filtre")
+                    }
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
                     items(LibraryFilter.entries, key = { "f-${it.name}" }) { option -> NChip(option.label, option == filter) { filter = option } }
                     items(genres.distinct(), key = { "g-$it" }) { name -> NChip(name, name == selectedGenre) { selectedGenre = if (selectedGenre == name) null else name } }
+                }
+                val activeFilters = buildList {
+                    selectedGenre?.let { add("Genre · $it" to { selectedGenre = null }) }
+                    year?.let { add("Année · $it" to { year = null }) }
+                    decade?.let { add(AdvancedFilter.decadeLabel(it) to { decade = null }) }
+                    minRating?.let { add(AdvancedFilter.ratingLabel(it) to { minRating = null }) }
+                    if (minRuntime != null || maxRuntime != null) {
+                        add("Durée · ${minRuntime ?: 0}–${maxRuntime ?: "∞"} min" to { minRuntime = null; maxRuntime = null })
+                    }
+                    if (unplayed) add("Non vus" to { unplayed = false })
+                }
+                if (activeFilters.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                        items(activeFilters, key = { it.first }) { (label, clear) -> NChip(label, true) { clear() } }
+                    }
                 }
             }
         }
@@ -328,6 +442,64 @@ fun BrowseGrid(
             }
         }
         item(key = "end", span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.width(1.dp)) }
+    }
+    if (nameDialog) {
+        AlertDialog(
+            onDismissRequest = { nameDialog = false },
+            title = { Text("Enregistrer ce filtre") },
+            text = {
+                OutlinedTextField(
+                    value = filterName,
+                    onValueChange = { filterName = it },
+                    label = { Text("Nom du filtre") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = filterName.isNotBlank(),
+                    onClick = {
+                        val name = filterName.trim()
+                        storeSaved(savedFilters.filterNot { it.name.equals(name, true) } + NamedAdvancedFilter(name, advanced))
+                        nameDialog = false
+                    },
+                ) { Text("Enregistrer") }
+            },
+            dismissButton = { TextButton(onClick = { nameDialog = false }) { Text("Annuler") } },
+        )
+    }
+    editingSaved?.let { saved ->
+        AlertDialog(
+            onDismissRequest = { editingSaved = null },
+            title = { Text("Modifier « ${saved.name} »") },
+            text = {
+                OutlinedTextField(
+                    value = filterName,
+                    onValueChange = { filterName = it },
+                    label = { Text("Nom du filtre") },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = filterName.isNotBlank(),
+                    onClick = {
+                        val name = filterName.trim()
+                        storeSaved(savedFilters.filterNot { it.name == saved.name || it.name.equals(name, true) } + saved.copy(name = name))
+                        editingSaved = null
+                    },
+                ) { Text("Renommer") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        storeSaved(savedFilters.filterNot { it.name == saved.name })
+                        editingSaved = null
+                    }) { Text("Supprimer") }
+                    TextButton(onClick = { editingSaved = null }) { Text("Annuler") }
+                }
+            },
+        )
     }
 }
 

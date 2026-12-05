@@ -134,8 +134,8 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun seasons(seriesId: String) =
         page("Shows/$seriesId/Seasons", baseQuery() + mapOf("userId" to api.userId)).items
 
-    suspend fun episodes(seriesId: String, seasonId: String) =
-        page("Shows/$seriesId/Episodes", baseQuery(listFields + "MediaSources") + mapOf("userId" to api.userId, "seasonId" to seasonId)).items
+    suspend fun episodes(seriesId: String, seasonId: String? = null) =
+        page("Shows/$seriesId/Episodes", baseQuery(listFields + "MediaSources" + "UserData") + mapOf("userId" to api.userId, "seasonId" to seasonId)).items
 
     suspend fun children(parentId: String, sortBy: String = "SortName", includeTypes: String? = null) =
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
@@ -249,20 +249,19 @@ class JellyfinRepository(private val api: NflixApi) {
     }
 
     /** Recently played or resumable video history, newest first. */
-    suspend fun history(start: Int = 0, limit: Int = 40, force: Boolean = false): ItemsPage = page(
-        "Items",
-        baseQuery() + mapOf(
+    suspend fun history(start: Int = 0, limit: Int = 40, force: Boolean = false): ItemsPage {
+        val query = baseQuery() + mapOf(
             "userId" to api.userId,
             "recursive" to true,
             "includeItemTypes" to "Movie,Episode",
-            "filters" to "IsPlayed|IsResumable",
             "sortBy" to "DatePlayed",
             "sortOrder" to "Descending",
-            "startIndex" to start,
-            "limit" to limit,
-        ),
-        force,
-    )
+        )
+        val all = page("Items", query + mapOf("startIndex" to 0, "limit" to 5000), force)
+        val recent = all.items.filter { it.userData?.lastPlayedDate != null }
+            .sortedByDescending { it.userData?.lastPlayedDate }
+        return ItemsPage(recent.drop(start).take(limit), recent.size)
+    }
 
     suspend fun personCredits(personId: String): List<Item> = page(
         "Items",
@@ -281,7 +280,7 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun setPlaybackPosition(item: Item, positionTicks: Long) {
         val current = effectiveUserData(item) ?: UserData()
         val position = positionTicks.coerceAtLeast(0)
-        _userDataChanges.update { it + (item.id to current.copy(positionTicks = position, playedPercentage = null, played = false)) }
+        _userDataChanges.update { it + (item.id to current.copy(positionTicks = position, playedPercentage = null)) }
         runCatching {
             api.send(
                 "POST", "UserItems/${item.id}/UserData", mapOf("userId" to api.userId),
