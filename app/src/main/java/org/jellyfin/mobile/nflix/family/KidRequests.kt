@@ -43,23 +43,23 @@ object KidsContent {
 }
 
 object KidProfileCache {
-    private val known = mutableMapOf<String, Boolean>()
+    // Compose state: screens reading status() recompose when FamilyHost records a value.
+    private val known = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
     fun record(context: Context, userId: String, isKid: Boolean) {
         val key = userId.replace("-", "").lowercase()
-        if (key.isEmpty()) return
-        synchronized(known) { known[key] = isKid }
+        if (key.isEmpty() || known[key] == isKid) return
+        known[key] = isKid
         context.getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
-            .edit(commit = true) { putBoolean(key, isKid) }
+            .edit { putBoolean(key, isKid) }
     }
 
     fun status(context: Context, userId: String): Boolean? {
         val key = userId.replace("-", "").lowercase()
         if (key.isEmpty()) return null
-        return synchronized(known) { known[key] } ?: context
-            .getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
-            .takeIf { it.contains(key) }
-            ?.getBoolean(key, false)
+        known[key]?.let { return it }
+        val prefs = context.getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
+        return if (prefs.contains(key)) prefs.getBoolean(key, false) else null
     }
 }
 

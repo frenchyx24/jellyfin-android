@@ -489,7 +489,8 @@ private fun FamilyHost() {
                 val isKid = me.family?.members
                     ?.firstOrNull { org.jellyfin.mobile.nflix.family.ProfileSwitchLogic.sameUser(it.userId, me.userId) }
                     ?.isKid
-                if (isKid != null) org.jellyfin.mobile.nflix.family.KidProfileCache.record(context, me.userId, isKid)
+                // No matching member (left the family, no family): not a kid any more.
+                org.jellyfin.mobile.nflix.family.KidProfileCache.record(context, me.userId, isKid ?: false)
             }
             if (me != null && deps.switcher.state == null) {
                 store.lastKnownHead = me.isHead

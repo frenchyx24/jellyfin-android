@@ -1015,9 +1015,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                 }
                 Player.STATE_ENDED -> {
                     val celebration = seriesCelebrationAtEnd(player)
-                    reportPlaybackStopNow()
+                    // Bounded: a slow server must not hold the next episode back.
+                    kotlinx.coroutines.withTimeoutOrNull(5_000) { runCatching { reportPlaybackStopNow() } }
                     if (org.jellyfin.mobile.nflix.family.WatchingShareState.enabled) {
-                        withContext(Dispatchers.IO) { runCatching { social.stopWatching() } }
+                        launch(Dispatchers.IO) { runCatching { social.stopWatching() } }
                     }
                     (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.let { resumeStore.clear(it.itemId.toString()) }
                     celebration?.let {
