@@ -89,7 +89,7 @@ internal fun TraktSection() {
                 repo.poll()
             } catch (e: FamilyException) {
                 // Only an expired / refused code ends the wait; a network blip keeps polling.
-                if (e.code == 409) {
+                if (e.code == 409 || e.code == 401 || e.code == 403) {
                     error = e.message
                     info = info?.copy(pending = null)
                     break

@@ -34,8 +34,15 @@ class FamilySwitcher(
     val isSwitched: Boolean get() = store.state != null
 
     /** Switches to [member]; [pin] is required when the profile has one. Throws [FamilyException]. */
-    suspend fun switchTo(member: FamilyMemberInfo, pin: String?) {
+    suspend fun switchTo(member: FamilyMemberInfo, pin: String?, password: String? = null) {
         if (ProfileSwitchLogic.sameUser(member.userId, session.userId)) return
+        // From a kid profile, an adult must prove it (PIN, or password without PIN) — even to go
+        // back to the head, whose stored session would otherwise be reused without any check.
+        val fromKid = session.userId?.let { KidProfileCache.status(it) } == true
+        if (fromKid && !member.isKid) {
+            if (pin.isNullOrEmpty() && password.isNullOrEmpty()) throw FamilyException("Demandez à un parent de déverrouiller.")
+            repo.verifyMember(member.userId, pin, password)
+        }
         val current = store.state
         val headId = ProfileSwitchLogic.headUserId(current, session.userId)
         if (ProfileSwitchLogic.sameUser(member.userId, headId)) {

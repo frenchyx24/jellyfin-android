@@ -122,6 +122,9 @@ object KidProfileCache {
             .edit { putBoolean(key, isKid) }
     }
 
+    /** Same as [status] with the attached application context (null when unknown). */
+    fun status(userId: String): Boolean? = appContext?.let { status(it, userId) } ?: known[userId.replace("-", "").lowercase()]
+
     fun status(context: Context, userId: String): Boolean? {
         val key = userId.replace("-", "").lowercase()
         if (key.isEmpty()) return null

@@ -186,6 +186,20 @@ class FamilyRepository(private val api: NflixApi) {
         )
     }
 
+    /**
+     * Kid profile → adult: the adult proves it with their PIN, or their password when they have no
+     * PIN (server rate-limited). Throws [FamilyException] when wrong.
+     */
+    suspend fun verifyMember(userId: String, pin: String?, password: String?) {
+        call {
+            api.send("POST", "NflixFamily/Switch/Verify", body = buildJsonObject {
+                put("UserId", userId)
+                pin?.let { put("Pin", it) }
+                password?.let { put("Password", it) }
+            })
+        }
+    }
+
     /** True when [token] is still a valid session (used before switching back to the head). */
     suspend fun tokenValid(token: String): Boolean = try {
         api.rawAs("GET", api.url("Users/Me"), token)

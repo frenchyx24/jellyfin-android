@@ -152,6 +152,8 @@ fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     val motion = rememberMotion()
     var pinFor by remember { mutableStateOf<FamilyMemberInfo?>(null) }
+    var passwordFor by remember { mutableStateOf<FamilyMemberInfo?>(null) }
+    var passwordError by remember { mutableStateOf<String?>(null) }
     var pinError by remember { mutableStateOf<String?>(null) }
     var hot by remember { mutableStateOf<String?>(null) }
     val members = me.family?.members.orEmpty()
@@ -226,8 +228,8 @@ fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
                                         Toasts.show(e.message ?: "Erreur", ToastKind.Warning)
                                     }
                                 }
-                                currentIsKid && !member.isKid && !member.hasPin ->
-                                    Toasts.show("Demandez à un parent de déverrouiller.", ToastKind.Warning)
+                                // Adult without PIN, from a kid profile: the adult types their password.
+                                currentIsKid && !member.isKid && !member.hasPin -> { passwordError = null; passwordFor = member }
                                 currentIsKid && !member.isKid -> { pinError = null; pinFor = member }
                                 member.hasPin -> { pinError = null; pinFor = member }
                                 else -> scope.launch {
@@ -282,6 +284,39 @@ fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
             )
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    passwordFor?.let { member ->
+        var password by remember(member.userId) { mutableStateOf("") }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { passwordFor = null },
+            title = { Text("Mot de passe de ${member.displayName}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Pour quitter le profil enfant, un parent entre le mot de passe de son compte.", color = Nflix.Muted)
+                    androidx.compose.material3.OutlinedTextField(
+                        value = password, onValueChange = { password = it }, singleLine = true,
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                    )
+                    passwordError?.let { Text(it, color = Nflix.Red) }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(enabled = password.isNotEmpty() && !deps.switcher.busy, onClick = {
+                    scope.launch {
+                        passwordError = null
+                        try {
+                            deps.switcher.switchTo(member, null, password)
+                            passwordFor = null
+                        } catch (e: FamilyException) {
+                            passwordError = e.message ?: "Mot de passe incorrect."
+                        }
+                    }
+                }) { Text("Déverrouiller") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { passwordFor = null }) { Text("Annuler") } },
+        )
     }
 
     pinFor?.let { member ->
