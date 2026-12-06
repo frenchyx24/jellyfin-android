@@ -147,12 +147,14 @@ class JellyfinRepository(private val api: NflixApi) {
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
 
     /** Collection → member ids, built once per session (one light request per collection, 6 at a time). */
-    @Volatile private var collectionIndex: Pair<List<Item>, Map<String, Set<String>>>? = null
+    private data class CollectionIndex(val collections: List<Item>, val members: Map<String, Set<String>>, val createdAt: Long)
+    @Volatile private var collectionIndex: CollectionIndex? = null
     private val collectionIndexLock = kotlinx.coroutines.sync.Mutex()
 
     suspend fun movieCollections(movieId: String): List<Item> {
-        val (collections, members) = collectionIndex ?: collectionIndexLock.withLock {
-            collectionIndex ?: run {
+        val index = collectionIndex?.takeIf { System.currentTimeMillis() - it.createdAt < COLLECTION_INDEX_TTL_MS }
+            ?: collectionIndexLock.withLock {
+            collectionIndex?.takeIf { System.currentTimeMillis() - it.createdAt < COLLECTION_INDEX_TTL_MS } ?: run {
                 val boxSets = items(includeTypes = "BoxSet", sort = LibrarySort.Name, limit = 500).items
                 val gate = kotlinx.coroutines.sync.Semaphore(6)
                 val map = coroutineScope {
@@ -166,10 +168,10 @@ class JellyfinRepository(private val api: NflixApi) {
                         }
                     }.map { it.await() }.toMap()
                 }
-                (boxSets to map).also { collectionIndex = it }
+                CollectionIndex(boxSets, map, System.currentTimeMillis()).also { collectionIndex = it }
             }
         }
-        return collections.filter { members[it.id]?.contains(movieId) == true }
+        return index.collections.filter { index.members[it.id]?.contains(movieId) == true }
     }
 
     suspend fun decadeItems(startYear: Int, sort: LibrarySort = LibrarySort.Name): ItemsPage =
@@ -500,6 +502,7 @@ class JellyfinRepository(private val api: NflixApi) {
 
     companion object {
         private const val CACHE_MS = 3 * 60_000L
+        private const val COLLECTION_INDEX_TTL_MS = 30 * 60_000L
 
         fun parseNoticeLevel(json: JsonObject?, key: String) = json?.get(key)?.jsonPrimitive?.contentOrNull
     }

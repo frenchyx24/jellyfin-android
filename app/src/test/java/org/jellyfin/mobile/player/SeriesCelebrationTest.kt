@@ -35,7 +35,7 @@ class SeriesCelebrationTest {
         assertEquals("Test series", summary.seriesTitle)
         assertEquals(2, summary.episodesWatched)
         assertEquals(2.0, summary.hoursWatched, 0.001)
-        assertEquals("2026-03-04", summary.firstDate)
-        assertEquals("2026-03-04", summary.lastDate)
+        assertEquals("mercredi 4 mars", summary.firstDate)
+        assertEquals("mercredi 4 mars", summary.lastDate)
     }
 }

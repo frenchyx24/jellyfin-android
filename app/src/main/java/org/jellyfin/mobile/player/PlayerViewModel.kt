@@ -54,6 +54,7 @@ import org.jellyfin.mobile.player.queue.QueueManager
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.nflix.data.JellyfinRepository
+import org.jellyfin.mobile.nflix.family.KidProfileCache
 import org.jellyfin.mobile.player.ui.DecoderType
 import org.jellyfin.mobile.player.ui.DisplayPreferences
 import org.jellyfin.mobile.player.ui.PlayState
@@ -192,7 +193,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         continueWatching.confirm()
         askContinueWatching.value = false
         viewModelScope.launch {
-            if (queueManager.next()) playerOrNull?.playWhenReady = true else releasePlayer()
+            if (checkNextPlaybackAllowed()) {
+                if (queueManager.next()) playerOrNull?.playWhenReady = true else releasePlayer()
+            }
         }
     }
 
@@ -382,6 +385,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
      * Release the current ExoPlayer and stop/release the current MediaSession
      */
     private fun releasePlayer() {
+        partySyncJob?.cancel()
+        org.jellyfin.mobile.nflix.family.PartySession.clear()
         runCatching { loudness?.release() }
         loudness = null
         notificationHelper.dismissNotification()
@@ -467,8 +472,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         partySyncJob?.cancel()
         val partyId = org.jellyfin.mobile.nflix.family.PartySession.partyId ?: return
         partySyncJob = viewModelScope.launch {
+            val currentId = (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.itemId?.toString()
+            val party = runCatching { withContext(Dispatchers.IO) { social.party(partyId) } }.getOrNull()
+            if (party == null || !party.itemId.filterNot { it == '-' }.equals(currentId?.filterNot { it == '-' }, ignoreCase = true)) {
+                org.jellyfin.mobile.nflix.family.PartySession.clear()
+                return@launch
+            }
             while (true) {
                 val player = playerOrNull
+                val playingId = (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.itemId?.toString()
+                if (!party.itemId.filterNot { it == '-' }.equals(playingId?.filterNot { it == '-' }, ignoreCase = true)) {
+                    org.jellyfin.mobile.nflix.family.PartySession.clear()
+                    return@launch
+                }
                 if (player != null) {
                     runCatching {
                         val party = withContext(Dispatchers.IO) { social.party(partyId) }
@@ -498,7 +514,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private fun stopProgressUpdates() {
-        partySyncJob?.cancel()
         progressUpdateJob?.cancel()
     }
 
@@ -850,7 +865,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     fun skipToNext() {
         viewModelScope.launch {
-            queueManager.next()
+            if (checkNextPlaybackAllowed()) queueManager.next()
         }
     }
 
@@ -863,8 +878,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                     .onFailure { Timber.w(it, "Unable to mark the episode as played") }
             }
             playerMenuHelper?.skipMediaSegmentButton?.hideSkipSegmentButton()
-            queueManager.next()
+            if (checkNextPlaybackAllowed()) queueManager.next()
         }
+    }
+
+    private suspend fun checkNextPlaybackAllowed(): Boolean {
+        if (!queueManager.hasNext()) return false
+        val context = getApplication<Application>().applicationContext
+        val api = get<org.jellyfin.mobile.nflix.data.NflixApi>()
+        val userId = api.userId
+        if (org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, userId) != true) return true
+        val verdict = withTimeoutOrNull(4_000L) {
+            val current = mediaSourceOrNull as? RemoteJellyfinMediaSource
+            val item = current?.let { jellyfinRepository.item(it.itemId.toString()) }
+            val next = item?.seriesId?.let { seriesId ->
+                jellyfinRepository.episodes(seriesId, item.seasonId)
+                    .let { episodes -> episodes.dropWhile { it.id != item.id }.drop(1).firstOrNull() }
+            } ?: return@withTimeoutOrNull null
+            social.checkPlayback(next.id, next.officialRating, 0, next.seriesId, kid = true)
+        }
+        if (verdict?.allowed != true) {
+            playerOrNull?.playWhenReady = false
+            _error.postValue(verdict?.reason ?: "Connexion nécessaire pour vérifier ce titre.")
+            return false
+        }
+        return true
     }
 
     fun closeSeriesCelebration() {
@@ -1033,7 +1071,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                         // "Êtes-vous toujours là ?" after 3 chained episodes: pause and ask.
                         playerOrNull?.playWhenReady = false
                         askContinueWatching.value = true
-                    } else if (!shouldAdvance || !queueManager.next()) {
+                    } else if (shouldAdvance && queueManager.hasNext()) {
+                        if (checkNextPlaybackAllowed()) queueManager.next()
+                    } else {
                         releasePlayer()
                     }
                 }

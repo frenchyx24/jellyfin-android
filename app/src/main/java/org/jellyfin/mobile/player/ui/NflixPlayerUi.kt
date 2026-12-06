@@ -252,7 +252,7 @@ private fun JellyfinMediaSource.titles(): Pair<String, String?> {
 }
 
 @Composable
-fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbnails: TrickplayThumbnails) {
+fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbnails: TrickplayThumbnails, locked: Boolean = false) {
     var position by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
     var buffered by remember { mutableLongStateOf(0L) }
@@ -301,7 +301,8 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
     }
 
     Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
+        Modifier.fillMaxSize().let { base ->
+            if (locked) base else base.pointerInput(locked) {
             detectTapGestures(onDoubleTap = { offset ->
                 // Nflix 5.7: configurable double-tap seek (left = back, right = forward).
                 val seconds = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.doubleTapSeek.seconds
@@ -309,6 +310,7 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
                 actions.player()?.let { p -> p.seekTo((p.currentPosition + delta).coerceIn(0L, p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
                 actions.showControls()
             })
+            }
         },
     ) {
         AnimatedVisibility(pauseShown && source != null, enter = fadeIn(tween(700)), exit = fadeOut(tween(250))) {

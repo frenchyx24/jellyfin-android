@@ -31,7 +31,11 @@ fun buildSeriesCelebration(current: Item, episodes: List<Item>): SeriesCelebrati
         seriesTitle = current.seriesName.orEmpty(),
         episodesWatched = watched.size,
         hoursWatched = ticks / 36_000_000_000.0,
-        firstDate = dates.firstOrNull()?.substringBefore('T'),
-        lastDate = dates.lastOrNull()?.substringBefore('T'),
+        firstDate = dates.firstOrNull()?.substringBefore('T')?.let(::frenchDate),
+        lastDate = dates.lastOrNull()?.substringBefore('T')?.let(::frenchDate),
     )
 }
+
+private fun frenchDate(value: String): String = runCatching {
+    java.time.LocalDate.parse(value).format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRANCE))
+}.getOrDefault(value)

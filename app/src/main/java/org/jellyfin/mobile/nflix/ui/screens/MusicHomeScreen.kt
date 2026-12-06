@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -222,7 +223,8 @@ fun MusicStatsScreen() {
     val deps = LocalDeps.current
     val views = rememberLoad("views") { deps.jellyfin.views(it) }.value.orEmpty()
     val music = views.firstOrNull { it.collectionType == "music" }
-    val load = rememberLoad("music-listening-stats", music?.id) {
+    val statsReloader = org.jellyfin.mobile.nflix.ui.rememberReloader()
+    val load = rememberLoad("music-listening-stats", music?.id, reloader = statsReloader) {
         if (music == null) emptyList() else deps.jellyfin.items(
             parentId = music.id,
             includeTypes = "Audio",
@@ -235,19 +237,32 @@ fun MusicStatsScreen() {
     val items = load.value
     val stats = remember(items) { aggregateListeningStats(items.orEmpty()) }
     LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = ContentBottomPadding),
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = ContentBottomPadding),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item {
-            Text("Mes écoutes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+            val navigator = org.jellyfin.mobile.nflix.ui.LocalNavigator.current
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.IconButton(onClick = { navigator.back() }) {
+                    androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowBack, "Retour")
+                }
+                Text("Mes écoutes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+            }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatsMetric("Temps total", "%.1f h".format(stats.totalHours), Modifier.weight(1f))
                 StatsMetric("Ce mois-ci", if (stats.monthPlays == 1) "1 titre écouté" else "${stats.monthPlays} titres écoutés", Modifier.weight(1f))
             }
         }
-        if (items == null) {
+        if (load is org.jellyfin.mobile.nflix.ui.Load.Failed) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Statistiques indisponibles.", color = Nflix.Muted)
+                    androidx.compose.material3.OutlinedButton(onClick = { statsReloader.reload() }) { Text("Réessayer") }
+                }
+            }
+        } else if (items == null) {
             item { SkeletonRow(4, 150.dp, 1f) }
         } else if (items.isEmpty()) {
             item { EmptyState(Icons.Rounded.MusicNote, "Aucune écoute", "Vos statistiques apparaîtront après vos premières écoutes.") }

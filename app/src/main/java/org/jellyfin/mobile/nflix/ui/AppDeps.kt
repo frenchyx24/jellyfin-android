@@ -125,25 +125,43 @@ class AppDeps(
     fun playVideos(scope: CoroutineScope, ids: List<String>, startIndex: Int, resumeTicks: Long?) {
         val uuids = ids.mapNotNull { it.toUUIDOrNull() }
         if (uuids.isEmpty()) return
-        // A screen is connected: it plays, the phone becomes the remote.
-        if (cast.connected) {
-            scope.launch {
+        val selectedId = uuids.getOrNull(startIndex.coerceIn(0, uuids.lastIndex)) ?: uuids.first()
+        scope.launch {
+            val cached = jellyfin.cachedItem(selectedId.toString())
+            val userId = session.userId ?: api.userId
+            val kid = runCatching {
+                org.jellyfin.mobile.nflix.family.KidProfileCache.status(
+                    org.jellyfin.mobile.nflix.playback.PlaybackPrefs.appContext,
+                    userId,
+                ) == true
+            }.getOrDefault(false)
+            val verdict = runCatching {
+                social.checkPlayback(
+                    selectedId.toString(),
+                    cached?.officialRating,
+                    java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+                    cached?.seriesId,
+                    kid,
+                )
+            }.getOrElse {
+                if (kid) org.jellyfin.mobile.nflix.family.ParentalVerdict(
+                    allowed = false,
+                    reason = "Connexion nécessaire pour vérifier ce titre.",
+                    code = "offline",
+                ) else org.jellyfin.mobile.nflix.family.ParentalVerdict()
+            }
+            if (!verdict.allowed) {
+                Toasts.show(verdict.reason ?: "Lecture non autorisée sur ce profil.", ToastKind.Warning)
+                return@launch
+            }
+            // A screen is connected: it plays, the phone becomes the remote.
+            if (cast.connected) {
                 val validIds = uuids.map { it.toString() }
-                val selectedId = ids.getOrNull(startIndex.coerceIn(0, ids.lastIndex))?.toUUIDOrNull()?.toString()
-                val castStartIndex = validIds.indexOf(selectedId).coerceAtLeast(0)
+                val selected = ids.getOrNull(startIndex.coerceIn(0, ids.lastIndex))?.toUUIDOrNull()?.toString()
+                val castStartIndex = validIds.indexOf(selected).coerceAtLeast(0)
                 val queue = validIds.drop(castStartIndex).take(50)
                     .map { id -> jellyfin.cachedItem(id) ?: Item(id = id, type = "Video", mediaType = "Video") }
                 if (!cast.play(queue, resumeTicks ?: 0)) Timber.w("Cast play refused")
-            }
-            return
-        }
-        val selectedId = uuids.getOrNull(startIndex.coerceIn(0, uuids.lastIndex)) ?: uuids.first()
-        scope.launch {
-            // Parental control: kid profiles ask the server first (fails open offline).
-            val cached = jellyfin.cachedItem(selectedId.toString())
-            val verdict = social.checkPlayback(selectedId.toString(), cached?.officialRating, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), cached?.seriesId)
-            if (!verdict.allowed) {
-                Toasts.show(verdict.reason ?: "Lecture non autorisée sur ce profil.", ToastKind.Warning)
                 return@launch
             }
             // Opt-in friends wall (the server ignores it when the user did not opt in).

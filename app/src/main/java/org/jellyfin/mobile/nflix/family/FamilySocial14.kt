@@ -124,12 +124,16 @@ object PartySync {
         firstSeen: MutableMap<Triple<String, String, String>, Long>? = null,
     ): List<PartyReaction> {
         val nowMs = now.toEpochMilli()
-        firstSeen?.entries?.removeAll { nowMs - it.value > 30_000 }
         return reactions.asSequence()
             .distinctBy { Triple(it.userId, it.utc, it.emoji) }
             .filter {
                 val age = if (firstSeen != null) {
-                    nowMs - firstSeen.getOrPut(Triple(it.userId, it.utc, it.emoji)) { nowMs }
+                    val key = Triple(it.userId, it.utc, it.emoji)
+                    if (key !in firstSeen) {
+                        if (firstSeen.size >= 500) firstSeen.keys.firstOrNull()?.let(firstSeen::remove)
+                        firstSeen[key] = nowMs
+                    }
+                    nowMs - firstSeen.getValue(key)
                 } else {
                     runCatching { nowMs - Instant.parse(it.utc).toEpochMilli() }.getOrDefault(-1)
                 }
@@ -169,13 +173,18 @@ class FamilySocialRepository(private val api: NflixApi) {
     }
 
     /** Fails open on network errors: offline playback must still work; the server rules apply online. */
-    suspend fun checkPlayback(itemId: String, rating: String?, hour: Int, seriesId: String? = null): ParentalVerdict = try {
-        api.get("NflixFamily/Parental/Check", ParentalVerdict.serializer(), mapOf("itemId" to itemId, "rating" to rating, "hour" to hour, "seriesId" to seriesId))
+    suspend fun checkPlayback(itemId: String, rating: String?, hour: Int = 0, seriesId: String? = null, kid: Boolean = false): ParentalVerdict = try {
+        api.get("NflixFamily/Parental/Check", ParentalVerdict.serializer(), mapOf("itemId" to itemId, "rating" to rating, "seriesId" to seriesId))
     } catch (e: NflixHttpException) {
-        if (e.code == 404) ParentalVerdict() else throw FamilyException(FamilyFormat.errorMessage(e.body, e.code), e.code)
+        if (e.code == 404 && !kid) ParentalVerdict()
+        else if (e.code == 404) ParentalVerdict(allowed = false, reason = "Connexion nécessaire pour vérifier ce titre.", code = "offline")
+        else throw FamilyException(FamilyFormat.errorMessage(e.body, e.code), e.code)
     } catch (e: java.io.IOException) {
-        ParentalVerdict()
+        if (kid) ParentalVerdict(allowed = false, reason = "Connexion nécessaire pour vérifier ce titre.", code = "offline") else ParentalVerdict()
     }
+
+    /** Current rules of a kid (server defaults when none saved); a kid may read its own. */
+    suspend fun parental(userId: String): ParentalRulesInfo = call { api.get("NflixFamily/Members/$userId/Parental", ParentalRulesInfo.serializer()) }
 
     suspend fun setParental(userId: String, rules: ParentalRulesInfo) = call {
         api.send("POST", "NflixFamily/Members/$userId/Parental", body = buildJsonObject {

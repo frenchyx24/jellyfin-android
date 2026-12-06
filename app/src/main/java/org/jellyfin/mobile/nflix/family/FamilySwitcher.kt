@@ -53,6 +53,7 @@ class FamilySwitcher(
             // A previous switched profile's session is no longer needed.
             if (current != null) repo.logoutToken(currentAccount.token)
             store.save(next)
+            KidProfileCache.record(member.userId, member.isKid)
             apply(login, "family")
             // The profile shows its own name, not the head's Mira identity; the household plan stays.
             // A profile without account shows the name its head gave it, never its technical user name.

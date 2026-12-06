@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.OrientationEventListener
 import android.view.MotionEvent
 import android.widget.ImageButton
@@ -45,7 +47,8 @@ class PlayerLockScreenHelper(
     }
 
     init {
-        unlockScreenButton.background = unlockProgress
+        val originalBackground = unlockScreenButton.background ?: ColorDrawable(Color.TRANSPARENT)
+        unlockScreenButton.background = LayerDrawable(arrayOf(originalBackground, unlockProgress))
         unlockScreenButton.setOnTouchListener { _, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {

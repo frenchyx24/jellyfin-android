@@ -60,7 +60,7 @@ object ReviewRules {
 object FamilyCalendar {
     /** Local date-time of a night (the server sends UTC); null when unparsable. */
     fun local(startUtc: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.LocalDateTime? =
-        runCatching { java.time.OffsetDateTime.parse(startUtc).atZoneSameInstant(zone).toLocalDateTime() }
+        runCatching { java.time.OffsetDateTime.parse(if (startUtc.contains('+') || startUtc.endsWith('Z') || Regex("-\\d\\d:\\d\\d$").containsMatchIn(startUtc)) startUtc else "${startUtc}Z").atZoneSameInstant(zone).toLocalDateTime() }
             .recoverCatching { java.time.Instant.parse(startUtc).atZone(zone).toLocalDateTime() }
             .getOrNull()
 

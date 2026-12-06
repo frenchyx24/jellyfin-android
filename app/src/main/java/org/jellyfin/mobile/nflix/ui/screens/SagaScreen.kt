@@ -52,9 +52,12 @@ import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
 import org.jellyfin.mobile.nflix.ui.LocalDeps
 import org.jellyfin.mobile.nflix.ui.LocalNavigator
+import org.jellyfin.mobile.nflix.ui.Load
 import org.jellyfin.mobile.nflix.ui.NImage
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.Route
+import org.jellyfin.mobile.nflix.ui.SeasonLoading
+import org.jellyfin.mobile.nflix.ui.rememberReloader
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
 
@@ -64,10 +67,13 @@ fun SagaScreen(collectionId: String) {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val collection = rememberLoad("movie-saga", collectionId) { deps.jellyfin.item(collectionId) }.value
-    val orderedMovies = rememberLoad("movie-saga-children", collectionId) {
+    val reloader = rememberReloader()
+    val collectionLoad = rememberLoad("movie-saga", collectionId, reloader = reloader) { deps.jellyfin.item(collectionId) }
+    val moviesLoad = rememberLoad("movie-saga-children", collectionId, reloader = reloader) {
         deps.jellyfin.children(collectionId, null, "Movie")
-    }.value.orEmpty()
+    }
+    val collection = collectionLoad.value
+    val orderedMovies = moviesLoad.value.orEmpty()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val movies = orderedMovies.map { movie -> userData[movie.id]?.let { movie.copy(userData = it) } ?: movie }
     val preferences = remember(context) { context.getSharedPreferences("nflix_saga_order", 0) }
@@ -107,7 +113,14 @@ fun SagaScreen(collectionId: String) {
                             preferences.edit().putBoolean(collectionId, true).apply()
                         }) { Text("Ordre de sortie", color = if (releaseOrder) Nflix.Red else Nflix.Muted) }
                     }
-                    Text("$watched / ${movies.size} films vus", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+                    when {
+                        collectionLoad is Load.Loading || moviesLoad is Load.Loading -> SeasonLoading()
+                        collectionLoad is Load.Failed || moviesLoad is Load.Failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Saga indisponible · Réessayer", color = Nflix.Muted, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { reloader.reload() }) { Text("Réessayer") }
+                        }
+                        else -> Text("$watched / ${movies.size} films vus", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+                    }
                     androidx.compose.material3.LinearProgressIndicator(
                         progress = { if (movies.isEmpty()) 0f else watched.toFloat() / movies.size },
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),

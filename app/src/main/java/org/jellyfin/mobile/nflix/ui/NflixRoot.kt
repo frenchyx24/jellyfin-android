@@ -116,6 +116,12 @@ private val tabs = listOf(
     TabSpec(Route.Horus, "Horus", Icons.Rounded.TravelExplore),
 )
 
+internal object FamilyPickerRequest {
+    var pending by mutableStateOf(false)
+}
+
+internal fun requestFamilyPicker() { FamilyPickerRequest.pending = true }
+
 /** Root of the native Nflix app. */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -249,10 +255,11 @@ private fun Screen(route: Route) {
     val deps = LocalDeps.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val kid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, deps.api.userId) == true
-    val kidSafe = route == Route.Home || route == Route.Search || route == Route.Settings ||
-        route == Route.Family || route == Route.KidRequests || route == Route.NowPlaying ||
-        route is Route.Item || route is Route.KidsCatalog
-    if (kid && !kidSafe) {
+    val blockedForKid = route == Route.Library || route == Route.Music || route == Route.Books ||
+        route == Route.Horus || route is Route.Browse || route == Route.Decades ||
+        route is Route.Saga || route is Route.CollectionSaga || route == Route.History ||
+        route == Route.MusicStats || route is Route.Person
+    if (kid && blockedForKid) {
         org.jellyfin.mobile.nflix.ui.screens.KidsHomeScreen()
         return
     }
@@ -329,6 +336,9 @@ private fun BottomBar(navigator: Navigator) {
     val readIds by deps.plugins.read.collectAsState()
     val dismissed by deps.plugins.dismissed.collectAsState()
     val unread = org.jellyfin.mobile.nflix.data.NoticeFormat.unread(notices, readIds, dismissed)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val kid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, deps.api.userId) == true
+    val visibleTabs = if (kid) tabs.filter { it.tab == Route.Home } else tabs
     Box(
         Modifier
             .fillMaxWidth()
@@ -343,7 +353,7 @@ private fun BottomBar(navigator: Navigator) {
         val seasonal = season.isSeasonal && NflixSeason.decorations
         Surface(color = Nflix.Surface, shape = RoundedCornerShape(0.dp), tonalElevation = 0.dp, shadowElevation = 0.dp) {
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    tabs.forEach { spec ->
+                    visibleTabs.forEach { spec ->
                         val active = spec.tab == selected
                         val background by animateFloatAsState(if (active) 1f else 0f, tween(220), label = "tab-bg")
                         Column(
@@ -462,6 +472,7 @@ private fun FamilyHost() {
     val deps = LocalDeps.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = deps.switcher.store
+    org.jellyfin.mobile.nflix.family.KidProfileCache.attach(context)
     val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
     val skip = remember { store.skipPickerOnce.also { store.skipPickerOnce = false } }
     // Shown from the cached family at the very first frame, before the home page; refreshed once
@@ -511,6 +522,13 @@ private fun FamilyHost() {
                 if (show && (me.family?.members?.size ?: 0) > 1) picker = me
             }
             kotlinx.coroutines.delay(120_000)
+        }
+    }
+    val pickerRequested = FamilyPickerRequest.pending
+    LaunchedEffect(pickerRequested) {
+        if (pickerRequested) {
+            FamilyPickerRequest.pending = false
+            runCatching { deps.family.me() }.getOrNull()?.let { picker = it }
         }
     }
     picker?.let { me -> org.jellyfin.mobile.nflix.ui.screens.WhoIsWatchingScreen(me) { picker = null } }

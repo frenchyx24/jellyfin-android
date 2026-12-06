@@ -330,6 +330,13 @@ fun SettingsScreen() {
                 }
             }
 
+            item { SectionLabel("Comptes liés", Modifier.settleIn(2)) }
+            item {
+                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) { TraktSection() }
+                }
+            }
+
             item { SectionLabel("Affichage", Modifier.settleIn(2)) }
             item {
                 GlassCard(Modifier.fillMaxWidth().settleIn(2)) {

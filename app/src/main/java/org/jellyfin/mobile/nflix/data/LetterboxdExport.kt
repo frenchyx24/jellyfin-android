@@ -29,6 +29,7 @@ object LetterboxdExport {
     /** Builds the CSV of every watched movie and opens the Android share sheet. Returns the count. */
     suspend fun share(context: Context, repo: JellyfinRepository): Int {
         val movies = repo.watchedMovies()
+        if (movies.none { it.type == "Movie" }) return 0
         val file = withContext(Dispatchers.IO) {
             File(context.cacheDir, "share").apply { mkdirs() }.resolve("nflix-letterboxd.csv").apply { writeText(csv(movies)) }
         }

@@ -194,6 +194,8 @@ fun DetailScreen(id: String, origin: String?) {
 private fun SagaMembership(movie: Item) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    // Kid profiles don't browse sagas (other titles may not be allowed).
+    if (activeKidProfile()) return
     val collections = rememberLoad("movie-collections", movie.id) { deps.jellyfin.movieCollections(movie.id) }.value.orEmpty()
     collections.forEach { collection ->
         Text(
@@ -334,8 +336,12 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
     val resumable = (data?.positionTicks ?: 0) > 0 && item.isPlayableVideo
     val pulse = rememberArrivalPulse(item.id)
     var castRemote by remember { mutableStateOf(false) }
+    // Kid profile: the server verdict decides what the main button is.
+    val kid = activeKidProfile()
+    val kidVerdict = rememberKidVerdict(item)
+    val kidBlocked = kid && kidVerdict?.allowed == false
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Button(
+        if (!kidBlocked) Button(
             onClick = { if (item.isBook) navigator.open(Route.Reader(item.id)) else deps.play(scope, item, navigator = navigator) },
             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
             shape = RoundedCornerShape(8.dp),
@@ -352,8 +358,8 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
             )
         }
-        KidRequestAction(item)
-        if (item.isPlayableVideo || item.type == "Season") {
+        if (kid) KidRequestAction(item, kidVerdict)
+        if (!kid && (item.isPlayableVideo || item.type == "Season")) {
             Spacer(Modifier.height(10.dp))
             Button(
                 onClick = { deps.download(item) },
@@ -366,7 +372,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
                 Text(if (item.type == "Season") "Télécharger la saison" else "Télécharger", fontWeight = FontWeight.SemiBold)
             }
         }
-        if (resumable && deps.plugins.enhanced.showWatchProgress) {
+        if (resumable && !kidBlocked && deps.plugins.enhanced.showWatchProgress) {
             Spacer(Modifier.height(12.dp))
             val left = item.runtimeMinutes?.let { (it * (1f - item.progress)).toInt() }?.takeIf { it > 0 }
             val at = formatTicks(data!!.positionTicks)
@@ -377,20 +383,22 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
             CastButton(deps.cast, tint = accent, onOpenRemote = { castRemote = true })
             val favorite = data?.favorite == true
             ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setFavorite(item, !favorite) } }
-            if (item.type == "Series") FollowBell(item.id, item.name)
-            if (item.type == "Series") DropSeriesAction(item)
+            if (item.type == "Series" && !kid) FollowBell(item.id, item.name)
+            if (item.type == "Series" && !kid) DropSeriesAction(item)
             if (!item.isBook) {
                 val played = data?.played == true
                 ActionIcon(if (played) Icons.Rounded.CheckCircle else Icons.Rounded.Visibility, if (played) "Vu" else "Marquer vu", played, accent) {
                     scope.launch { deps.jellyfin.setPlayed(item, !played); onChanged() }
                 }
             }
-            if (resumable) ActionIcon(Icons.Rounded.Replay, "Du début") { deps.play(scope, item, fromStart = true) }
-            if (item.type == "Movie" || item.type == "Episode") ActionIcon(Icons.Rounded.Groups, "Soirée", accent = accent) { startParty(deps, scope, item) }
-            var shareOpen by remember { mutableStateOf(false) }
-            ActionIcon(Icons.Rounded.Share, "Recommander", accent = accent) { shareOpen = true }
-            if (shareOpen) ShareTitleDialog(item) { shareOpen = false }
-            ActionIcon(Icons.Rounded.Report, "Signaler", accent = accent) { org.jellyfin.mobile.nflix.ui.ItemMenu.report(item) }
+            if (resumable && !kidBlocked) ActionIcon(Icons.Rounded.Replay, "Du début") { deps.play(scope, item, fromStart = true) }
+            if (!kid) {
+                if (item.type == "Movie" || item.type == "Episode") ActionIcon(Icons.Rounded.Groups, "Soirée", accent = accent) { startParty(deps, scope, item) }
+                var shareOpen by remember { mutableStateOf(false) }
+                ActionIcon(Icons.Rounded.Share, "Recommander", accent = accent) { shareOpen = true }
+                if (shareOpen) ShareTitleDialog(item) { shareOpen = false }
+                ActionIcon(Icons.Rounded.Report, "Signaler", accent = accent) { org.jellyfin.mobile.nflix.ui.ItemMenu.report(item) }
+            }
             val remoteTrailer = item.trailers.firstNotNullOfOrNull { org.jellyfin.mobile.nflix.ui.TrailerSource.youtubeId(it.url) }
             if ((item.localTrailerCount ?: 0) > 0 || remoteTrailer != null) {
                 ActionIcon(Icons.Rounded.Movie, "Bande-annonce") {
@@ -404,7 +412,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
                     }
                 }
             }
-            if (item.isBook || item.isPlayableVideo || item.type in setOf("Series", "Season", "MusicAlbum", "MusicArtist", "Playlist")) {
+            if (!kid && (item.isBook || item.isPlayableVideo || item.type in setOf("Series", "Season", "MusicAlbum", "MusicArtist", "Playlist"))) {
                 ActionIcon(Icons.Rounded.Download, "Télécharger") { scope.launch { deps.downloadComplete(item) } }
             }
             if (resumable && deps.plugins.enhanced.removeContinueWatching) {
@@ -453,11 +461,12 @@ private fun Overview(item: Item, modifier: Modifier = Modifier) {
             )
             if (!expanded && text.length > 220) Text("Lire la suite", style = MaterialTheme.typography.labelLarge, color = Nflix.Text, modifier = Modifier.padding(top = 4.dp).clickable { expanded = true })
         }
+        val kidBrowse = !activeKidProfile()
         if (item.genres.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item.genres.forEach { genre ->
-                    Surface(color = Nflix.SurfaceHigh, shape = CircleShape, modifier = Modifier.clip(CircleShape).clickable {
+                    Surface(color = Nflix.SurfaceHigh, shape = CircleShape, modifier = Modifier.clip(CircleShape).clickable(enabled = kidBrowse) {
                         navigator.open(Route.Browse("all", genre, typesForItem(item), genre))
                     }) { Text(genre, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
                 }
@@ -474,7 +483,7 @@ private fun Overview(item: Item, modifier: Modifier = Modifier) {
                 "Studio : ${studio.name}  ›",
                 style = MaterialTheme.typography.bodySmall,
                 color = Nflix.Muted,
-                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = studio.id.isNotBlank()) {
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = studio.id.isNotBlank() && kidBrowse) {
                     navigator.open(Route.Browse("all", studio.name, "Movie,Series", studioId = studio.id))
                 }.padding(vertical = 4.dp),
             )
@@ -632,7 +641,8 @@ private fun SimilarRow(item: Item) {
 private fun CastCard(person: org.jellyfin.mobile.nflix.data.Person) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    Column(Modifier.width(92.dp).pressable({ navigator.open(Route.Person(person.id, person.name)) }), horizontalAlignment = Alignment.CenterHorizontally) {
+    val canOpen = !activeKidProfile()
+    Column(Modifier.width(92.dp).pressable({ if (canOpen) navigator.open(Route.Person(person.id, person.name)) }), horizontalAlignment = Alignment.CenterHorizontally) {
         NImage(deps.jellyfin.personImage(person), Modifier.size(84.dp).clip(CircleShape), placeholderIcon = Icons.Rounded.Person)
         Spacer(Modifier.height(6.dp))
         Text(person.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)

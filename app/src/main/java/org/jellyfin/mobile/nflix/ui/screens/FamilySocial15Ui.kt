@@ -183,7 +183,10 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
             }
             if (monthNights.isEmpty()) Text("Aucune soirée ce mois-ci.", color = Nflix.Muted, fontSize = 13.sp)
             grouped.forEach { (day, dayNights) ->
-                Text(day, color = Nflix.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                val dayHeader = runCatching {
+                    java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRANCE))
+                }.getOrDefault(day)
+                Text(dayHeader, color = Nflix.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 dayNights.forEach { n ->
                     Text("${n.title} · ${org.jellyfin.mobile.nflix.family.FamilyCalendar.local(n.startUtc)?.toLocalTime()?.toString()?.take(5).orEmpty()} · ${n.going.size} participant(s)",
                         Modifier.fillMaxWidth().clickable { selectedNight = n }.padding(vertical = 5.dp), color = Nflix.Text, fontSize = 13.sp)

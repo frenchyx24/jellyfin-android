@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.family
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -34,17 +36,66 @@ object KidRequestState {
 }
 
 object KidsContent {
-    private val ratings = setOf("TP", "G", "PG", "U", "0", "6", "10", "TOUS PUBLICS", "TV-Y", "TV-G", "TV-Y7", "TV-PG")
-    private val genres = setOf("animation", "family", "kids", "jeunesse")
+    private val genres = setOf("animation", "familial", "famille", "family", "kids", "enfants", "jeunesse")
 
-    fun isSafe(rating: String?, itemGenres: List<String>): Boolean =
-        rating?.trim()?.takeIf { it.isNotEmpty() }?.let { it.uppercase() in ratings }
+    /** Max age of the active kid profile (from its parental rules; server default 12). Compose state. */
+    var maxAge by androidx.compose.runtime.mutableIntStateOf(12)
+
+    /** "TP"/"10"/"12"/"16"/"18" (server rule) → age; null (no limit) → 18. */
+    fun ageOfRule(maxRating: String?): Int = when (maxRating) {
+        "TP" -> 0
+        null -> 18
+        else -> maxRating.toIntOrNull() ?: 12
+    }
+
+    fun isSafe(rating: String?, itemGenres: List<String>, maxAge: Int = this.maxAge): Boolean =
+        RatingAge.age(rating)?.let { it <= maxAge }
             ?: itemGenres.any { it.trim().lowercase() in genres }
+}
+
+object RatingAge {
+    fun age(rating: String?): Int? {
+        var value = rating?.substringBefore(" / ")?.trim()?.uppercase().orEmpty()
+        if (value.isBlank()) return null
+        // Country prefix ("FR-12", "FR:TP"), but not the US systems "TV-MA", "PG-13", "NC-17".
+        if (!value.startsWith("TV-") && !value.startsWith("PG-") && !value.startsWith("NC-")) value = value.replace(Regex("^[A-Z]{2}[-:]"), "")
+        value = value.trim().removePrefix("-").removePrefix("–").trim()
+        when (value) {
+            "TP", "U", "G", "TV-Y", "TV-G", "ALL", "0", "TOUS PUBLICS", "PUBLIC AVERTI", "0+" -> return 0
+            "TV-Y7", "6", "7", "6+" -> return 6
+            "PG", "TV-PG", "10", "9" -> return 10
+            "PG-13", "12" -> return 12
+            "TV-14", "13", "14", "15", "R", "TV-MA", "16" -> return 16
+            "NC-17", "18", "X" -> return 18
+            "NR", "UNRATED", "NOT RATED" -> return null
+        }
+        if (value.startsWith("TOUS PUBLICS")) return 0
+        // "12+", and systems like "R18" / "M18": the first number is the age.
+        val number = value.removeSuffix("+").toIntOrNull() ?: Regex("\\d+").find(value)?.value?.toIntOrNull() ?: return null
+        return when {
+            number <= 0 -> 0
+            number <= 6 -> 6
+            number <= 10 -> 10
+            number <= 12 -> 12
+            number <= 16 -> 16
+            else -> 18
+        }
+    }
 }
 
 object KidProfileCache {
     // Compose state: screens reading status() recompose when FamilyHost records a value.
     private val known = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    @Volatile private var appContext: Context? = null
+
+    fun attach(context: Context) { appContext = context.applicationContext }
+
+    fun record(userId: String, isKid: Boolean) {
+        appContext?.let { record(it, userId, isKid) } ?: run {
+            val key = userId.replace("-", "").lowercase()
+            if (key.isNotEmpty()) known[key] = isKid
+        }
+    }
 
     fun record(context: Context, userId: String, isKid: Boolean) {
         val key = userId.replace("-", "").lowercase()

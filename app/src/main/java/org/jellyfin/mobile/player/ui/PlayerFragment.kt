@@ -329,7 +329,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         playerBinding.nflixPlayerUi.apply {
             setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                NflixPlayerUi(nflixUi, nflixActions, thumbnails)
+                NflixPlayerUi(nflixUi, nflixActions, thumbnails, playerLockScreenHelper.isLocked())
                 val ask by viewModel.askContinueWatching.collectAsState()
                 val celebration by viewModel.seriesCelebration.collectAsState()
                 if (ask) {
@@ -740,7 +740,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean) {
-        playerView.useController = !isInPictureInPictureMode
+        playerView.useController = !isInPictureInPictureMode && !playerLockScreenHelper.isLocked()
         _playerBinding?.nflixPlayerUi?.isVisible = !isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             playerMenus?.dismissPlaybackInfo()

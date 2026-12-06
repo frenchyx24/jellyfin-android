@@ -15,8 +15,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +54,7 @@ import org.jellyfin.mobile.nflix.ui.PosterCard
 import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.SectionHeader
 import org.jellyfin.mobile.nflix.ui.value
+import org.jellyfin.mobile.nflix.ui.rememberReloader
 
 @androidx.compose.runtime.Composable
 internal fun activeKidProfile(): Boolean {
@@ -57,37 +68,65 @@ internal fun activeKidProfile(): Boolean {
     } == true
 }
 
+/** For a kid profile: the server verdict for [item] (null while loading or for adults). */
 @Composable
-fun KidRequestAction(item: Item) {
-    if (!activeKidProfile()) return
+fun rememberKidVerdict(item: Item): org.jellyfin.mobile.nflix.family.ParentalVerdict? {
+    val kid = activeKidProfile()
+    val deps = LocalDeps.current
+    var verdict by remember(item.id, kid) { mutableStateOf<org.jellyfin.mobile.nflix.family.ParentalVerdict?>(null) }
+    if (kid) {
+        androidx.compose.runtime.LaunchedEffect(item.id) {
+            verdict = runCatching { deps.social.checkPlayback(item.id, item.officialRating, seriesId = item.seriesId, kid = true) }
+                .getOrElse { org.jellyfin.mobile.nflix.family.ParentalVerdict(allowed = false, reason = "Connexion nécessaire pour vérifier ce titre.", code = "offline") }
+        }
+    }
+    return verdict
+}
+
+/** Pure: whether asking a parent can unblock this verdict (approvals lift the list and the age, not hours or limits). */
+internal fun canAskParent(verdict: org.jellyfin.mobile.nflix.family.ParentalVerdict?): Boolean =
+    verdict != null && !verdict.allowed && verdict.code in setOf("list", "rating")
+
+/** Kid profile, title refused: « Demander à un parent » (or the reason when a parent can't help). */
+@Composable
+fun KidRequestAction(item: Item, verdict: org.jellyfin.mobile.nflix.family.ParentalVerdict?) {
+    if (verdict == null || verdict.allowed) return
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
-    var blocked by remember(item.id) { mutableStateOf(false) }
     var sent by remember(item.id) { mutableStateOf(false) }
     var failure by remember(item.id) { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(item.id) {
-        val verdict = runCatching {
-            deps.social.checkPlayback(
-                item.id,
-                item.officialRating,
-                java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
-                item.seriesId,
-            )
-        }.getOrNull()
-        blocked = verdict?.allowed == false && verdict.code in setOf("list", "rating")
-    }
-    if (blocked) {
-        Spacer(Modifier.height(8.dp))
-        Button(onClick = {
-            scope.launch {
-                runCatching { org.jellyfin.mobile.nflix.family.KidRequestsRepository(deps.api).create(item.id, item.name) }
-                    .onSuccess { sent = true }
-                    .onFailure { failure = it.message }
-            }
-        }, enabled = !sent, modifier = Modifier.fillMaxWidth()) {
-            Text(when { sent -> "Demande envoyée"; failure != null -> "Réessayer"; else -> "Demander à un parent" })
+    val requestId = item.seriesId ?: item.id
+    if (canAskParent(verdict)) {
+        // Already asked? Show it instead of offering the button again.
+        androidx.compose.runtime.LaunchedEffect(requestId) {
+            val repo = org.jellyfin.mobile.nflix.family.KidRequestsRepository(deps.api)
+            sent = runCatching { repo.list().any { it.itemId.equals(requestId.replace("-", ""), ignoreCase = true) && it.state == "Pending" } }.getOrDefault(false)
         }
-        failure?.let { Text(it, color = Nflix.Red) }
+        Text(
+            if (sent) "Un parent va regarder ta demande." else "Ce titre n'est pas encore autorisé pour toi.",
+            color = Nflix.Muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp),
+        )
+        Button(
+            onClick = {
+                scope.launch {
+                    runCatching { org.jellyfin.mobile.nflix.family.KidRequestsRepository(deps.api).create(requestId, item.seriesName ?: item.name) }
+                        .onSuccess { sent = true; failure = null }
+                        .onFailure { e ->
+                            // 409: already asked, that's fine.
+                            if ((e as? org.jellyfin.mobile.nflix.family.FamilyException)?.code == 409) sent = true else failure = e.message
+                        }
+                }
+            },
+            enabled = !sent,
+            colors = ButtonDefaults.buttonColors(containerColor = Nflix.Red, contentColor = Color.White),
+            shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) {
+            Text(if (sent) "Demande envoyée ✓" else "🙋 Demander à un parent", fontWeight = FontWeight.Bold, fontSize = 17.sp)
+        }
+        failure?.let { Text(it, color = Nflix.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+    } else {
+        Text(verdict.reason ?: "Pas maintenant.", color = Nflix.Muted, fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
     }
 }
 
@@ -98,45 +137,100 @@ fun KidsHomeScreen() {
 
 @Composable
 fun KidsSearchScreen() {
+    val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("On choisit quoi ?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-        listOf("Pour toi", "Dessins animés", "Films en famille").forEachIndexed { index, label ->
-            Button(onClick = { navigator.open(Route.KidsCatalog(index)) }, modifier = Modifier.fillMaxWidth()) { Text(label) }
+    var query by remember { mutableStateOf("") }
+    val load = org.jellyfin.mobile.nflix.ui.rememberLoad("kids-search", query) { _ ->
+        if (query.isBlank()) emptyList() else deps.jellyfin.items(
+            includeTypes = "Movie,Series",
+            searchTerm = query.trim(),
+            limit = 100,
+        ).items.filter { KidsContent.isSafe(it.officialRating, it.genres) }
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("On choisit quoi ?", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black) }
+        item {
+            OutlinedTextField(query, { query = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Rechercher") }, leadingIcon = { Icon(Icons.Rounded.Search, null) }, singleLine = true)
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Pour toi", "Dessins animés", "Films en famille", "Séries").forEachIndexed { index, label ->
+                    TextButton(onClick = { navigator.open(Route.KidsCatalog(index + 1)) }) { Text(label) }
+                }
+            }
+        }
+        if (query.isNotBlank()) {
+            when (load) {
+                is org.jellyfin.mobile.nflix.ui.Load.Loading -> item { CircularProgressIndicator() }
+                is org.jellyfin.mobile.nflix.ui.Load.Failed -> item { Text(load.message, color = Nflix.Red) }
+                is org.jellyfin.mobile.nflix.ui.Load.Ready -> {
+                    if (load.value.isEmpty()) item { Text("Aucun résultat sûr.", color = Nflix.Muted) }
+                    items(load.value, key = { "kid-search-${it.id}" }) { item ->
+                        val origin = "kids-search-${item.id}"
+                        PosterCard(item, deps.jellyfin.primary(item, 400), origin, { navigator.open(Route.Item(item.id, origin)) }, subtitle = item.year?.toString())
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun KidsCatalogScreen(home: Boolean = false, category: Int = 0) {
     val deps = LocalDeps.current
+    val activeKidId = if (activeKidProfile()) org.jellyfin.mobile.nflix.family.FamilyBadges.me?.userId ?: deps.api.userId else null
     val navigator = LocalNavigator.current
-    val load = org.jellyfin.mobile.nflix.ui.rememberLoad("kids-catalog") { _ ->
-        deps.jellyfin.items(
+    val reloader = rememberReloader()
+    val load = org.jellyfin.mobile.nflix.ui.rememberLoad("kids-catalog", reloader = reloader) { force ->
+        // The kid's own rule (set by a parent) decides what the catalogue shows.
+        if (activeKidId != null) {
+            runCatching { deps.social.parental(activeKidId) }.onSuccess { KidsContent.maxAge = KidsContent.ageOfRule(it.maxRating) }
+        }
+        val catalog = deps.jellyfin.items(
             includeTypes = "Movie,Series",
             sort = LibrarySort.Added,
-            limit = 400,
-            genre = "Animation|Family|Kids|Jeunesse",
-        ).items
-            .filter { KidsContent.isSafe(it.officialRating, it.genres) }
+            limit = 1000,
+            force = force,
+        ).items.filter { KidsContent.isSafe(it.officialRating, it.genres) }
+        val seriesRatings = catalog.filter { it.type == "Series" }.associateBy { it.id }
+        val resume = deps.jellyfin.resume(mediaTypes = "Video", limit = 100, force = force)
+            .filter { it.type == "Movie" || it.type == "Episode" }
+            .filter { item -> KidsContent.isSafe(item.officialRating ?: item.seriesId?.let(seriesRatings::get)?.officialRating, item.genres) }
+        catalog to resume
     }
-    val all = load.value.orEmpty()
+    val all = load.value?.first.orEmpty()
+    val resume = load.value?.second.orEmpty()
     val shelves = listOf(
+        "Reprendre" to resume,
         "Pour toi" to all,
         "Dessins animés" to all.filter { it.genres.any { genre -> genre.equals("Animation", true) } },
-        "Films en famille" to all.filter { it.type == "Movie" && it.genres.any { genre -> genre.equals("Family", true) || genre.equals("Kids", true) || genre.equals("Jeunesse", true) } },
-        "Reprendre" to all.filter { it.progress > 0f },
+        "Films en famille" to all.filter { it.type == "Movie" && it.genres.any { genre -> genre.equals("Familial", true) || genre.equals("Family", true) || genre.equals("Kids", true) || genre.equals("Comédie", true) } },
+        "Séries" to all.filter { it.type == "Series" },
     )
     val visible = if (home) shelves else listOf(shelves.getOrElse(category.coerceIn(0, shelves.lastIndex)) { shelves.first() })
-    if (all.isEmpty()) {
-        EmptyState(Icons.Rounded.Info, "Rien à regarder pour le moment", "Demande à un parent d’ajouter des films.")
-        return
-    }
+    var showProfile by remember { mutableStateOf(false) }
     LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
         item {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (home) "Salut ! 👋" else visible.first().first, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-                if (home) TextButton(onClick = { navigator.open(Route.KidRequests) }) { Text("Mes demandes") }
+                Row {
+                    if (home) TextButton(onClick = { navigator.open(Route.KidRequests) }) { Text("Mes demandes") }
+                    IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+                    IconButton(onClick = { showProfile = true }) { Icon(Icons.Rounded.Person, "Profil") }
+                }
+            }
+        }
+        when (load) {
+            is org.jellyfin.mobile.nflix.ui.Load.Loading -> item { androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth().padding(32.dp), androidx.compose.ui.Alignment.Center) { CircularProgressIndicator() } }
+            is org.jellyfin.mobile.nflix.ui.Load.Failed -> item {
+                Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(load.message, color = Nflix.Red)
+                    Button(onClick = { reloader.reload() }) { Text("Réessayer") }
+                }
+            }
+            is org.jellyfin.mobile.nflix.ui.Load.Ready -> if (all.isEmpty()) item {
+                EmptyState(Icons.Rounded.Info, "Rien à regarder pour le moment", "Demande à un parent d’ajouter des films.")
             }
         }
     visible.forEach { (title, contents) ->
@@ -154,6 +248,15 @@ fun KidsCatalogScreen(home: Boolean = false, category: Int = 0) {
                     }
                 }
             }
+        }
+    }
+    if (showProfile) ModalBottomSheet(onDismissRequest = { showProfile = false }) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = { showProfile = false; navigator.open(Route.KidRequests) }) { Text("Mes demandes") }
+            TextButton(onClick = {
+                showProfile = false
+                org.jellyfin.mobile.nflix.ui.requestFamilyPicker()
+            }) { Text("Changer de profil") }
         }
     }
 }

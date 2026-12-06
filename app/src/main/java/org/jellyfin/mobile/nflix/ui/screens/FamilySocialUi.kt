@@ -116,9 +116,22 @@ private fun ParentalDialog(kid: FamilyMemberInfo, onDismiss: () -> Unit) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
     var rating by remember { mutableStateOf<String?>("12") }
-    var from by remember { mutableFloatStateOf(8f) }
-    var to by remember { mutableFloatStateOf(21f) }
-    var limit by remember { mutableFloatStateOf(120f) }
+    var from by remember { mutableFloatStateOf(0f) }
+    var to by remember { mutableFloatStateOf(24f) }
+    var limit by remember { mutableFloatStateOf(0f) }
+    var allowList by remember { mutableStateOf(emptyList<String>()) }
+    var loaded by remember { mutableStateOf(false) }
+    // Start from the saved rules, so saving never silently resets them.
+    androidx.compose.runtime.LaunchedEffect(kid.userId) {
+        runCatching { deps.social.parental(kid.userId) }.onSuccess { r ->
+            rating = r.maxRating ?: "18"
+            from = r.fromHour.toFloat()
+            to = r.toHour.toFloat()
+            limit = r.dailyLimitMinutes.toFloat()
+            allowList = r.allowList
+        }
+        loaded = true
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Contrôle parental · ${kid.displayName}") },
@@ -126,9 +139,17 @@ private fun ParentalDialog(kid: FamilyMemberInfo, onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Classification maximale")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("TP", "10", "12", "16").forEach { r -> FilterChip(selected = rating == r, onClick = { rating = r }, label = { Text(r) }) }
+                    listOf("TP", "10", "12", "16", "18").forEach { r -> FilterChip(selected = rating == r, onClick = { rating = r }, label = { Text(if (r == "18") "Tout" else r) }) }
                 }
-                Text("Horaires : ${from.toInt()} h – ${to.toInt()} h")
+                Text(
+                    when (rating) {
+                        "TP" -> "Tous publics seulement."
+                        "18" -> "Aucune limite d'âge."
+                        else -> "Jusqu'aux titres déconseillés aux moins de $rating ans."
+                    },
+                    fontSize = 12.sp, color = org.jellyfin.mobile.nflix.ui.Nflix.Muted,
+                )
+                Text(if (from.toInt() == 0 && to.toInt() == 24) "Horaires : toute la journée" else "Horaires : ${from.toInt()} h – ${to.toInt()} h")
                 Slider(value = from, onValueChange = { from = it.coerceAtMost(to - 1) }, valueRange = 0f..23f, steps = 22)
                 Slider(value = to, onValueChange = { to = it.coerceAtLeast(from + 1) }, valueRange = 1f..24f, steps = 22)
                 Text("Limite par jour : " + if (limit.toInt() == 0) "aucune" else formatMinutes(limit.toInt()))
@@ -136,10 +157,10 @@ private fun ParentalDialog(kid: FamilyMemberInfo, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(enabled = loaded, onClick = {
                 scope.launch {
                     runCatching {
-                        deps.social.setParental(kid.userId, ParentalRulesInfo(rating, from.toInt(), to.toInt(), limit.toInt()))
+                        deps.social.setParental(kid.userId, ParentalRulesInfo(rating, from.toInt(), to.toInt(), limit.toInt(), allowList))
                     }.onSuccess { Toasts.show("Règles enregistrées.", ToastKind.Success); onDismiss() }
                         .onFailure { Toasts.show(it.message ?: "Échec.", ToastKind.Warning) }
                 }

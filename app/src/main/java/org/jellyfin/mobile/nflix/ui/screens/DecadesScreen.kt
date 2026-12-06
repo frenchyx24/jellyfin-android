@@ -10,13 +10,23 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,11 +43,14 @@ import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.data.LibrarySort
 import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
 import org.jellyfin.mobile.nflix.ui.LocalDeps
+import org.jellyfin.mobile.nflix.ui.Load
 import org.jellyfin.mobile.nflix.ui.LocalNavigator
 import org.jellyfin.mobile.nflix.ui.NImage
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.rememberLoad
+import org.jellyfin.mobile.nflix.ui.rememberReloader
+import org.jellyfin.mobile.nflix.ui.SeasonLoading
 import org.jellyfin.mobile.nflix.ui.value
 
 @Composable
@@ -46,16 +59,20 @@ fun DecadesScreen() {
     val navigator = LocalNavigator.current
     var decade by rememberSaveable { mutableIntStateOf(-1) }
     var sort by rememberSaveable { mutableStateOf(LibrarySort.Rating) }
-    val counts = rememberLoad("decade-counts") { deps.jellyfin.decadeCounts() }.value.orEmpty()
-    val page = rememberLoad("decade-items", decade, sort) {
-        if (decade < 0) emptyList() else deps.jellyfin.decadeItems(decade, sort).items
-    }.value.orEmpty()
+    val reloader = rememberReloader()
+    val countsLoad = rememberLoad("decade-counts", reloader = reloader) { deps.jellyfin.decadeCounts() }
+    val pageLoad = rememberLoad("decade-items", decade, sort, reloader = reloader) {
+        if (decade < 0) null else deps.jellyfin.decadeItems(decade, sort)
+    }
+    val counts = countsLoad.value.orEmpty()
+    val page = pageLoad.value?.items.orEmpty()
+    BackHandler(enabled = decade >= 0) { decade = -1 }
 
     Box(Modifier.fillMaxSize().background(Nflix.Night)) {
         if (decade < 0) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 60.dp, bottom = ContentBottomPadding),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp, bottom = ContentBottomPadding),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -75,13 +92,14 @@ fun DecadesScreen() {
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(140.dp),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 56.dp, bottom = ContentBottomPadding),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp, bottom = ContentBottomPadding),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                     Column {
                         TextButton(onClick = { decade = -1 }) { Text("‹ Décennies") }
+                        if ((pageLoad.value?.total ?: 0) > 500) Text("500 premiers titres", color = Nflix.Muted, style = MaterialTheme.typography.bodySmall)
                         Text(decadeLabel(decade), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         androidx.compose.foundation.layout.Row {
                             TextButton(onClick = { sort = LibrarySort.Rating }) { Text("Note", color = if (sort == LibrarySort.Rating) Nflix.Red else Nflix.Muted) }
@@ -94,7 +112,21 @@ fun DecadesScreen() {
                 }
             }
         }
-        BackButton()
+        if (decade >= 0) {
+            IconButton(
+                onClick = { decade = -1 },
+                modifier = Modifier.align(Alignment.TopStart).padding(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()).padding(8.dp),
+            ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Décennies", tint = Nflix.Text) }
+        } else BackButton()
+        val activeLoad = if (decade < 0) countsLoad else pageLoad
+        when (activeLoad) {
+            Load.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SeasonLoading() }
+            is Load.Failed -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Catalogue indisponible · Réessayer", color = Nflix.Text)
+                Button(onClick = { reloader.reload() }, colors = ButtonDefaults.buttonColors(containerColor = Nflix.Red)) { Text("Réessayer") }
+            }
+            is Load.Ready -> Unit
+        }
     }
 }
 
