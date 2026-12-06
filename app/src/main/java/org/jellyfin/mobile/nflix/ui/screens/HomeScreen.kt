@@ -169,6 +169,10 @@ private const val HeroHeightDp = 560
 fun HomeScreen() {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    if (activeKidProfile()) {
+        KidsHomeScreen()
+        return
+    }
     val reloader = rememberReloader()
     var refreshing by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -732,6 +736,7 @@ private fun TopBar(scrolled: Boolean) {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item { CategoryPill("Séries", featured = true) { navigator.open(Route.Browse("all", "Séries", "Series")) } }
             item { CategoryPill("Films") { navigator.open(Route.Browse("all", "Films", "Movie")) } }
+            item { CategoryPill("Pour les enfants") { navigator.open(Route.KidsCatalog()) } }
             item { CategoryPill("Livres") { navigator.selectTab(Route.Books) } }
             item { CategoryPill("Musique") { navigator.selectTab(Route.Music) } }
             item { CategoryPill("Mes demandes") { navigator.open(Route.HorusRequests) } }

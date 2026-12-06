@@ -143,6 +143,25 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun children(parentId: String, sortBy: String = "SortName", includeTypes: String? = null) =
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
 
+    suspend fun movieCollections(movieId: String): List<Item> {
+        val collections = items(includeTypes = "BoxSet", sort = LibrarySort.Name, limit = 500).items
+        return collections.filter { collection ->
+            runCatching { children(collection.id).any { it.id == movieId } }.getOrDefault(false)
+        }
+    }
+
+    suspend fun decadeItems(startYear: Int, sort: LibrarySort = LibrarySort.Name): ItemsPage =
+        items(
+            includeTypes = "Movie,Series",
+            sort = sort,
+            limit = 500,
+            extra = mapOf("years" to (startYear..startYear + 9).toList()),
+        )
+
+    suspend fun decadeCounts(): Map<Int, Int> = (1960..2020 step 10).associateWith { decade ->
+        decadeItems(decade).total
+    }
+
     suspend fun similar(id: String) = runCatching {
         page("Items/$id/Similar", baseQuery() + mapOf("userId" to api.userId, "limit" to 16)).items
     }.getOrDefault(emptyList())
@@ -275,6 +294,27 @@ class JellyfinRepository(private val api: NflixApi) {
         val recent = pages.flatMap { it.items }.distinctBy { it.id }.filter { it.userData?.lastPlayedDate != null }
             .sortedByDescending { it.userData?.lastPlayedDate }
         return ItemsPage(recent.drop(start).take(limit), recent.size)
+    }
+
+    /** Every movie the user watched (Letterboxd export), newest first, light fields. */
+    suspend fun watchedMovies(): List<Item> {
+        val all = mutableListOf<Item>()
+        var start = 0
+        while (start < 5_000) {
+            val batch = page(
+                "Items",
+                mapOf(
+                    "userId" to api.userId, "recursive" to true, "includeItemTypes" to "Movie", "filters" to "IsPlayed",
+                    "sortBy" to "DatePlayed", "sortOrder" to "Descending", "fields" to "ProviderIds,UserData",
+                    "enableImages" to false, "startIndex" to start, "limit" to 500,
+                ),
+                force = true,
+            )
+            all += batch.items
+            if (batch.items.size < 500) break
+            start += 500
+        }
+        return all
     }
 
     suspend fun personCredits(personId: String): List<Item> = page(

@@ -81,6 +81,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -159,6 +160,7 @@ fun DetailScreen(id: String, origin: String?) {
                 item(key = "actions") { Actions(merged, accent) { reloader.reload() } }
                 if (merged.type == "Series") item(key = "next-up") { SeriesProgress(merged, accent, Modifier.appear(80)) }
                 item(key = "overview") { Overview(merged, Modifier.appear(120)) }
+                if (merged.type == "Movie") item(key = "saga-membership") { SagaMembership(merged) }
                 when (merged.type) {
                     "Series" -> item(key = "seasons") { Seasons(merged, accent, snackbar) }
                     "Season" -> item(key = "episodes") { EpisodeList(merged.seriesId ?: merged.id, merged.id, accent) }
@@ -168,6 +170,7 @@ fun DetailScreen(id: String, origin: String?) {
                     rowSection("cast", "Distribution", merged.people.take(30), { it.id + (it.role ?: "") }) { person -> CastCard(person) }
                 }
                 item(key = "similar") { SimilarRow(merged) }
+                item(key = "reviews") { ReviewsSection(merged.id) }
             }
         }
         val m = merged
@@ -184,6 +187,22 @@ fun DetailScreen(id: String, origin: String?) {
             if (!collapsed) BackButton()
             m?.let { CollapsedTitleBar(collapsed, it.name, accent) { if (it.type == "Series") FollowBell(it.id, it.name) } }
         }
+    }
+}
+
+@Composable
+private fun SagaMembership(movie: Item) {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    val collections = rememberLoad("movie-collections", movie.id) { deps.jellyfin.movieCollections(movie.id) }.value.orEmpty()
+    collections.forEach { collection ->
+        Text(
+            "Fait partie de la saga ${collection.name}  ›",
+            style = MaterialTheme.typography.titleSmall,
+            color = Nflix.Red,
+            modifier = Modifier.fillMaxWidth().clickable { navigator.open(Route.CollectionSaga(collection.id)) }
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -333,6 +352,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
                 fontWeight = FontWeight.Bold, fontSize = 17.sp,
             )
         }
+        KidRequestAction(item)
         if (item.isPlayableVideo || item.type == "Season") {
             Spacer(Modifier.height(10.dp))
             Button(
@@ -412,6 +432,18 @@ private fun Overview(item: Item, modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     Column(modifier.padding(horizontal = 20.dp)) {
+        val warnings = contentWarnings(item.officialRating, item.genres, item.tags)
+        if (warnings.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                warnings.forEach { warning ->
+                    Surface(color = Nflix.SurfaceHigh, shape = CircleShape) {
+                        Text(warning, style = MaterialTheme.typography.labelSmall, color = Nflix.Text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
+                }
+            }
+            Text("D'après la classification et les genres", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(top = 5.dp))
+            Spacer(Modifier.height(8.dp))
+        }
         item.taglines.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.titleSmall, color = Nflix.Text.copy(alpha = 0.9f)); Spacer(Modifier.height(6.dp)) }
         item.overview?.let { text ->
             Text(
@@ -513,6 +545,7 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    val hideSpoilers = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.hideSpoilers
     var retry by rememberSaveable(seasonId) { mutableStateOf(0) }
     val episodes = rememberLoad("episodes", seasonId, retry) { deps.jellyfin.episodes(seriesId, seasonId) }
     val userData by deps.jellyfin.userDataChanges.collectAsState()
@@ -523,6 +556,8 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
         } else if (list == null) repeat(3) { Skeleton(Modifier.fillMaxWidth().height(96.dp)) }
         list.orEmpty().forEachIndexed { i, base ->
             val episode = userData[base.id]?.let { base.copy(userData = it) } ?: base
+            var revealed by rememberSaveable(episode.id) { mutableStateOf(false) }
+            val spoilerHidden = hideSpoilers && episode.userData?.played != true && !revealed
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
                     .pressable({ navigator.open(Route.Item(episode.id, "episode/${episode.id}")) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(episode) }).padding(8.dp).appear(i * 40),
@@ -531,7 +566,12 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
                 Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp)).pressable({
                     deps.playVideos(scope, list.orEmpty().map { it.id }, i, episode.userData?.positionTicks)
                 })) {
-                    NImage(deps.jellyfin.thumb(episode, 400), Modifier.fillMaxSize().sharedPoster("episode/${episode.id}"))
+                    NImage(deps.jellyfin.thumb(episode, 400), Modifier.fillMaxSize().sharedPoster("episode/${episode.id}").then(if (spoilerHidden) Modifier.blur(14.dp) else Modifier))
+                    if (spoilerHidden) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).clickable { revealed = true }, contentAlignment = Alignment.Center) {
+                            Text("Touchez pour afficher", style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+                        }
+                    }
                     Box(Modifier.align(Alignment.Center).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.PlayArrow, "Lecture", tint = Color.White, modifier = Modifier.size(22.dp))
                     }
@@ -540,7 +580,8 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                     Text("${episode.indexNumber ?: ""}. ${episode.name}", style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOfNotNull(formatRuntime(episode.runtimeMinutes), episode.premiereDate?.take(10)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-                    episode.overview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    if (spoilerHidden) Text("Résumé masqué — touchez pour afficher", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.clickable { revealed = true })
+                    else episode.overview?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
                 val played = episode.userData?.played == true
                 IconButton(onClick = { scope.launch { deps.jellyfin.setPlayed(episode, !played) } }) {

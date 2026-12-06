@@ -93,6 +93,7 @@ import org.jellyfin.mobile.nflix.ui.screens.HorusRequestsScreen
 import org.jellyfin.mobile.nflix.ui.screens.HorusScreen
 import org.jellyfin.mobile.nflix.ui.screens.LibraryScreen
 import org.jellyfin.mobile.nflix.ui.screens.MusicScreen
+import org.jellyfin.mobile.nflix.ui.screens.MusicStatsScreen
 import org.jellyfin.mobile.nflix.ui.screens.NoticeDetailScreen
 import org.jellyfin.mobile.nflix.ui.screens.NoticesScreen
 import org.jellyfin.mobile.nflix.ui.screens.NowPlayingScreen
@@ -260,7 +261,11 @@ private fun Screen(route: Route) {
         is Route.HorusDetail -> HorusDetailScreen(route.type, route.id)
         is Route.Browse -> BrowseScreen(route)
         Route.Search -> SearchScreen()
+        is Route.KidsCatalog -> org.jellyfin.mobile.nflix.ui.screens.KidsCatalogScreen(category = route.category)
+        Route.KidRequests -> org.jellyfin.mobile.nflix.ui.screens.KidRequestsScreen(heads = false)
+        Route.FamilyKidRequests -> org.jellyfin.mobile.nflix.ui.screens.KidRequestsScreen(heads = true)
         Route.NowPlaying -> NowPlayingScreen()
+        Route.MusicStats -> MusicStatsScreen()
         Route.Notices -> NoticesScreen()
         is Route.NoticeDetail -> NoticeDetailScreen(route.id)
         Route.Support -> org.jellyfin.mobile.nflix.ui.screens.SupportScreen()
@@ -298,6 +303,8 @@ private fun Screen(route: Route) {
         Route.LikedSongs -> org.jellyfin.mobile.nflix.ui.screens.LikedSongsScreen()
         is Route.Audiobook -> org.jellyfin.mobile.nflix.ui.screens.AudiobookScreen(route.id)
         is Route.Saga -> org.jellyfin.mobile.nflix.ui.screens.SagaScreen(route.name, route.audio)
+        is Route.CollectionSaga -> org.jellyfin.mobile.nflix.ui.screens.SagaScreen(route.id)
+        Route.Decades -> org.jellyfin.mobile.nflix.ui.screens.DecadesScreen()
     }
 }
 

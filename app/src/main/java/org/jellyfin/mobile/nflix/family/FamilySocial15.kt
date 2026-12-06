@@ -36,6 +36,33 @@ data class NightInfo(
 )
 
 @Serializable
+data class ReviewInfo(
+    @SerialName("Id") val id: String = "",
+    @SerialName("UserId") val userId: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("Rating") val rating: Int = 0,
+    @SerialName("Text") val text: String = "",
+    @SerialName("CreatedUtc") val createdUtc: String = "",
+    @SerialName("Mine") val mine: Boolean = false,
+)
+
+@Serializable
+data class ReviewsInfo(
+    @SerialName("Count") val count: Int = 0,
+    @SerialName("Average") val average: Double? = null,
+    @SerialName("Items") val items: List<ReviewInfo> = emptyList(),
+)
+
+object ReviewRules {
+    fun valid(rating: Int, text: String): Boolean = rating in 1..5 && text.length <= 280
+}
+
+object FamilyCalendar {
+    fun byDay(nights: List<NightInfo>): Map<String, List<NightInfo>> =
+        nights.groupBy { it.startUtc.take(10) }.toSortedMap()
+}
+
+@Serializable
 data class GroupInfo(@SerialName("Id") val id: String = "", @SerialName("Name") val name: String = "", @SerialName("Members") val members: List<PartyMember> = emptyList())
 
 @Serializable
@@ -115,6 +142,21 @@ class FamilySocial15Repository(private val api: NflixApi) {
     suspend fun challenges(): List<ChallengeInfo> = runCatching { api.get("NflixFamily/Challenges", ListSerializer(ChallengeInfo.serializer())) }.getOrDefault(emptyList())
 
     suspend fun nights(): List<NightInfo> = runCatching { api.get("NflixFamily/Nights", ListSerializer(NightInfo.serializer())) }.getOrDefault(emptyList())
+
+    suspend fun reviews(itemId: String): ReviewsInfo = call {
+        api.get("NflixFamily/Reviews", ReviewsInfo.serializer(), mapOf("itemId" to itemId))
+    }
+
+    suspend fun saveReview(itemId: String, rating: Int, text: String): ReviewInfo {
+        require(ReviewRules.valid(rating, text)) { "Avis invalide." }
+        return call {
+            decode(ReviewInfo.serializer(), api.send("POST", "NflixFamily/Reviews", body = buildJsonObject {
+                put("ItemId", itemId); put("Rating", rating); put("Text", text)
+            }))
+        }
+    }
+
+    suspend fun deleteReview(id: String) = call { api.send("DELETE", "NflixFamily/Reviews/${PathId.check(id)}") }
 
     suspend fun planNight(title: String, startUtcIso: String, itemId: String? = null) = call {
         api.send("POST", "NflixFamily/Nights", body = buildJsonObject { put("Title", title); put("StartUtc", startUtcIso); itemId?.let { put("ItemId", it) } })

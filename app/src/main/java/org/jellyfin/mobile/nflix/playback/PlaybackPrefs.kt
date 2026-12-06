@@ -69,6 +69,10 @@ object PlaybackPrefs {
         get() = prefs.getBoolean("data_saver", false)
         set(value) = prefs.edit { putBoolean("data_saver", value) }
 
+    var hideSpoilers: Boolean
+        get() = prefs.getBoolean("hide_spoilers", false)
+        set(value) = prefs.edit { putBoolean("hide_spoilers", value) }
+
     const val DIALOGUE_GAIN_MB = 600
 
     /** Playback engine: libVLC (default, plays almost everything) or ExoPlayer (fallback). */

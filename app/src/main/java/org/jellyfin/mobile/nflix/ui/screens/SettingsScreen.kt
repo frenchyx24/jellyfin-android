@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.DataSaverOn
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Memory
@@ -316,6 +317,8 @@ fun SettingsScreen() {
                     Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
                         var ask by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.alwaysAsk) }
                         PrefSwitch(Icons.Rounded.VideoLibrary, SettingTints.Coral, "« Êtes-vous toujours là ? »", "Après 3 épisodes enchaînés, la lecture se met en pause et demande confirmation.", ask) { ask = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.alwaysAsk = it }
+                        var hideSpoilers by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.hideSpoilers) }
+                        PrefSwitch(Icons.Rounded.Visibility, SettingTints.Violet, "Masquer les spoilers", "Masque résumés et aperçus des épisodes non vus.", hideSpoilers) { hideSpoilers = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.hideSpoilers = it }
                         var dts by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.doubleTapSeek) }
                         SettingChoice(
                             Icons.Rounded.FastForward, SettingTints.Mint, "Double appui : avance de",

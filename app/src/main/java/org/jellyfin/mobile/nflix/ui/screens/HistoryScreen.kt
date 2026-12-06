@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -107,6 +108,23 @@ fun HistoryScreen() {
                 }
                 Icon(Icons.Rounded.History, null, tint = Nflix.Red, modifier = Modifier.size(24.dp))
                 Text("Historique", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                val exportContext = androidx.compose.ui.platform.LocalContext.current
+                val exportScope = rememberCoroutineScope()
+                var exporting by remember { mutableStateOf(false) }
+                IconButton(
+                    onClick = {
+                        exporting = true
+                        exportScope.launch {
+                            val result = runCatching { org.jellyfin.mobile.nflix.data.LetterboxdExport.share(exportContext, deps.jellyfin) }
+                            exporting = false
+                            result.onSuccess { n -> if (n == 0) org.jellyfin.mobile.nflix.ui.Toasts.show("Aucun film vu à exporter.") }
+                                .onFailure { org.jellyfin.mobile.nflix.ui.Toasts.show("Export impossible. Réessayez.", org.jellyfin.mobile.nflix.ui.ToastKind.Warning) }
+                        }
+                    },
+                    enabled = !exporting,
+                ) {
+                    Icon(Icons.Rounded.IosShare, contentDescription = "Exporter mes films pour Letterboxd", tint = Nflix.Text)
+                }
                 IconButton(onClick = { reload++ }, enabled = !loading) {
                     Icon(Icons.Rounded.Refresh, contentDescription = "Actualiser", tint = Nflix.Text)
                 }

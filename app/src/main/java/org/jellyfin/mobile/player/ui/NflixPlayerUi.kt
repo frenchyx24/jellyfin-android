@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Toc
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -129,6 +130,8 @@ import org.jellyfin.mobile.player.source.LocalJellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
 import org.jellyfin.mobile.nflix.playback.PlaybackLogic
 import org.jellyfin.mobile.nflix.playback.PlaybackPrefs
+import org.jellyfin.mobile.nflix.family.PartySession
+import org.jellyfin.mobile.nflix.family.PartySync
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.coil.SubsetTransformation
 import org.jellyfin.sdk.api.client.ApiClient
@@ -138,6 +141,7 @@ import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.serializer.toUUIDOrNull
 import java.util.Locale
+import java.time.Instant
 
 /** Observable player state the fragment feeds to the Compose interface. */
 @Stable
@@ -186,6 +190,7 @@ interface NflixPlayerActions {
     fun toggleEngine()
     fun qualityOptions(): List<QualityOption>
     fun imageUrl(source: JellyfinMediaSource, kind: ArtKind): String?
+    fun reactParty(emoji: String)
 }
 
 enum class ArtKind { Backdrop, Poster, Logo }
@@ -255,9 +260,17 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
     var ready by remember { mutableStateOf(false) }
     var panel by remember { mutableStateOf<Panel?>(null) }
     val source = state.source
+    val party by PartySession.last.collectAsState()
+    var reactionClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(party?.reactions) {
+        while (true) {
+            reactionClock = System.currentTimeMillis()
+            delay(300)
+        }
+    }
 
     // Player clock: fast while the controls show, slow otherwise.
-    LaunchedEffect(Unit) {
+        LaunchedEffect(Unit) {
         while (true) {
             actions.player()?.let { p ->
                 position = p.currentPosition
@@ -269,7 +282,10 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
             delay(if (state.controlsVisible || panel != null) 200 else 600)
         }
     }
-    LaunchedEffect(panel) { actions.holdControls(panel != null) }
+        LaunchedEffect(panel) { actions.holdControls(panel != null) }
+    val reactions = remember(party?.reactions, reactionClock) {
+        PartySync.visibleReactions(party?.reactions.orEmpty(), Instant.ofEpochMilli(reactionClock))
+    }
 
     // Pause screen: after the controls fade, a paused film shows its title card.
     var pauseShown by remember { mutableStateOf(false) }
@@ -317,6 +333,39 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             TopBar(source, actions)
+        }
+        if (party != null) {
+            AnimatedVisibility(
+                visible = state.controlsVisible && panel == null,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 72.dp),
+                enter = fadeIn(tween(160)),
+                exit = fadeOut(tween(160)),
+            ) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(24.dp)).background(Color.Black.copy(alpha = .62f)).padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    listOf("😂", "😱", "😍", "👏", "🔥", "😢", "😮", "👍", "❤️", "🎉").forEach { emoji ->
+                        Text(emoji, Modifier.clip(CircleShape).clickable { actions.reactParty(emoji) }.padding(7.dp), fontSize = 21.sp)
+                    }
+                }
+            }
+            Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalAlignment = Alignment.End,
+            ) {
+                reactions.forEach { reaction ->
+                    Row(
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(Color.Black.copy(alpha = .65f)).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(reaction.emoji, fontSize = 24.sp)
+                        Text(reaction.name.firstOrNull()?.uppercase() ?: "?", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
         }
         // Centre transport
         AnimatedVisibility(

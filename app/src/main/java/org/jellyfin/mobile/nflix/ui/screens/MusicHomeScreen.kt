@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -31,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -61,6 +63,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import java.time.YearMonth
+import java.time.OffsetDateTime
+import java.time.Instant
+import java.time.ZoneId
 import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.data.LibraryFilter
 import org.jellyfin.mobile.nflix.data.LibrarySort
@@ -151,6 +157,7 @@ fun MusicScreen() {
         Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(greeting(deps), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
             IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+            IconButton(onClick = { navigator.open(Route.MusicStats) }) { Icon(Icons.Rounded.BarChart, "Mes écoutes") }
         }
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(MusicTab.entries, key = { it.name }) { t ->
@@ -170,6 +177,110 @@ fun MusicScreen() {
                 current == MusicTab.Albums -> BrowseGrid(viewId = music.id, types = "MusicAlbum", key = "albums-${music.id}", square = true)
                 current == MusicTab.Artists -> ArtistsGrid(music.id)
                 else -> BrowseGrid(viewId = playlists?.id, types = "Playlist", key = "playlists", square = true)
+            }
+        }
+    }
+}
+
+internal data class ListeningStats(
+    val artists: List<Pair<String, Int>>,
+    val tracks: List<Pair<String, Int>>,
+    val albums: List<Pair<String, Int>>,
+    val totalHours: Double,
+    val monthPlays: Int,
+    val genres: List<Pair<String, Int>>,
+)
+
+internal fun aggregateListeningStats(items: List<Item>, now: YearMonth = YearMonth.now()): ListeningStats {
+    fun ranked(values: List<Pair<String, Int>>) = values.filter { it.first.isNotBlank() }.groupBy({ it.first }, { it.second })
+        .map { it.key to it.value.sum() }.sortedByDescending { it.second }.take(8)
+    val plays = items.sumOf { it.userData?.playCount?.coerceAtLeast(0) ?: 0 }
+    val monthPlays = items.filter { item ->
+        val date = item.userData?.lastPlayedDate ?: return@filter false
+        runCatching { YearMonth.from(OffsetDateTime.parse(date)) == now }.getOrElse {
+            runCatching { YearMonth.from(Instant.parse(date).atZone(ZoneId.systemDefault())) == now }.getOrDefault(false)
+        }
+    }.sumOf { it.userData?.playCount?.coerceAtLeast(0) ?: 0 }
+    return ListeningStats(
+        artists = ranked(items.flatMap { item ->
+            val count = item.userData?.playCount?.coerceAtLeast(0) ?: 0
+            (item.artistItems.map { it.name } + listOfNotNull(item.albumArtist)).distinct().map { it to count }
+        }),
+        tracks = ranked(items.map { it.name to (it.userData?.playCount?.coerceAtLeast(0) ?: 0) }),
+        albums = ranked(items.map { (it.album ?: "Album inconnu") to (it.userData?.playCount?.coerceAtLeast(0) ?: 0) }),
+        totalHours = items.sumOf { (it.runTimeTicks ?: 0L).coerceAtLeast(0L) * (it.userData?.playCount?.coerceAtLeast(0) ?: 0) } / 36_000_000_000.0,
+        monthPlays = monthPlays,
+        genres = ranked(items.flatMap { item ->
+            val count = item.userData?.playCount?.coerceAtLeast(0) ?: 0
+            item.genres.distinct().map { it to count }
+        }),
+    )
+}
+
+@Composable
+fun MusicStatsScreen() {
+    val deps = LocalDeps.current
+    val views = rememberLoad("views") { deps.jellyfin.views(it) }.value.orEmpty()
+    val music = views.firstOrNull { it.collectionType == "music" }
+    val load = rememberLoad("music-listening-stats", music?.id) {
+        if (music == null) emptyList() else deps.jellyfin.items(
+            parentId = music.id,
+            includeTypes = "Audio",
+            sort = LibrarySort.Popular,
+            limit = 500,
+            extra = mapOf("filters" to "IsPlayed", "fields" to "UserData", "sortBy" to "PlayCount", "sortOrder" to "Descending"),
+            force = it,
+        ).items
+    }
+    val items = load.value
+    val stats = remember(items) { aggregateListeningStats(items.orEmpty()) }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = ContentBottomPadding),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
+    ) {
+        item {
+            Text("Mes écoutes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StatsMetric("Temps total", "%.1f h".format(stats.totalHours), Modifier.weight(1f))
+                StatsMetric("Ce mois-ci", "${stats.monthPlays} écoutes", Modifier.weight(1f))
+            }
+        }
+        if (items == null) {
+            item { SkeletonRow(4, 150.dp, 1f) }
+        } else if (items.isEmpty()) {
+            item { EmptyState(Icons.Rounded.MusicNote, "Aucune écoute", "Vos statistiques apparaîtront après vos premières écoutes.") }
+        } else {
+            item { ListeningBars("Artistes préférés", stats.artists) }
+            item { ListeningBars("Titres les plus écoutés", stats.tracks) }
+            item { ListeningBars("Albums préférés", stats.albums) }
+            item { ListeningBars("Genres", stats.genres) }
+        }
+    }
+}
+
+@Composable
+private fun StatsMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(Nflix.SurfaceHigh).padding(14.dp)) {
+        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+    }
+}
+
+@Composable
+private fun ListeningBars(title: String, values: List<Pair<String, Int>>) {
+    if (values.isEmpty()) return
+    val maximum = values.maxOf { it.second }.coerceAtLeast(1)
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        values.forEach { (label, count) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                Text(count.toString(), style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+            }
+            Box(Modifier.fillMaxWidth().height(5.dp).clip(CircleShape).background(Nflix.SurfaceHigh)) {
+                Box(Modifier.fillMaxWidth(count.toFloat() / maximum).height(5.dp).background(Nflix.Red))
             }
         }
     }

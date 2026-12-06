@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -21,12 +22,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import org.jellyfin.mobile.nflix.family.FamilyMe
 import org.jellyfin.mobile.nflix.family.FamilyMemberInfo
 import org.jellyfin.mobile.nflix.family.ParentalRulesInfo
 import org.jellyfin.mobile.nflix.family.PartyInfo
 import org.jellyfin.mobile.nflix.family.PartySession
+import org.jellyfin.mobile.nflix.family.WatchingInfo
 import org.jellyfin.mobile.nflix.family.UsageRowInfo
 import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.ui.LocalDeps
@@ -41,16 +45,37 @@ fun FamilySocialSection(me: FamilyMe, switched: Boolean) {
     var parties by remember { mutableStateOf<List<PartyInfo>>(emptyList()) }
     var online by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var report by remember { mutableStateOf<List<UsageRowInfo>>(emptyList()) }
+    var watching by remember { mutableStateOf(WatchingInfo()) }
     var parentalFor by remember { mutableStateOf<FamilyMemberInfo?>(null) }
     LaunchedEffect(me.userId) {
         parties = deps.social.parties()
         online = runCatching { deps.social.heartbeat() }.getOrDefault(emptyMap())
+        watching = runCatching { deps.social.watching() }.getOrDefault(watching)
         if (me.isHead && !switched) report = runCatching { deps.social.weeklyReport() }.getOrDefault(emptyList())
+        while (true) {
+            delay(60_000)
+            watching = runCatching { deps.social.watching() }.getOrDefault(watching)
+        }
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val members = me.family?.members.orEmpty()
         val onlineNames = members.filter { online[it.userId.replace("-", "")] == true || online[it.userId] == true }.map { it.displayName }
         if (onlineNames.isNotEmpty()) Text("En ligne : " + onlineNames.joinToString(", "))
+        if (!switched) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                Text("Montrer ce que je regarde", Modifier.weight(1f))
+                Switch(checked = watching.share, onCheckedChange = { enabled ->
+                    scope.launch {
+                        runCatching { deps.social.setWatchingShare(enabled) }
+                            .onSuccess { watching = watching.copy(share = enabled) }
+                            .onFailure { Toasts.show(it.message ?: "Réglage impossible.", ToastKind.Warning) }
+                    }
+                })
+            }
+        }
+        watching.items.forEach { item ->
+            Text("${item.name} regarde ${item.seriesName ?: item.itemName}", fontSize = 13.sp, color = org.jellyfin.mobile.nflix.ui.Nflix.Muted)
+        }
         if (parties.isNotEmpty()) {
             Text("Soirées en cours", fontWeight = FontWeight.SemiBold)
             parties.forEach { p ->

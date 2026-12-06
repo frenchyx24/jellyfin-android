@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -263,6 +265,10 @@ private suspend fun loadGenre(deps: AppDeps, section: VideoSection, genre: Strin
 fun VideoHomeScreen() {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    if (activeKidProfile()) {
+        KidsHomeScreen()
+        return
+    }
     var section by rememberSaveable { mutableStateOf(VideoSection.ForYou) }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var genreSheet by remember { mutableStateOf(false) }
@@ -275,6 +281,11 @@ fun VideoHomeScreen() {
         Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Vidéos", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
             IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+        }
+        // Shortcuts: kids catalogue and browsing by decade.
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NChip("Pour les enfants", false, Icons.Rounded.ChildCare) { navigator.open(Route.KidsCatalog()) }
+            NChip("Par décennie", false, Icons.Rounded.History) { navigator.open(Route.Decades) }
         }
         SectionTabs(section) { picked ->
             if (picked != section) {

@@ -3,6 +3,7 @@ package org.jellyfin.mobile.nflix.family
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import java.time.Instant
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.JsonObject
@@ -47,6 +48,14 @@ data class PartyMember(@SerialName("UserId") val userId: String = "", @SerialNam
 data class PartyChatLine(@SerialName("Name") val name: String = "", @SerialName("Text") val text: String = "")
 
 @Serializable
+data class PartyReaction(
+    @SerialName("UserId") val userId: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("Emoji") val emoji: String = "",
+    @SerialName("Utc") val utc: String = "",
+)
+
+@Serializable
 data class PartyInfo(
     @SerialName("Id") val id: String = "",
     @SerialName("HostId") val hostId: String = "",
@@ -56,7 +65,29 @@ data class PartyInfo(
     @SerialName("Paused") val paused: Boolean = true,
     @SerialName("Members") val members: List<PartyMember> = emptyList(),
     @SerialName("Chat") val chat: List<PartyChatLine> = emptyList(),
+    @SerialName("Reactions") val reactions: List<PartyReaction> = emptyList(),
 )
+
+@Serializable
+data class WatchingItem(
+    @SerialName("UserId") val userId: String = "",
+    @SerialName("Name") val name: String = "",
+    @SerialName("ItemId") val itemId: String = "",
+    @SerialName("ItemName") val itemName: String = "",
+    @SerialName("SeriesName") val seriesName: String? = null,
+    @SerialName("Type") val type: String = "",
+    @SerialName("SinceUtc") val sinceUtc: String = "",
+)
+
+@Serializable
+data class WatchingInfo(
+    @SerialName("Share") val share: Boolean = false,
+    @SerialName("Items") val items: List<WatchingItem> = emptyList(),
+)
+
+object WatchingShareState {
+    @Volatile var enabled: Boolean = false
+}
 
 /** Pure watch-party sync rules (unit-tested). */
 object PartySync {
@@ -69,6 +100,12 @@ object PartySync {
     }
 
     fun isHost(party: PartyInfo, myUserId: String) = party.hostId.equals(myUserId.replace("-", ""), ignoreCase = true)
+
+    fun visibleReactions(reactions: List<PartyReaction>, now: Instant): List<PartyReaction> =
+        reactions.asSequence()
+            .filter { runCatching { val age = now.toEpochMilli() - Instant.parse(it.utc).toEpochMilli(); age in 0..3_000 }.getOrDefault(false) }
+            .distinctBy { Triple(it.userId, it.utc, it.emoji) }
+            .toList()
 }
 
 /** Usage accounting: whole minutes watched, reported in chunks of at most 10. */
@@ -121,6 +158,21 @@ class FamilySocialRepository(private val api: NflixApi) {
 
     suspend fun reportUsage(minutes: Int) { runCatching { api.send("POST", "NflixFamily/Usage", mapOf("minutes" to minutes)) } }
 
+    suspend fun watching(): WatchingInfo = call { api.get("NflixFamily/Watching", WatchingInfo.serializer()) }
+        .also { WatchingShareState.enabled = it.share }
+
+    suspend fun setWatchingShare(on: Boolean) = call {
+        api.send("POST", "NflixFamily/Watching/Share", body = buildJsonObject { put("Share", on) })
+    }.also { WatchingShareState.enabled = on }
+
+    suspend fun postWatching(itemId: String, itemName: String, seriesName: String?, type: String) = call {
+        api.send("POST", "NflixFamily/Watching", body = buildJsonObject {
+            put("ItemId", itemId); put("ItemName", itemName); seriesName?.let { put("SeriesName", it) }; put("Type", type)
+        })
+    }
+
+    suspend fun stopWatching() = call { api.send("DELETE", "NflixFamily/Watching") }
+
     suspend fun weeklyReport(): List<UsageRowInfo> = call { api.get("NflixFamily/Report/Weekly", ListSerializer(UsageRowInfo.serializer())) }
 
     suspend fun parties(): List<PartyInfo> = runCatching { api.get("NflixFamily/Parties", ListSerializer(PartyInfo.serializer())) }.getOrDefault(emptyList())
@@ -137,6 +189,10 @@ class FamilySocialRepository(private val api: NflixApi) {
 
     suspend fun chat(id: String, text: String): PartyInfo = call {
         decode(PartyInfo.serializer(), api.send("POST", "NflixFamily/Parties/$id/Chat", body = buildJsonObject { put("Text", text) }))
+    }
+
+    suspend fun reactParty(id: String, emoji: String): PartyInfo = call {
+        decode(PartyInfo.serializer(), api.send("POST", "NflixFamily/Parties/${PathId.check(id)}/React", body = buildJsonObject { put("Emoji", emoji) }))
     }
 
     suspend fun leave(id: String) { runCatching { api.send("POST", "NflixFamily/Parties/$id/Leave") } }

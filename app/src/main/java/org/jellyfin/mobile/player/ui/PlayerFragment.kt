@@ -35,6 +35,12 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
 import androidx.media3.ui.PlayerView
@@ -51,6 +57,7 @@ import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.databinding.ExoPlayerControlViewBinding
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
 import org.jellyfin.mobile.player.PlayerException
+import org.jellyfin.mobile.player.SeriesCelebration
 import org.jellyfin.mobile.player.PlayerViewModel
 import org.jellyfin.mobile.player.interaction.PlayOptions
 import org.jellyfin.mobile.player.interaction.PlayerWebPreferences
@@ -98,6 +105,12 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
     private var playerMenus: PlayerMenus? = null
     private val nflixUi = NflixPlayerUiState()
     private val qualityOptionsProvider: org.jellyfin.mobile.player.qualityoptions.QualityOptionsProvider by inject()
+
+    override fun onInterceptBackPressed(): Boolean {
+        if (!::playerLockScreenHelper.isInitialized || !playerLockScreenHelper.isLocked()) return false
+        requireContext().toast("Appuyez longuement sur le cadenas pour déverrouiller")
+        return true
+    }
     private var pauseArtworkJob: Job? = null
     private var faceDownSince = 0L
     private var sensorManager: SensorManager? = null
@@ -318,6 +331,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
             setContent {
                 NflixPlayerUi(nflixUi, nflixActions, thumbnails)
                 val ask by viewModel.askContinueWatching.collectAsState()
+                val celebration by viewModel.seriesCelebration.collectAsState()
                 if (ask) {
                     androidx.compose.material3.AlertDialog(
                         onDismissRequest = { viewModel.stopContinueWatching() },
@@ -325,6 +339,13 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                         text = { androidx.compose.material3.Text("3 épisodes se sont enchaînés tout seuls. La lecture reprend au prochain épisode, ou s'arrête ici.") },
                         confirmButton = { androidx.compose.material3.TextButton(onClick = { viewModel.confirmContinueWatching() }) { androidx.compose.material3.Text("Continuer") } },
                         dismissButton = { androidx.compose.material3.TextButton(onClick = { viewModel.stopContinueWatching() }) { androidx.compose.material3.Text("Arrêter") } },
+                    )
+                }
+                celebration?.let { summary ->
+                    SeriesFinishedScreen(
+                        summary = summary,
+                        onShare = { shareSeries(summary) },
+                        onClose = { viewModel.closeSeriesCelebration() },
                     )
                 }
             }
@@ -429,6 +450,7 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 }
             }
         }
+        override fun reactParty(emoji: String) = viewModel.reactToParty(emoji)
     }
 
     private fun applySyncDelays() {
@@ -798,6 +820,98 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         } else {
             playerView.showController()
             nflixUi.controlsVisible = true
+        }
+    }
+
+    private fun shareSeries(summary: SeriesCelebration) {
+        val dates = if (summary.firstDate != null && summary.lastDate != null) {
+            "\nPremière → dernière : ${summary.firstDate} → ${summary.lastDate}"
+        } else ""
+        val text = "Série terminée : ${summary.seriesTitle}\n${summary.episodesWatched} épisodes vus · %.1f h regardées%s"
+            .format(summary.hoursWatched, dates)
+        startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }, "Partager"))
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun SeriesFinishedScreen(summary: SeriesCelebration, onShare: () -> Unit, onClose: () -> Unit) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "series-confetti")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(2400, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "confetti-phase",
+    )
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        androidx.compose.foundation.layout.Box(
+            androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF09090D)),
+            contentAlignment = androidx.compose.ui.Alignment.Center,
+        ) {
+            androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+                val colors = listOf(
+                    androidx.compose.ui.graphics.Color(0xFFE50914),
+                    androidx.compose.ui.graphics.Color(0xFFFFC857),
+                    androidx.compose.ui.graphics.Color(0xFF55D6BE),
+                    androidx.compose.ui.graphics.Color(0xFF7AA2FF),
+                    androidx.compose.ui.graphics.Color.White,
+                )
+                repeat(54) { index ->
+                    val x = ((index * 47) % 101) / 100f * size.width
+                    val baseY = ((index * 29) % 100) / 100f
+                    val y = ((baseY + phase * (0.55f + index % 4 * 0.1f)) % 1f) * size.height
+                    drawCircle(colors[index % colors.size], radius = 3f + index % 4, center = androidx.compose.ui.geometry.Offset(x, y))
+                }
+            }
+            androidx.compose.material3.Surface(
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(0.88f),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+                color = androidx.compose.ui.graphics.Color(0xFF19191F),
+            ) {
+                androidx.compose.foundation.layout.Column(
+                    modifier = androidx.compose.ui.Modifier.padding(horizontal = 24.dp, vertical = 32.dp),
+                    horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+                ) {
+                    androidx.compose.material3.Text("🎉", style = androidx.compose.material3.MaterialTheme.typography.displaySmall)
+                    androidx.compose.material3.Text(
+                        "Série terminée !",
+                        style = androidx.compose.material3.MaterialTheme.typography.headlineMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Black,
+                        color = androidx.compose.ui.graphics.Color.White,
+                    )
+                    androidx.compose.material3.Text(
+                        summary.seriesTitle,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        color = androidx.compose.ui.graphics.Color(0xFFE50914),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    androidx.compose.material3.Text(
+                        "${summary.episodesWatched} épisodes vus · %.1f heures regardées".format(summary.hoursWatched),
+                        style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    )
+                    if (summary.firstDate != null && summary.lastDate != null) {
+                        androidx.compose.material3.Text(
+                            "${summary.firstDate} → ${summary.lastDate}",
+                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
+                            color = androidx.compose.ui.graphics.Color.LightGray,
+                        )
+                    }
+                    androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.material3.OutlinedButton(onClick = onShare) { androidx.compose.material3.Text("Partager") }
+                        androidx.compose.material3.Button(onClick = onClose) { androidx.compose.material3.Text("Fermer") }
+                    }
+                }
+            }
         }
     }
 }

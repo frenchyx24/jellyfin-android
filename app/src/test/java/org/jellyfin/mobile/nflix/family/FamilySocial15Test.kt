@@ -76,6 +76,47 @@ class FamilySocial15Test {
     }
 
     @Test
+    fun reviewsValidateRatingAndTextLength() {
+        assertTrue(ReviewRules.valid(1, ""))
+        assertTrue(ReviewRules.valid(5, "x".repeat(280)))
+        assertTrue(!ReviewRules.valid(0, "avis"))
+        assertTrue(!ReviewRules.valid(6, "avis"))
+        assertTrue(!ReviewRules.valid(4, "x".repeat(281)))
+    }
+
+    @Test
+    fun familyCalendarGroupsByDateInOrder() {
+        val grouped = FamilyCalendar.byDay(listOf(
+            NightInfo(id = "b", startUtc = "2026-12-08T20:00:00Z"),
+            NightInfo(id = "a", startUtc = "2026-12-07T20:00:00Z"),
+            NightInfo(id = "c", startUtc = "2026-12-08T21:00:00Z"),
+        ))
+        assertEquals(listOf("2026-12-07", "2026-12-08"), grouped.keys.toList())
+        assertEquals(listOf("b", "c"), grouped["2026-12-08"]?.map { it.id })
+    }
+
+    @Test
+    fun partyReactionsDedupeAndExpireAfterThreeSeconds() {
+        val now = java.time.Instant.parse("2026-12-06T12:00:10Z")
+        val fresh = PartyReaction("u1", "Léa", "😂", "2026-12-06T12:00:08Z")
+        val duplicate = fresh.copy()
+        val old = PartyReaction("u2", "Noé", "🔥", "2026-12-06T12:00:06Z")
+        val result = PartySync.visibleReactions(listOf(fresh, duplicate, old), now)
+        assertEquals(listOf(fresh), result)
+    }
+
+    @Test
+    fun partyReactionDedupeIncludesEmojiAndUtc() {
+        val now = java.time.Instant.parse("2026-12-06T12:00:10Z")
+        val rows = listOf(
+            PartyReaction("u1", "Léa", "😂", "2026-12-06T12:00:09Z"),
+            PartyReaction("u1", "Léa", "🔥", "2026-12-06T12:00:09Z"),
+            PartyReaction("u1", "Léa", "😂", "2026-12-06T12:00:08Z"),
+        )
+        assertEquals(rows, PartySync.visibleReactions(rows, now))
+    }
+
+    @Test
     fun readCappedStopsAtLimit() {
         assertEquals(10, org.jellyfin.mobile.nflix.data.readCapped(java.io.ByteArrayInputStream(ByteArray(10)), 10)?.size)
         assertNull(org.jellyfin.mobile.nflix.data.readCapped(java.io.ByteArrayInputStream(ByteArray(11)), 10))

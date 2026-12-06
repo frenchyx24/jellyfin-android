@@ -1,0 +1,116 @@
+package org.jellyfin.mobile.nflix.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import org.jellyfin.mobile.nflix.data.Item
+import org.jellyfin.mobile.nflix.data.LibrarySort
+import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
+import org.jellyfin.mobile.nflix.ui.LocalDeps
+import org.jellyfin.mobile.nflix.ui.LocalNavigator
+import org.jellyfin.mobile.nflix.ui.NImage
+import org.jellyfin.mobile.nflix.ui.Nflix
+import org.jellyfin.mobile.nflix.ui.Route
+import org.jellyfin.mobile.nflix.ui.rememberLoad
+import org.jellyfin.mobile.nflix.ui.value
+
+@Composable
+fun DecadesScreen() {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    var decade by rememberSaveable { mutableIntStateOf(-1) }
+    var sort by rememberSaveable { mutableStateOf(LibrarySort.Rating) }
+    val counts = rememberLoad("decade-counts") { deps.jellyfin.decadeCounts() }.value.orEmpty()
+    val page = rememberLoad("decade-items", decade, sort) {
+        if (decade < 0) emptyList() else deps.jellyfin.decadeItems(decade, sort).items
+    }.value.orEmpty()
+
+    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+        if (decade < 0) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 60.dp, bottom = ContentBottomPadding),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Text("Catalogue par décennie", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 6.dp))
+                }
+                items(decadeStarts, key = { it }) { start ->
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+                            .clickable { decade = start }.padding(18.dp),
+                    ) {
+                        Text(decadeLabel(start), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text("${counts[start] ?: 0} titres", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+                    }
+                }
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(140.dp),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 56.dp, bottom = ContentBottomPadding),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        TextButton(onClick = { decade = -1 }) { Text("‹ Décennies") }
+                        Text(decadeLabel(decade), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        androidx.compose.foundation.layout.Row {
+                            TextButton(onClick = { sort = LibrarySort.Rating }) { Text("Note", color = if (sort == LibrarySort.Rating) Nflix.Red else Nflix.Muted) }
+                            TextButton(onClick = { sort = LibrarySort.Year }) { Text("Date", color = if (sort == LibrarySort.Year) Nflix.Red else Nflix.Muted) }
+                        }
+                    }
+                }
+                items(page, key = { it.id }) { item ->
+                    DecadeTitle(item) { navigator.open(Route.Item(item.id)) }
+                }
+            }
+        }
+        BackButton()
+    }
+}
+
+@Composable
+private fun DecadeTitle(item: Item, onClick: () -> Unit) {
+    val deps = LocalDeps.current
+    Column(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(4.dp)) {
+        NImage(deps.jellyfin.primary(item, 400), Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
+        Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, modifier = Modifier.padding(top = 5.dp))
+        Text("${item.year ?: item.premiereDate?.take(4).orEmpty()} · ${item.communityRating?.let { "%.1f".format(it) } ?: "—"}", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+    }
+}
+
+internal val decadeStarts = (1960..2020 step 10).toList()
+
+internal fun decadeRange(startYear: Int): IntRange = startYear..(startYear + 9)
+
+internal fun decadeLabel(startYear: Int): String =
+    "Années ${if (startYear >= 2000) startYear else startYear % 100}"

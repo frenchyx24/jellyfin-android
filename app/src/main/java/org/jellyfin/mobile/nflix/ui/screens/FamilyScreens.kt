@@ -108,6 +108,7 @@ import org.jellyfin.mobile.nflix.family.FamilyMe
 import org.jellyfin.mobile.nflix.family.FamilyMemberInfo
 import org.jellyfin.mobile.nflix.family.FamilyUser
 import org.jellyfin.mobile.nflix.family.FriendsInfo
+import org.jellyfin.mobile.nflix.family.WatchingInfo
 import org.jellyfin.mobile.nflix.family.MessageInfo
 import org.jellyfin.mobile.nflix.family.ProfileSwitchLogic
 import org.jellyfin.mobile.nflix.ui.AvatarImage
@@ -151,6 +152,7 @@ private enum class FamilyTab(val label: String, val icon: ImageVector) {
 @Composable
 fun FamilyScreen() {
     val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
     var tab by remember { mutableStateOf(FamilyTab.Profiles) }
     var me by remember { mutableStateOf<FamilyMe?>(FamilyBadges.me) }
     // The server knows when this session comes from a profile switch, even if local state was lost.
@@ -176,6 +178,12 @@ fun FamilyScreen() {
         Box(Modifier.fillMaxWidth().height(320.dp).background(Brush.verticalGradient(listOf(accent.copy(alpha = .38f), accent.copy(alpha = .10f), Color.Transparent))))
         Column(Modifier.fillMaxSize()) {
             FamilyHeader(me, refresh)
+            if (me?.isHead == true && !switched) {
+                androidx.compose.material3.TextButton(
+                    onClick = { navigator.open(org.jellyfin.mobile.nflix.ui.Route.FamilyKidRequests) },
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                ) { Text("Demandes des enfants", color = Color.White) }
+            }
             if (switched) SwitchBackBanner()
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).clip(RoundedCornerShape(50))
@@ -931,7 +939,14 @@ private fun FriendsTab(refreshMe: () -> Unit, outerReload: Int, canInvite: Boole
     var reload by remember { mutableIntStateOf(0) }
     var searchOpen by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf<Ask?>(null) }
+    var watching by remember { mutableStateOf(WatchingInfo()) }
     LaunchedEffect(reload, outerReload) { data = runCatching { deps.family.friends() }.getOrNull() ?: data ?: FriendsInfo() }
+    LaunchedEffect(outerReload) {
+        while (true) {
+            watching = runCatching { deps.social.watching() }.getOrDefault(watching)
+            delay(60_000)
+        }
+    }
     val act: (String, String) -> Unit = { id, action ->
         scope.launch {
             if (attempt { deps.family.friendAction(id, action) }) {
@@ -971,7 +986,8 @@ private fun FriendsTab(refreshMe: () -> Unit, outerReload: Int, canInvite: Boole
         if (current.friends.isEmpty()) item { EmptyState(Icons.Rounded.PersonSearch, "Pas encore d’amis", "Cherchez un proche par son nom d’utilisateur pour lui envoyer une demande.") }
         items(current.friends, key = { "f-" + it.id }) { f ->
             var menu by remember { mutableStateOf(false) }
-            FriendRow(f.userId, f.userName, f.hasImage) {
+            val activity = watching.items.firstOrNull { it.userId.equals(f.userId, ignoreCase = true) || it.userId.equals(f.userId.replace("-", ""), ignoreCase = true) }
+            FriendRow(f.userId, f.userName, f.hasImage, activity?.let { "regarde ${it.seriesName ?: it.itemName}" }) {
                 TextButton(onClick = {
                     scope.launch {
                         attempt {
@@ -1026,10 +1042,13 @@ private fun FriendsTab(refreshMe: () -> Unit, outerReload: Int, canInvite: Boole
 }
 
 @Composable
-private fun FriendRow(userId: String, name: String, hasImage: Boolean, actions: @Composable () -> Unit) {
+private fun FriendRow(userId: String, name: String, hasImage: Boolean, subtitle: String? = null, actions: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         UserBubble(userId, name, hasImage)
-        Text(name, Modifier.weight(1f).padding(start = 10.dp), color = Nflix.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(name, color = Nflix.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            subtitle?.let { Text(it, color = Nflix.Muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
         actions()
     }
 }
@@ -1440,4 +1459,3 @@ private fun CreateProfileDialog(onDismiss: () -> Unit, onInvite: () -> Unit, onC
         dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Annuler") } },
     )
 }
-

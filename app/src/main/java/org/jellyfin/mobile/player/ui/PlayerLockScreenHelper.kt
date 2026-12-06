@@ -1,7 +1,13 @@
 package org.jellyfin.mobile.player.ui
 
 import android.content.pm.ActivityInfo
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.view.OrientationEventListener
+import android.view.MotionEvent
 import android.widget.ImageButton
 import androidx.core.view.isVisible
 import androidx.media3.ui.PlayerView
@@ -18,6 +24,18 @@ class PlayerLockScreenHelper(
 ) {
     private val playerView: PlayerView by playerBinding::playerView
     private val unlockScreenButton: ImageButton by playerBinding::unlockScreenButton
+    private var locked = false
+    private var pressStartedAt = 0L
+    private val unlockProgress = UnlockProgressDrawable()
+    private val unlockAction = Runnable { unlockScreen() }
+    private val updateProgress = object : Runnable {
+        override fun run() {
+            if (!locked || pressStartedAt == 0L) return
+            unlockProgress.progress = ((android.os.SystemClock.uptimeMillis() - pressStartedAt) / UNLOCK_HOLD_MS.toFloat()).coerceIn(0f, 1f)
+            unlockScreenButton.invalidate()
+            if (unlockProgress.progress >= 1f) unlockAction.run() else unlockScreenButton.postDelayed(this, 16L)
+        }
+    }
 
     /**
      * Runnable that hides the unlock screen button, used by [peekUnlockButton]
@@ -27,13 +45,30 @@ class PlayerLockScreenHelper(
     }
 
     init {
-        // Handle unlock action
-        unlockScreenButton.setOnClickListener {
-            unlockScreen()
+        unlockScreenButton.background = unlockProgress
+        unlockScreenButton.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (locked) {
+                        pressStartedAt = android.os.SystemClock.uptimeMillis()
+                        unlockScreenButton.post(updateProgress)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    unlockScreenButton.removeCallbacks(updateProgress)
+                    pressStartedAt = 0L
+                    if (locked && unlockProgress.progress < 1f) unlockProgress.progress = 0f
+                    unlockScreenButton.invalidate()
+                    true
+                }
+                else -> locked
+            }
         }
     }
 
     fun lockScreen() {
+        locked = true
         playerView.useController = false
         orientationListener.disable()
         playerFragment.requireActivity().lockOrientation()
@@ -41,6 +76,8 @@ class PlayerLockScreenHelper(
     }
 
     private fun unlockScreen() {
+        if (!locked) return
+        locked = false
         hideUnlockButton()
         val activity = playerFragment.requireActivity()
         if (activity.isAutoRotateOn()) {
@@ -63,5 +100,34 @@ class PlayerLockScreenHelper(
 
     fun hideUnlockButton() {
         unlockScreenButton.isVisible = false
+    }
+
+    fun isLocked(): Boolean = locked
+
+    private class UnlockProgressDrawable : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        var progress: Float = 0f
+        set(value) {
+            field = value
+            invalidateSelf()
+        }
+
+        override fun draw(canvas: Canvas) {
+            if (progress <= 0f) return
+            val inset = paint.strokeWidth
+            canvas.drawArc(RectF(bounds).apply { inset(inset, inset) }, -90f, progress * 360f, false, paint)
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    private companion object {
+        const val UNLOCK_HOLD_MS = 2_000L
     }
 }

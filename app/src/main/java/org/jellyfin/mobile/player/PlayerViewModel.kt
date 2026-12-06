@@ -36,6 +36,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.jellyfin.mobile.BuildConfig
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
@@ -49,6 +51,7 @@ import org.jellyfin.mobile.player.mediasegments.MediaSegmentRepository
 import org.jellyfin.mobile.player.queue.QueueManager
 import org.jellyfin.mobile.player.source.JellyfinMediaSource
 import org.jellyfin.mobile.player.source.RemoteJellyfinMediaSource
+import org.jellyfin.mobile.nflix.data.JellyfinRepository
 import org.jellyfin.mobile.player.ui.DecoderType
 import org.jellyfin.mobile.player.ui.DisplayPreferences
 import org.jellyfin.mobile.player.ui.PlayState
@@ -105,6 +108,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private val userApi: UserApi = apiClient.userApi
 
     private val appPreferences: AppPreferences by inject()
+    private val jellyfinRepository: JellyfinRepository by inject()
+    private val _seriesCelebration = MutableStateFlow<SeriesCelebration?>(null)
+    val seriesCelebration: StateFlow<SeriesCelebration?> = _seriesCelebration
     private val lifecycleObserver = PlayerLifecycleObserver(this)
     private val audioManager: AudioManager by lazy { getApplication<Application>().getSystemService()!! }
     val notificationHelper: PlayerNotificationHelper by lazy { PlayerNotificationHelper(this) }
@@ -143,6 +149,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private var progressUpdateJob: Job? = null
     private var partySyncJob: Job? = null
     private var usageMs = 0L
+    private var lastWatchingHeartbeatMs = 0L
+    private var lastWatchingItemId: String? = null
     private val social by lazy { org.jellyfin.mobile.nflix.family.FamilySocialRepository(get<org.jellyfin.mobile.nflix.data.NflixApi>()) }
     private var chapterMarkingUpdateJob: Job? = null
     private var skipMediaSegmentUpdateJob: Job? = null
@@ -478,6 +486,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    fun reactToParty(emoji: String) {
+        val partyId = org.jellyfin.mobile.nflix.family.PartySession.partyId ?: return
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { social.reactParty(partyId, emoji) } }
+                .onSuccess { org.jellyfin.mobile.nflix.family.PartySession.last.value = it }
+                .onFailure { Timber.w(it, "Party reaction failed") }
+        }
+    }
+
     private fun stopProgressUpdates() {
         partySyncJob?.cancel()
         progressUpdateJob?.cancel()
@@ -582,6 +599,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     private suspend fun Player.reportPlaybackState() {
         val mediaSource = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return
+        reportWatchingHeartbeat(mediaSource, isPlaying)
         saveResumePosition()
         val playbackPosition = currentPosition.milliseconds
         if (playbackState != Player.STATE_ENDED) {
@@ -615,7 +633,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    private suspend fun reportWatchingHeartbeat(source: RemoteJellyfinMediaSource, playing: Boolean) {
+        if (!org.jellyfin.mobile.nflix.family.WatchingShareState.enabled || !playing) return
+        val item = source.item ?: return
+        if (item.type?.name !in setOf("MOVIE", "EPISODE", "VIDEO", "TRAILER")) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (item.id.toString() == lastWatchingItemId && now - lastWatchingHeartbeatMs < 60_000L) return
+        lastWatchingItemId = item.id.toString()
+        lastWatchingHeartbeatMs = now
+        runCatching {
+            withContext(Dispatchers.IO) {
+                social.postWatching(
+                    source.itemId.toString().replace("-", ""),
+                    item.name.orEmpty(),
+                    item.seriesName,
+                    item.type?.name.orEmpty(),
+                )
+            }
+        }.onFailure { Timber.w(it, "Failed to update watching status") }
+    }
+
     private fun reportPlaybackStop() {
+        if (org.jellyfin.mobile.nflix.family.WatchingShareState.enabled) {
+            CoroutineScope(Dispatchers.IO).launch { runCatching { social.stopWatching() } }
+        }
         val mediaSource = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return
         val player = playerOrNull ?: return
         val hasFinished = player.playbackState == Player.STATE_ENDED
@@ -817,6 +858,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         }
     }
 
+    fun closeSeriesCelebration() {
+        _seriesCelebration.value = null
+        releasePlayer()
+    }
+
+    private suspend fun seriesCelebrationAtEnd(player: Player): SeriesCelebration? {
+        val duration = player.duration
+        if (duration <= 0L) return null
+        val fraction = player.currentPosition.toDouble() / duration.toDouble()
+        return withContext(Dispatchers.IO) {
+        val source = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return@withContext null
+        val current = runCatching { jellyfinRepository.item(source.itemId.toString()) }.getOrNull() ?: return@withContext null
+        val seriesId = current.seriesId ?: return@withContext null
+        val episodes = runCatching { jellyfinRepository.episodes(seriesId) }.getOrDefault(emptyList())
+        if (!isLastEpisodeOfSeries(current, episodes, fraction)) return@withContext null
+        buildSeriesCelebration(current, episodes)
+        }
+    }
+
     fun skipMediaSegment(mediaSegmentDto: MediaSegmentDto?) {
         val player = playerOrNull ?: return
         val mediaSegment = mediaSegmentDto ?: return
@@ -930,6 +990,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                     player.reportPlaybackState()
                 }
                 Player.STATE_ENDED -> {
+                    seriesCelebrationAtEnd(player)?.let {
+                        _seriesCelebration.value = it
+                        return@launch
+                    }
                     reportPlaybackStop()
                     (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.let { resumeStore.clear(it.itemId.toString()) }
                     // Nflix: an episode always chains into the next one, even when the server

@@ -59,6 +59,7 @@ import org.jellyfin.mobile.nflix.family.NightInfo
 import org.jellyfin.mobile.nflix.family.SocialLinks
 import org.jellyfin.mobile.nflix.family.WallInfo
 import org.jellyfin.mobile.nflix.ui.LocalDeps
+import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.ToastKind
 import org.jellyfin.mobile.nflix.ui.Toasts
 
@@ -134,6 +135,9 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
     var planOpen by remember { mutableStateOf(false) }
     var listOpen by remember { mutableStateOf(false) }
     var groupOpen by remember { mutableStateOf(false) }
+    var calendarOpen by remember { mutableStateOf(false) }
+    var selectedNight by remember { mutableStateOf<NightInfo?>(null) }
+    var calendarMonth by remember { mutableStateOf(java.time.YearMonth.now()) }
     LaunchedEffect(me.userId, reload) {
         challenges = deps.social15.challenges()
         nights = deps.social15.nights()
@@ -141,16 +145,57 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
         wall = deps.social15.wall()
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (calendarOpen) "Calendrier familial" else "Soirées cinéma prévues", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { calendarOpen = !calendarOpen }) { Text(if (calendarOpen) "Fermer" else "Calendrier") }
+            if (!calendarOpen) TextButton(onClick = { planOpen = true }) { Text("Planifier") }
+        }
+        if (calendarOpen) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { calendarMonth = calendarMonth.minusMonths(1) }) { Text("‹") }
+                Text(calendarMonth.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.FRENCH)
+                    .replaceFirstChar { it.uppercase() } + " ${calendarMonth.year}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { calendarMonth = calendarMonth.plusMonths(1) }) { Text("›") }
+            }
+            val monthNights = nights.filter { runCatching { java.time.LocalDate.parse(it.startUtc.take(10)) }.getOrNull()?.let { date -> date.year == calendarMonth.year && date.monthValue == calendarMonth.monthValue } == true }
+            val grouped: Map<String, List<NightInfo>> = org.jellyfin.mobile.nflix.family.FamilyCalendar.byDay(monthNights)
+            val first = calendarMonth.atDay(1)
+            val offset = (first.dayOfWeek.value + 6) % 7
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                (0..5).forEach { week ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        (0..6).forEach { weekday ->
+                            val day = week * 7 + weekday - offset + 1
+                            val validDay = day in 1..calendarMonth.lengthOfMonth()
+                            val key = if (validDay) calendarMonth.atDay(day).toString() else ""
+                            val count = grouped[key]?.size ?: 0
+                            Text(
+                                if (validDay) "$day" + if (count > 0) " ·" else "" else "",
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                    .background(if (count > 0) Nflix.Red.copy(alpha = .3f) else Color.Transparent)
+                                    .clickable(enabled = count > 0) { selectedNight = grouped[key]?.firstOrNull() }
+                                    .padding(vertical = 8.dp),
+                                color = Nflix.Text, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+            if (monthNights.isEmpty()) Text("Aucune soirée ce mois-ci.", color = Nflix.Muted, fontSize = 13.sp)
+            grouped.forEach { (day, dayNights) ->
+                Text(day, color = Nflix.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                dayNights.forEach { n ->
+                    Text("${n.title} · ${runCatching { java.time.OffsetDateTime.parse(n.startUtc).toLocalTime().toString().take(5) }.getOrDefault("")} · ${n.going.size} participant(s)",
+                        Modifier.fillMaxWidth().clickable { selectedNight = n }.padding(vertical = 5.dp), color = Nflix.Text, fontSize = 13.sp)
+                }
+            }
+        } else {
         if (challenges.isNotEmpty()) {
             Text("Défis de la famille", fontWeight = FontWeight.SemiBold)
             challenges.forEach { c ->
                 Text((if (c.done) "🏆 " else "") + c.title + " · ${c.progress.coerceAtMost(c.goal)}/${c.goal}", fontSize = 13.sp)
                 LinearProgressIndicator(progress = { (c.progress.toFloat() / c.goal).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Soirées cinéma prévues", fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { planOpen = true }) { Text("Planifier") }
         }
         if (nights.isEmpty()) Text("Aucune soirée prévue.", fontSize = 13.sp)
         nights.forEach { n ->
@@ -191,6 +236,21 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
             Text("Activité de mes amis", fontWeight = FontWeight.SemiBold)
             wall.entries.take(15).forEach { w -> Text("${ProfileNames.pretty(w.userName)} a lancé « ${w.name} »", fontSize = 13.sp) }
         }
+        }
+    }
+    selectedNight?.let { night ->
+        AlertDialog(
+            onDismissRequest = { selectedNight = null },
+            title = { Text(night.title) },
+            text = { Column {
+                Text(FamilyNightFormat.label(night.startUtc))
+                Text("${night.going.size} participant(s): ${night.going.joinToString()}", fontSize = 13.sp)
+            } },
+            confirmButton = { TextButton(onClick = {
+                scope.launch { if (safe { deps.social15.toggleGoing(night.id) }) { reload++; selectedNight = null } }
+            }) { Text(if (night.iAmGoing) "Je ne viens plus" else "Je viens") } },
+            dismissButton = { TextButton(onClick = { selectedNight = null }) { Text("Fermer") } },
+        )
     }
     qr?.let { link ->
         val bmp = remember(link) { qrBitmap(link).asImageBitmap() }

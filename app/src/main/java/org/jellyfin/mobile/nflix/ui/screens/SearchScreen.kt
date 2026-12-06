@@ -247,6 +247,10 @@ private suspend fun resolveJump(deps: org.jellyfin.mobile.nflix.ui.AppDeps, seri
 @OptIn(FlowPreview::class)
 @Composable
 fun SearchScreen() {
+    if (activeKidProfile()) {
+        KidsSearchScreen()
+        return
+    }
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val context = LocalContext.current
