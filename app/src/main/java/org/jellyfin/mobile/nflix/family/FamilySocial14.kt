@@ -20,6 +20,8 @@ import kotlin.math.abs
 data class ParentalVerdict(
     @SerialName("Allowed") val allowed: Boolean = true,
     @SerialName("Reason") val reason: String? = null,
+    /** 1.7: "hours", "list", "rating" or "limit". A parent's approval helps only for "list" and "rating". */
+    @SerialName("Code") val code: String? = null,
     @SerialName("RemainingMinutes") val remainingMinutes: Int = -1,
 )
 
@@ -87,6 +89,14 @@ data class WatchingInfo(
 
 object WatchingShareState {
     @Volatile var enabled: Boolean = false
+
+    /** True once the server value was read for the current profile. */
+    @Volatile var loaded: Boolean = false
+
+    fun reset() {
+        enabled = false
+        loaded = false
+    }
 }
 
 /** Pure watch-party sync rules (unit-tested). */
@@ -101,11 +111,32 @@ object PartySync {
 
     fun isHost(party: PartyInfo, myUserId: String) = party.hostId.equals(myUserId.replace("-", ""), ignoreCase = true)
 
-    fun visibleReactions(reactions: List<PartyReaction>, now: Instant): List<PartyReaction> =
-        reactions.asSequence()
-            .filter { runCatching { val age = now.toEpochMilli() - Instant.parse(it.utc).toEpochMilli(); age in 0..3_000 }.getOrDefault(false) }
+    const val REACTION_SHOW_MS = 3_000L
+
+    /**
+     * Reactions to draw now. With [firstSeen] (remembered by the caller), the age is counted from the
+     * first time this device saw the reaction, so device/server clock skew does not hide them.
+     * Without it, the server timestamp is used (tests, legacy).
+     */
+    fun visibleReactions(
+        reactions: List<PartyReaction>,
+        now: Instant,
+        firstSeen: MutableMap<Triple<String, String, String>, Long>? = null,
+    ): List<PartyReaction> {
+        val nowMs = now.toEpochMilli()
+        firstSeen?.entries?.removeAll { nowMs - it.value > 30_000 }
+        return reactions.asSequence()
             .distinctBy { Triple(it.userId, it.utc, it.emoji) }
+            .filter {
+                val age = if (firstSeen != null) {
+                    nowMs - firstSeen.getOrPut(Triple(it.userId, it.utc, it.emoji)) { nowMs }
+                } else {
+                    runCatching { nowMs - Instant.parse(it.utc).toEpochMilli() }.getOrDefault(-1)
+                }
+                age in 0..REACTION_SHOW_MS
+            }
             .toList()
+    }
 }
 
 /** Usage accounting: whole minutes watched, reported in chunks of at most 10. */
@@ -138,8 +169,8 @@ class FamilySocialRepository(private val api: NflixApi) {
     }
 
     /** Fails open on network errors: offline playback must still work; the server rules apply online. */
-    suspend fun checkPlayback(itemId: String, rating: String?, hour: Int): ParentalVerdict = try {
-        api.get("NflixFamily/Parental/Check", ParentalVerdict.serializer(), mapOf("itemId" to itemId, "rating" to rating, "hour" to hour))
+    suspend fun checkPlayback(itemId: String, rating: String?, hour: Int, seriesId: String? = null): ParentalVerdict = try {
+        api.get("NflixFamily/Parental/Check", ParentalVerdict.serializer(), mapOf("itemId" to itemId, "rating" to rating, "hour" to hour, "seriesId" to seriesId))
     } catch (e: NflixHttpException) {
         if (e.code == 404) ParentalVerdict() else throw FamilyException(FamilyFormat.errorMessage(e.body, e.code), e.code)
     } catch (e: java.io.IOException) {
@@ -159,7 +190,7 @@ class FamilySocialRepository(private val api: NflixApi) {
     suspend fun reportUsage(minutes: Int) { runCatching { api.send("POST", "NflixFamily/Usage", mapOf("minutes" to minutes)) } }
 
     suspend fun watching(): WatchingInfo = call { api.get("NflixFamily/Watching", WatchingInfo.serializer()) }
-        .also { WatchingShareState.enabled = it.share }
+        .also { WatchingShareState.enabled = it.share; WatchingShareState.loaded = true }
 
     suspend fun setWatchingShare(on: Boolean) = call {
         api.send("POST", "NflixFamily/Watching/Share", body = buildJsonObject { put("Share", on) })

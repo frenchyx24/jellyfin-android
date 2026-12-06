@@ -28,7 +28,14 @@ class FamilyRepository(private val api: NflixApi) {
         throw FamilyException("Connexion impossible. Vérifiez le réseau.")
     }
 
-    suspend fun me(): FamilyMe = call { api.get("NflixFamily/Me", FamilyMe.serializer()) }.also { FamilyBadges.update(it) }
+    suspend fun me(): FamilyMe = call { api.get("NflixFamily/Me", FamilyMe.serializer()) }.also {
+        FamilyBadges.update(it)
+        // Load the « je regarde » opt-in once per profile, so heartbeats start without opening Famille.
+        if (!WatchingShareState.loaded) {
+            runCatching { api.get("NflixFamily/Watching", WatchingInfo.serializer()) }
+                .onSuccess { w -> WatchingShareState.enabled = w.share; WatchingShareState.loaded = true }
+        }
+    }
 
     /** The signed-in account's own Mira picture, so the family picker shows it without an extra call. */
     suspend fun refreshAvatars() = MiraAvatars.load(api)

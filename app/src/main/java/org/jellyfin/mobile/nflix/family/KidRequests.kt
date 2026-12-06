@@ -6,6 +6,8 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import android.content.Context
+import androidx.core.content.edit
 import org.jellyfin.mobile.nflix.data.NflixApi
 import org.jellyfin.mobile.nflix.data.NflixHttpException
 
@@ -36,7 +38,29 @@ object KidsContent {
     private val genres = setOf("animation", "family", "kids", "jeunesse")
 
     fun isSafe(rating: String?, itemGenres: List<String>): Boolean =
-        rating?.trim()?.uppercase()?.let { it in ratings } == true || itemGenres.any { it.trim().lowercase() in genres }
+        rating?.trim()?.takeIf { it.isNotEmpty() }?.let { it.uppercase() in ratings }
+            ?: itemGenres.any { it.trim().lowercase() in genres }
+}
+
+object KidProfileCache {
+    private val known = mutableMapOf<String, Boolean>()
+
+    fun record(context: Context, userId: String, isKid: Boolean) {
+        val key = userId.replace("-", "").lowercase()
+        if (key.isEmpty()) return
+        synchronized(known) { known[key] = isKid }
+        context.getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
+            .edit(commit = true) { putBoolean(key, isKid) }
+    }
+
+    fun status(context: Context, userId: String): Boolean? {
+        val key = userId.replace("-", "").lowercase()
+        if (key.isEmpty()) return null
+        return synchronized(known) { known[key] } ?: context
+            .getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
+            .takeIf { it.contains(key) }
+            ?.getBoolean(key, false)
+    }
 }
 
 class KidRequestsRepository(private val api: NflixApi) {

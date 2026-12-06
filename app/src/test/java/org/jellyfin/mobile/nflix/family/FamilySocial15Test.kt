@@ -90,9 +90,12 @@ class FamilySocial15Test {
             NightInfo(id = "b", startUtc = "2026-12-08T20:00:00Z"),
             NightInfo(id = "a", startUtc = "2026-12-07T20:00:00Z"),
             NightInfo(id = "c", startUtc = "2026-12-08T21:00:00Z"),
-        ))
+        ), java.time.ZoneOffset.UTC)
         assertEquals(listOf("2026-12-07", "2026-12-08"), grouped.keys.toList())
         assertEquals(listOf("b", "c"), grouped["2026-12-08"]?.map { it.id })
+        // 23:30 UTC is already the next day in Paris.
+        val paris = FamilyCalendar.byDay(listOf(NightInfo(id = "d", startUtc = "2026-12-08T23:30:00Z")), java.time.ZoneId.of("Europe/Paris"))
+        assertEquals(listOf("2026-12-09"), paris.keys.toList())
     }
 
     @Test

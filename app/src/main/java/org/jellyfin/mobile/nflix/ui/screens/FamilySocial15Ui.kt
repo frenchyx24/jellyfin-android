@@ -157,7 +157,7 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
                     .replaceFirstChar { it.uppercase() } + " ${calendarMonth.year}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                 TextButton(onClick = { calendarMonth = calendarMonth.plusMonths(1) }) { Text("›") }
             }
-            val monthNights = nights.filter { runCatching { java.time.LocalDate.parse(it.startUtc.take(10)) }.getOrNull()?.let { date -> date.year == calendarMonth.year && date.monthValue == calendarMonth.monthValue } == true }
+            val monthNights = nights.filter { org.jellyfin.mobile.nflix.family.FamilyCalendar.local(it.startUtc)?.toLocalDate()?.let { date -> date.year == calendarMonth.year && date.monthValue == calendarMonth.monthValue } == true }
             val grouped: Map<String, List<NightInfo>> = org.jellyfin.mobile.nflix.family.FamilyCalendar.byDay(monthNights)
             val first = calendarMonth.atDay(1)
             val offset = (first.dayOfWeek.value + 6) % 7
@@ -185,7 +185,7 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
             grouped.forEach { (day, dayNights) ->
                 Text(day, color = Nflix.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 dayNights.forEach { n ->
-                    Text("${n.title} · ${runCatching { java.time.OffsetDateTime.parse(n.startUtc).toLocalTime().toString().take(5) }.getOrDefault("")} · ${n.going.size} participant(s)",
+                    Text("${n.title} · ${org.jellyfin.mobile.nflix.family.FamilyCalendar.local(n.startUtc)?.toLocalTime()?.toString()?.take(5).orEmpty()} · ${n.going.size} participant(s)",
                         Modifier.fillMaxWidth().clickable { selectedNight = n }.padding(vertical = 5.dp), color = Nflix.Text, fontSize = 13.sp)
                 }
             }
@@ -244,7 +244,7 @@ fun FamilyMoreSection(me: FamilyMe, switched: Boolean) {
             title = { Text(night.title) },
             text = { Column {
                 Text(FamilyNightFormat.label(night.startUtc))
-                Text("${night.going.size} participant(s): ${night.going.joinToString()}", fontSize = 13.sp)
+                Text("${night.going.size} participant(s) : ${night.going.joinToString()}", fontSize = 13.sp)
             } },
             confirmButton = { TextButton(onClick = {
                 scope.launch { if (safe { deps.social15.toggleGoing(night.id) }) { reload++; selectedNight = null } }

@@ -262,7 +262,9 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
     val source = state.source
     val party by PartySession.last.collectAsState()
     var reactionClock by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(party?.reactions) {
+    val firstSeen = remember { mutableMapOf<Triple<String, String, String>, Long>() }
+    LaunchedEffect(party?.reactions?.isNotEmpty() == true) {
+        if (party?.reactions.isNullOrEmpty()) return@LaunchedEffect
         while (true) {
             reactionClock = System.currentTimeMillis()
             delay(300)
@@ -284,7 +286,7 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
     }
         LaunchedEffect(panel) { actions.holdControls(panel != null) }
     val reactions = remember(party?.reactions, reactionClock) {
-        PartySync.visibleReactions(party?.reactions.orEmpty(), Instant.ofEpochMilli(reactionClock))
+        PartySync.visibleReactions(party?.reactions.orEmpty(), Instant.ofEpochMilli(System.currentTimeMillis()), firstSeen)
     }
 
     // Pause screen: after the controls fade, a paused film shows its title card.

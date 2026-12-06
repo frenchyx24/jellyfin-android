@@ -66,7 +66,7 @@ fun SagaScreen(collectionId: String) {
     val scope = rememberCoroutineScope()
     val collection = rememberLoad("movie-saga", collectionId) { deps.jellyfin.item(collectionId) }.value
     val orderedMovies = rememberLoad("movie-saga-children", collectionId) {
-        deps.jellyfin.children(collectionId, "SortName", "Movie")
+        deps.jellyfin.children(collectionId, null, "Movie")
     }.value.orEmpty()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val movies = orderedMovies.map { movie -> userData[movie.id]?.let { movie.copy(userData = it) } ?: movie }

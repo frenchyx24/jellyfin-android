@@ -58,8 +58,15 @@ object ReviewRules {
 }
 
 object FamilyCalendar {
-    fun byDay(nights: List<NightInfo>): Map<String, List<NightInfo>> =
-        nights.groupBy { it.startUtc.take(10) }.toSortedMap()
+    /** Local date-time of a night (the server sends UTC); null when unparsable. */
+    fun local(startUtc: String, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): java.time.LocalDateTime? =
+        runCatching { java.time.OffsetDateTime.parse(startUtc).atZoneSameInstant(zone).toLocalDateTime() }
+            .recoverCatching { java.time.Instant.parse(startUtc).atZone(zone).toLocalDateTime() }
+            .getOrNull()
+
+    /** Nights grouped by local day ("yyyy-MM-dd"). */
+    fun byDay(nights: List<NightInfo>, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Map<String, List<NightInfo>> =
+        nights.groupBy { local(it.startUtc, zone)?.toLocalDate()?.toString() ?: it.startUtc.take(10) }.toSortedMap()
 }
 
 @Serializable

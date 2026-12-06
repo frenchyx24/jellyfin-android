@@ -140,8 +140,8 @@ class AppDeps(
         val selectedId = uuids.getOrNull(startIndex.coerceIn(0, uuids.lastIndex)) ?: uuids.first()
         scope.launch {
             // Parental control: kid profiles ask the server first (fails open offline).
-            val rating = jellyfin.cachedItem(selectedId.toString())?.officialRating
-            val verdict = social.checkPlayback(selectedId.toString(), rating, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+            val cached = jellyfin.cachedItem(selectedId.toString())
+            val verdict = social.checkPlayback(selectedId.toString(), cached?.officialRating, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY), cached?.seriesId)
             if (!verdict.allowed) {
                 Toasts.show(verdict.reason ?: "Lecture non autorisée sur ce profil.", ToastKind.Warning)
                 return@launch

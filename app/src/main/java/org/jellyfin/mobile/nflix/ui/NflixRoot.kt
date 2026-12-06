@@ -246,6 +246,16 @@ fun NflixRoot(deps: AppDeps, navigator: Navigator, backEnabled: Boolean = true) 
 
 @Composable
 private fun Screen(route: Route) {
+    val deps = LocalDeps.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val kid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, deps.api.userId) == true
+    val kidSafe = route == Route.Home || route == Route.Search || route == Route.Settings ||
+        route == Route.Family || route == Route.KidRequests || route == Route.NowPlaying ||
+        route is Route.Item || route is Route.KidsCatalog
+    if (kid && !kidSafe) {
+        org.jellyfin.mobile.nflix.ui.screens.KidsHomeScreen()
+        return
+    }
     when (route) {
         Route.Home -> HomeScreen()
         Route.Library -> LibraryScreen()
@@ -450,6 +460,7 @@ private fun CloseButton(onClick: () -> Unit) = IconButton(onClick = onClick) { I
 @Composable
 private fun FamilyHost() {
     val deps = LocalDeps.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val store = deps.switcher.store
     val json = remember { kotlinx.serialization.json.Json { ignoreUnknownKeys = true } }
     val skip = remember { store.skipPickerOnce.also { store.skipPickerOnce = false } }
@@ -474,6 +485,12 @@ private fun FamilyHost() {
         var first = !FamilyPickerFlag.shown
         while (true) {
             val me = runCatching { deps.family.me() }.getOrNull()
+            if (me != null) {
+                val isKid = me.family?.members
+                    ?.firstOrNull { org.jellyfin.mobile.nflix.family.ProfileSwitchLogic.sameUser(it.userId, me.userId) }
+                    ?.isKid
+                if (isKid != null) org.jellyfin.mobile.nflix.family.KidProfileCache.record(context, me.userId, isKid)
+            }
             if (me != null && deps.switcher.state == null) {
                 store.lastKnownHead = me.isHead
                 runCatching { store.cachedMe = json.encodeToString(org.jellyfin.mobile.nflix.family.FamilyMe.serializer(), me) }

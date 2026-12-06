@@ -45,10 +45,16 @@ import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.SectionHeader
 import org.jellyfin.mobile.nflix.ui.value
 
+@androidx.compose.runtime.Composable
 internal fun activeKidProfile(): Boolean {
-    val me = FamilyBadges.me ?: return false
-    val id = me.userId.replace("-", "").lowercase()
-    return me.family?.members?.any { it.isKid && it.userId.replace("-", "").lowercase() == id } == true
+    val deps = LocalDeps.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val me = FamilyBadges.me
+    val id = me?.userId ?: deps.api.userId
+    val knownKid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, id) == true
+    return knownKid || me?.family?.members?.any {
+        it.isKid && it.userId.replace("-", "").lowercase() == id.replace("-", "").lowercase()
+    } == true
 }
 
 @Composable
@@ -60,9 +66,15 @@ fun KidRequestAction(item: Item) {
     var sent by remember(item.id) { mutableStateOf(false) }
     var failure by remember(item.id) { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(item.id) {
-        blocked = runCatching {
-            deps.social.checkPlayback(item.id, item.officialRating, java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)).allowed.not()
-        }.getOrDefault(false)
+        val verdict = runCatching {
+            deps.social.checkPlayback(
+                item.id,
+                item.officialRating,
+                java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+                item.seriesId,
+            )
+        }.getOrNull()
+        blocked = verdict?.allowed == false && verdict.code in setOf("list", "rating")
     }
     if (blocked) {
         Spacer(Modifier.height(8.dp))
@@ -100,7 +112,12 @@ fun KidsCatalogScreen(home: Boolean = false, category: Int = 0) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val load = org.jellyfin.mobile.nflix.ui.rememberLoad("kids-catalog") { _ ->
-        deps.jellyfin.items(includeTypes = "Movie,Series,Episode", sort = LibrarySort.Added, limit = 400).items
+        deps.jellyfin.items(
+            includeTypes = "Movie,Series",
+            sort = LibrarySort.Added,
+            limit = 400,
+            genre = "Animation|Family|Kids|Jeunesse",
+        ).items
             .filter { KidsContent.isSafe(it.officialRating, it.genres) }
     }
     val all = load.value.orEmpty()

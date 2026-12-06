@@ -4,11 +4,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
 class KidRequestsTest : FunSpec({
-    test("safe ratings and kid genres pass classification") {
+    test("known ratings decide classification before genres") {
         KidsContent.isSafe("PG", emptyList()) shouldBe true
         KidsContent.isSafe("TV-Y", emptyList()) shouldBe true
         KidsContent.isSafe(null, listOf("Animation")) shouldBe true
         KidsContent.isSafe(null, listOf("Jeunesse")) shouldBe true
+        KidsContent.isSafe("", listOf("Family")) shouldBe true
+        KidsContent.isSafe("R", listOf("Animation")) shouldBe false
         KidsContent.isSafe("R", listOf("Drama")) shouldBe false
     }
 

@@ -2,6 +2,8 @@ package org.jellyfin.mobile.nflix.data
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -140,14 +142,34 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun seriesProgressEpisodes(seriesId: String) =
         page("Shows/$seriesId/Episodes", mapOf("userId" to api.userId, "fields" to "UserData", "enableImages" to false, "enableUserData" to true)).items
 
-    suspend fun children(parentId: String, sortBy: String = "SortName", includeTypes: String? = null) =
+    /** [sortBy] null keeps the server's own order (a collection's display order). */
+    suspend fun children(parentId: String, sortBy: String? = "SortName", includeTypes: String? = null) =
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
 
+    /** Collection → member ids, built once per session (one light request per collection, 6 at a time). */
+    @Volatile private var collectionIndex: Pair<List<Item>, Map<String, Set<String>>>? = null
+    private val collectionIndexLock = kotlinx.coroutines.sync.Mutex()
+
     suspend fun movieCollections(movieId: String): List<Item> {
-        val collections = items(includeTypes = "BoxSet", sort = LibrarySort.Name, limit = 500).items
-        return collections.filter { collection ->
-            runCatching { children(collection.id).any { it.id == movieId } }.getOrDefault(false)
+        val (collections, members) = collectionIndex ?: collectionIndexLock.withLock {
+            collectionIndex ?: run {
+                val boxSets = items(includeTypes = "BoxSet", sort = LibrarySort.Name, limit = 500).items
+                val gate = kotlinx.coroutines.sync.Semaphore(6)
+                val map = coroutineScope {
+                    boxSets.map { c ->
+                        async {
+                            gate.withPermit {
+                                c.id to runCatching {
+                                    page("Items", mapOf("userId" to api.userId, "parentId" to c.id, "enableImages" to false, "enableUserData" to false)).items.map { it.id }.toSet()
+                                }.getOrDefault(emptySet())
+                            }
+                        }
+                    }.map { it.await() }.toMap()
+                }
+                (boxSets to map).also { collectionIndex = it }
+            }
         }
+        return collections.filter { members[it.id]?.contains(movieId) == true }
     }
 
     suspend fun decadeItems(startYear: Int, sort: LibrarySort = LibrarySort.Name): ItemsPage =
@@ -158,8 +180,15 @@ class JellyfinRepository(private val api: NflixApi) {
             extra = mapOf("years" to (startYear..startYear + 9).toList()),
         )
 
-    suspend fun decadeCounts(): Map<Int, Int> = (1960..2020 step 10).associateWith { decade ->
-        decadeItems(decade).total
+    /** Title count per decade: totals only (limit 0), in parallel. */
+    suspend fun decadeCounts(): Map<Int, Int> = coroutineScope {
+        (1960..2020 step 10).map { decade ->
+            decade to async {
+                runCatching {
+                    items(includeTypes = "Movie,Series", limit = 0, extra = mapOf("years" to (decade..decade + 9).toList(), "enableImages" to false)).total
+                }.getOrDefault(0)
+            }
+        }.associate { (decade, count) -> decade to count.await() }
     }
 
     suspend fun similar(id: String) = runCatching {

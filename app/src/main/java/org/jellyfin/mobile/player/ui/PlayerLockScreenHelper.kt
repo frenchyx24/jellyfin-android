@@ -50,6 +50,7 @@ class PlayerLockScreenHelper(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     if (locked) {
+                        playerView.removeCallbacks(hideUnlockButtonAction)
                         pressStartedAt = android.os.SystemClock.uptimeMillis()
                         unlockScreenButton.post(updateProgress)
                     }
@@ -60,6 +61,7 @@ class PlayerLockScreenHelper(
                     pressStartedAt = 0L
                     if (locked && unlockProgress.progress < 1f) unlockProgress.progress = 0f
                     unlockScreenButton.invalidate()
+                    if (locked) peekUnlockButton()
                     true
                 }
                 else -> locked
@@ -69,6 +71,7 @@ class PlayerLockScreenHelper(
 
     fun lockScreen() {
         locked = true
+        unlockProgress.progress = 0f
         playerView.useController = false
         orientationListener.disable()
         playerFragment.requireActivity().lockOrientation()
@@ -78,6 +81,7 @@ class PlayerLockScreenHelper(
     private fun unlockScreen() {
         if (!locked) return
         locked = false
+        unlockProgress.progress = 0f
         hideUnlockButton()
         val activity = playerFragment.requireActivity()
         if (activity.isAutoRotateOn()) {

@@ -178,6 +178,7 @@ object FamilyBadges {
     }
 
     fun reset() {
+        WatchingShareState.reset()
         me = null
         unread = 0
         pending = 0

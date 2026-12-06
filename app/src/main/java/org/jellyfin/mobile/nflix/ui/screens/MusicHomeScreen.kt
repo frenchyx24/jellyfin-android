@@ -200,7 +200,7 @@ internal fun aggregateListeningStats(items: List<Item>, now: YearMonth = YearMon
         runCatching { YearMonth.from(OffsetDateTime.parse(date)) == now }.getOrElse {
             runCatching { YearMonth.from(Instant.parse(date).atZone(ZoneId.systemDefault())) == now }.getOrDefault(false)
         }
-    }.sumOf { it.userData?.playCount?.coerceAtLeast(0) ?: 0 }
+    }.size // tracks last played this month (lifetime play counts would inflate it)
     return ListeningStats(
         artists = ranked(items.flatMap { item ->
             val count = item.userData?.playCount?.coerceAtLeast(0) ?: 0
@@ -228,7 +228,7 @@ fun MusicStatsScreen() {
             includeTypes = "Audio",
             sort = LibrarySort.Popular,
             limit = 500,
-            extra = mapOf("filters" to "IsPlayed", "fields" to "UserData", "sortBy" to "PlayCount", "sortOrder" to "Descending"),
+            extra = mapOf("filters" to "IsPlayed", "fields" to "Genres", "sortBy" to "PlayCount", "sortOrder" to "Descending"),
             force = it,
         ).items
     }
@@ -244,7 +244,7 @@ fun MusicStatsScreen() {
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatsMetric("Temps total", "%.1f h".format(stats.totalHours), Modifier.weight(1f))
-                StatsMetric("Ce mois-ci", "${stats.monthPlays} écoutes", Modifier.weight(1f))
+                StatsMetric("Ce mois-ci", if (stats.monthPlays == 1) "1 titre écouté" else "${stats.monthPlays} titres écoutés", Modifier.weight(1f))
             }
         }
         if (items == null) {

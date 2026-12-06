@@ -827,7 +827,8 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         val dates = if (summary.firstDate != null && summary.lastDate != null) {
             "\nPremière → dernière : ${summary.firstDate} → ${summary.lastDate}"
         } else ""
-        val text = "Série terminée : ${summary.seriesTitle}\n${summary.episodesWatched} épisodes vus · %.1f h regardées%s"
+        val episodeLabel = if (summary.episodesWatched == 1) "1 épisode vu" else "${summary.episodesWatched} épisodes vus"
+        val text = "Série terminée : ${summary.seriesTitle}\n$episodeLabel · %.1f h regardées%s"
             .format(summary.hoursWatched, dates)
         startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -894,7 +895,7 @@ private fun SeriesFinishedScreen(summary: SeriesCelebration, onShare: () -> Unit
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                     androidx.compose.material3.Text(
-                        "${summary.episodesWatched} épisodes vus · %.1f heures regardées".format(summary.hoursWatched),
+                        "${if (summary.episodesWatched == 1) "1 épisode vu" else "${summary.episodesWatched} épisodes vus"} · %.1f heures regardées".format(summary.hoursWatched),
                         style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
                         color = androidx.compose.ui.graphics.Color.White,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,

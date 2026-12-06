@@ -35,7 +35,7 @@ class MusicStatsTest {
         val stats = aggregateListeningStats(items, YearMonth.of(2026, 3))
 
         assertEquals(2.0, stats.totalHours, 0.001) // 900 s x 4 + 1800 s x 2
-        assertEquals(4, stats.monthPlays)
+        assertEquals(1, stats.monthPlays)
         assertEquals("Artist" to 6, stats.artists.single())
         assertEquals("Track A" to 4, stats.tracks.first())
         assertEquals("Album A" to 4, stats.albums.first())

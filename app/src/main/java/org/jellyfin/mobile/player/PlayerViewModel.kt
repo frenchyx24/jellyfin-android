@@ -30,11 +30,13 @@ import androidx.media3.exoplayer.util.EventLogger
 import io.github.peerless2012.ass.media.AssHandler
 import io.github.peerless2012.ass.media.factory.AssRenderersFactory
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -636,7 +638,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private suspend fun reportWatchingHeartbeat(source: RemoteJellyfinMediaSource, playing: Boolean) {
         if (!org.jellyfin.mobile.nflix.family.WatchingShareState.enabled || !playing) return
         val item = source.item ?: return
-        if (item.type?.name !in setOf("MOVIE", "EPISODE", "VIDEO", "TRAILER")) return
+        val type = when (item.type?.name) {
+            "EPISODE" -> "Episode"
+            "MOVIE" -> "Movie"
+            "VIDEO" -> "Video"
+            "TRAILER" -> "Trailer"
+            else -> return
+        }
         val now = android.os.SystemClock.elapsedRealtime()
         if (item.id.toString() == lastWatchingItemId && now - lastWatchingHeartbeatMs < 60_000L) return
         lastWatchingItemId = item.id.toString()
@@ -647,7 +655,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                     source.itemId.toString().replace("-", ""),
                     item.name.orEmpty(),
                     item.seriesName,
-                    item.type?.name.orEmpty(),
+                    type,
                 )
             }
         }.onFailure { Timber.w(it, "Failed to update watching status") }
@@ -657,6 +665,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         if (org.jellyfin.mobile.nflix.family.WatchingShareState.enabled) {
             CoroutineScope(Dispatchers.IO).launch { runCatching { social.stopWatching() } }
         }
+        CoroutineScope(Dispatchers.Main).launch { reportPlaybackStopNow() }
+    }
+
+    private suspend fun reportPlaybackStopNow() {
         val mediaSource = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return
         val player = playerOrNull ?: return
         val hasFinished = player.playbackState == Player.STATE_ENDED
@@ -665,34 +677,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
             else -> player.currentPosition.milliseconds.inWholeTicks
         }
 
-        // viewModelScope may already be cancelled at this point, so we need to fallback
-        CoroutineScope(Dispatchers.Main).launch {
-            try {
-                // Report stopped playback
-                withContext(Dispatchers.IO) {
-                    playStateApi.reportPlaybackStopped(
-                        PlaybackStopInfo(
-                            itemId = mediaSource.itemId,
-                            positionTicks = lastPositionTicks,
-                            playSessionId = mediaSource.playSessionId,
-                            liveStreamId = mediaSource.liveStreamId,
-                            failed = false,
-                        ),
-                    )
-                }
-
-                // Mark video as watched if playback finished
-                if (hasFinished) {
-                    withContext(Dispatchers.IO) {
-                        playStateApi.markPlayedItem(itemId = mediaSource.itemId)
-                    }
-                }
-
-                // Stop active encoding if transcoding
-                stopTranscoding(mediaSource)
-            } catch (e: ApiClientException) {
-                Timber.e(e, "Failed to report playback stop")
+        try {
+            // Report stopped playback
+            withContext(Dispatchers.IO) {
+                playStateApi.reportPlaybackStopped(
+                    PlaybackStopInfo(
+                        itemId = mediaSource.itemId,
+                        positionTicks = lastPositionTicks,
+                        playSessionId = mediaSource.playSessionId,
+                        liveStreamId = mediaSource.liveStreamId,
+                        failed = false,
+                    ),
+                )
             }
+
+            // Mark video as watched if playback finished
+            if (hasFinished) {
+                withContext(Dispatchers.IO) {
+                    playStateApi.markPlayedItem(itemId = mediaSource.itemId)
+                }
+            }
+
+            // Stop active encoding if transcoding
+            stopTranscoding(mediaSource)
+        } catch (e: ApiClientException) {
+            Timber.e(e, "Failed to report playback stop")
         }
     }
 
@@ -864,16 +873,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     private suspend fun seriesCelebrationAtEnd(player: Player): SeriesCelebration? {
+        val source = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return null
+        if (source.item?.type?.name != "EPISODE" || queueManager.hasNext()) return null
         val duration = player.duration
         if (duration <= 0L) return null
         val fraction = player.currentPosition.toDouble() / duration.toDouble()
-        return withContext(Dispatchers.IO) {
-        val source = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return@withContext null
-        val current = runCatching { jellyfinRepository.item(source.itemId.toString()) }.getOrNull() ?: return@withContext null
-        val seriesId = current.seriesId ?: return@withContext null
-        val episodes = runCatching { jellyfinRepository.episodes(seriesId) }.getOrDefault(emptyList())
-        if (!isLastEpisodeOfSeries(current, episodes, fraction)) return@withContext null
-        buildSeriesCelebration(current, episodes)
+        return withTimeoutOrNull(4_000L) {
+            withContext(Dispatchers.IO) {
+                val current = try {
+                    jellyfinRepository.item(source.itemId.toString())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    return@withContext null
+                }
+                val seriesId = current.seriesId ?: return@withContext null
+                val episodes = try {
+                    jellyfinRepository.episodes(seriesId)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (!isLastEpisodeOfSeries(current, episodes, fraction)) return@withContext null
+                buildSeriesCelebration(current, episodes)
+            }
         }
     }
 
@@ -990,12 +1014,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                     player.reportPlaybackState()
                 }
                 Player.STATE_ENDED -> {
-                    seriesCelebrationAtEnd(player)?.let {
+                    val celebration = seriesCelebrationAtEnd(player)
+                    reportPlaybackStopNow()
+                    if (org.jellyfin.mobile.nflix.family.WatchingShareState.enabled) {
+                        withContext(Dispatchers.IO) { runCatching { social.stopWatching() } }
+                    }
+                    (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.let { resumeStore.clear(it.itemId.toString()) }
+                    celebration?.let {
                         _seriesCelebration.value = it
                         return@launch
                     }
-                    reportPlaybackStop()
-                    (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.let { resumeStore.clear(it.itemId.toString()) }
                     // Nflix: an episode always chains into the next one, even when the server
                     // preference is off; the player only closes when the queue is exhausted.
                     val shouldAdvance = autoPlayNextEpisodeEnabled || queueManager.hasNext()
