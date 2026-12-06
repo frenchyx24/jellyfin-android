@@ -400,7 +400,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
                 ActionIcon(Icons.Rounded.Report, "Signaler", accent = accent) { org.jellyfin.mobile.nflix.ui.ItemMenu.report(item) }
             }
             val remoteTrailer = item.trailers.firstNotNullOfOrNull { org.jellyfin.mobile.nflix.ui.TrailerSource.youtubeId(it.url) }
-            if ((item.localTrailerCount ?: 0) > 0 || remoteTrailer != null) {
+            if (!kidBlocked && ((item.localTrailerCount ?: 0) > 0 || remoteTrailer != null)) {
                 ActionIcon(Icons.Rounded.Movie, "Bande-annonce") {
                     scope.launch {
                         // Server copy first: full quality, native player, no third-party ads.
@@ -624,7 +624,10 @@ private fun CollectionChildren(collection: Item) {
 private fun SimilarRow(item: Item) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    val similar = rememberLoad("similar", item.id) { deps.jellyfin.similar(item.id) }.value.orEmpty()
+    val loaded = rememberLoad("similar", item.id) { deps.jellyfin.similar(item.id) }.value.orEmpty()
+    val similar = if (activeKidProfile()) loaded.filter {
+        org.jellyfin.mobile.nflix.family.KidsContent.isSafe(it.officialRating, it.genres)
+    } else loaded
     if (similar.isEmpty()) return
     Column {
         org.jellyfin.mobile.nflix.ui.SectionHeader("Vous aimerez aussi")

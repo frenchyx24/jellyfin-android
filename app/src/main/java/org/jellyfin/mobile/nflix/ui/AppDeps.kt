@@ -159,8 +159,8 @@ class AppDeps(
                 val validIds = uuids.map { it.toString() }
                 val selected = ids.getOrNull(startIndex.coerceIn(0, ids.lastIndex))?.toUUIDOrNull()?.toString()
                 val castStartIndex = validIds.indexOf(selected).coerceAtLeast(0)
-                val queue = validIds.drop(castStartIndex).take(50)
-                    .map { id -> jellyfin.cachedItem(id) ?: Item(id = id, type = "Video", mediaType = "Video") }
+                val castIds = if (kid) listOf(validIds[castStartIndex]) else validIds.drop(castStartIndex).take(50)
+                val queue = castIds.map { id -> jellyfin.cachedItem(id) ?: Item(id = id, type = "Video", mediaType = "Video") }
                 if (!cast.play(queue, resumeTicks ?: 0)) Timber.w("Cast play refused")
                 return@launch
             }

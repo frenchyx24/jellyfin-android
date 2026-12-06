@@ -185,7 +185,8 @@ fun KidsCatalogScreen(home: Boolean = false, category: Int = 0) {
     val load = org.jellyfin.mobile.nflix.ui.rememberLoad("kids-catalog", reloader = reloader) { force ->
         // The kid's own rule (set by a parent) decides what the catalogue shows.
         if (activeKidId != null) {
-            runCatching { deps.social.parental(activeKidId) }.onSuccess { KidsContent.maxAge = KidsContent.ageOfRule(it.maxRating) }
+            KidsContent.activate(activeKidId)
+            runCatching { deps.social.parental(activeKidId) }.onSuccess { KidsContent.setMaxAge(activeKidId, KidsContent.ageOfRule(it.maxRating)) }
         }
         val catalog = deps.jellyfin.items(
             includeTypes = "Movie,Series",

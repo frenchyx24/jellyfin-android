@@ -129,8 +129,8 @@ private fun ParentalDialog(kid: FamilyMemberInfo, onDismiss: () -> Unit) {
             to = r.toHour.toFloat()
             limit = r.dailyLimitMinutes.toFloat()
             allowList = r.allowList
-        }
-        loaded = true
+            loaded = true
+        }.onFailure { Toasts.show("Règles actuelles indisponibles : réessayez plus tard.", ToastKind.Warning) }
     }
     AlertDialog(
         onDismissRequest = onDismiss,

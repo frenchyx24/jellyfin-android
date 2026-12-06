@@ -38,8 +38,23 @@ object KidRequestState {
 object KidsContent {
     private val genres = setOf("animation", "familial", "famille", "family", "kids", "enfants", "jeunesse")
 
-    /** Max age of the active kid profile (from its parental rules; server default 12). Compose state. */
-    var maxAge by androidx.compose.runtime.mutableIntStateOf(12)
+    /** Max age per kid user id (from its parental rules), Compose state; server default 12. */
+    private val ages = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    @Volatile private var activeUser: String = ""
+
+    /** Max age of the active kid profile. */
+    val maxAge: Int get() = ages[activeUser] ?: 12
+
+    fun setMaxAge(userId: String, age: Int) {
+        val key = userId.replace("-", "").lowercase()
+        activeUser = key
+        ages[key] = age
+    }
+
+    /** The active profile changed: forget which kid's age applies until it is loaded again. */
+    fun activate(userId: String) {
+        activeUser = userId.replace("-", "").lowercase()
+    }
 
     /** "TP"/"10"/"12"/"16"/"18" (server rule) → age; null (no limit) → 18. */
     fun ageOfRule(maxRating: String?): Int = when (maxRating) {
@@ -61,13 +76,14 @@ object RatingAge {
         if (!value.startsWith("TV-") && !value.startsWith("PG-") && !value.startsWith("NC-")) value = value.replace(Regex("^[A-Z]{2}[-:]"), "")
         value = value.trim().removePrefix("-").removePrefix("–").trim()
         when (value) {
-            "TP", "U", "G", "TV-Y", "TV-G", "ALL", "0", "TOUS PUBLICS", "PUBLIC AVERTI", "0+" -> return 0
+            "TP", "U", "G", "TV-Y", "TV-G", "ALL", "0", "TOUS PUBLICS", "0+" -> return 0
             "TV-Y7", "6", "7", "6+" -> return 6
             "PG", "TV-PG", "10", "9" -> return 10
             "PG-13", "12" -> return 12
-            "TV-14", "13", "14", "15", "R", "TV-MA", "16" -> return 16
-            "NC-17", "18", "X" -> return 18
-            "NR", "UNRATED", "NOT RATED" -> return null
+            "TV-14", "13", "14", "15", "TV-MA", "16" -> return 16
+            "R", "NC-17", "18", "X" -> return 18
+            // « Public averti » flags sensitive content in France: unknown, never all audiences.
+            "NR", "UNRATED", "NOT RATED", "PUBLIC AVERTI" -> return null
         }
         if (value.startsWith("TOUS PUBLICS")) return 0
         // "12+", and systems like "R18" / "M18": the first number is the age.
@@ -99,8 +115,9 @@ object KidProfileCache {
 
     fun record(context: Context, userId: String, isKid: Boolean) {
         val key = userId.replace("-", "").lowercase()
-        if (key.isEmpty() || known[key] == isKid) return
+        if (key.isEmpty()) return
         known[key] = isKid
+        // Always persisted (a context-less record may have filled the map first).
         context.getSharedPreferences("nflix_kid_profiles", Context.MODE_PRIVATE)
             .edit { putBoolean(key, isKid) }
     }

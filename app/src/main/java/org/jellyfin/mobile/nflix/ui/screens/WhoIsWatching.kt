@@ -148,12 +148,14 @@ private fun rememberMotion(): Boolean {
 fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val motion = rememberMotion()
     var pinFor by remember { mutableStateOf<FamilyMemberInfo?>(null) }
     var pinError by remember { mutableStateOf<String?>(null) }
     var hot by remember { mutableStateOf<String?>(null) }
     val members = me.family?.members.orEmpty()
+    val currentIsKid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, deps.api.userId) == true
 
     val title = remember { Animatable(if (motion) 0f else 1f) }
     val subtitle = remember { Animatable(if (motion) 0f else 1f) }
@@ -217,6 +219,16 @@ fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
                             when {
                                 deps.switcher.busy -> Unit
                                 isMe -> onDone()
+                                currentIsKid && member.isKid -> scope.launch {
+                                    try {
+                                        deps.switcher.switchTo(member, null)
+                                    } catch (e: FamilyException) {
+                                        Toasts.show(e.message ?: "Erreur", ToastKind.Warning)
+                                    }
+                                }
+                                currentIsKid && !member.isKid && !member.hasPin ->
+                                    Toasts.show("Demandez à un parent de déverrouiller.", ToastKind.Warning)
+                                currentIsKid && !member.isKid -> { pinError = null; pinFor = member }
                                 member.hasPin -> { pinError = null; pinFor = member }
                                 else -> scope.launch {
                                     try {

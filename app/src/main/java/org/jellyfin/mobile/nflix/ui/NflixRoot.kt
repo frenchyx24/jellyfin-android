@@ -118,9 +118,13 @@ private val tabs = listOf(
 
 internal object FamilyPickerRequest {
     var pending by mutableStateOf(false)
+    var attempts by androidx.compose.runtime.mutableIntStateOf(0)
 }
 
-internal fun requestFamilyPicker() { FamilyPickerRequest.pending = true }
+internal fun requestFamilyPicker() {
+    FamilyPickerRequest.pending = true
+    FamilyPickerRequest.attempts++
+}
 
 /** Root of the native Nflix app. */
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -255,11 +259,10 @@ private fun Screen(route: Route) {
     val deps = LocalDeps.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val kid = org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, deps.api.userId) == true
-    val blockedForKid = route == Route.Library || route == Route.Music || route == Route.Books ||
-        route == Route.Horus || route is Route.Browse || route == Route.Decades ||
-        route is Route.Saga || route is Route.CollectionSaga || route == Route.History ||
-        route == Route.MusicStats || route is Route.Person
-    if (kid && blockedForKid) {
+    val allowedForKid = route == Route.Home || route == Route.Search || route is Route.Item ||
+        route is Route.KidsCatalog || route == Route.KidRequests || route == Route.NowPlaying ||
+        route == Route.Settings || route == Route.Family
+    if (kid && !allowedForKid) {
         org.jellyfin.mobile.nflix.ui.screens.KidsHomeScreen()
         return
     }
@@ -525,10 +528,17 @@ private fun FamilyHost() {
         }
     }
     val pickerRequested = FamilyPickerRequest.pending
-    LaunchedEffect(pickerRequested) {
+    val pickerAttempts = FamilyPickerRequest.attempts
+    LaunchedEffect(pickerRequested, pickerAttempts) {
         if (pickerRequested) {
-            FamilyPickerRequest.pending = false
-            runCatching { deps.family.me() }.getOrNull()?.let { picker = it }
+            runCatching { deps.family.me() }
+                .onSuccess {
+                    FamilyPickerRequest.pending = false
+                    picker = it
+                }
+                .onFailure {
+                    org.jellyfin.mobile.nflix.ui.Toasts.show("Impossible de charger les profils. Réessayez.", org.jellyfin.mobile.nflix.ui.ToastKind.Warning)
+                }
         }
     }
     picker?.let { me -> org.jellyfin.mobile.nflix.ui.screens.WhoIsWatchingScreen(me) { picker = null } }

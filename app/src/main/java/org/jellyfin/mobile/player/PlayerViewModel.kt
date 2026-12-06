@@ -193,7 +193,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         continueWatching.confirm()
         askContinueWatching.value = false
         viewModelScope.launch {
-            if (checkNextPlaybackAllowed()) {
+            if (!queueManager.hasNext()) {
+                releasePlayer()
+            } else if (checkNextPlaybackAllowed()) {
                 if (queueManager.next()) playerOrNull?.playWhenReady = true else releasePlayer()
             }
         }
@@ -473,8 +475,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val partyId = org.jellyfin.mobile.nflix.family.PartySession.partyId ?: return
         partySyncJob = viewModelScope.launch {
             val currentId = (mediaSourceOrNull as? RemoteJellyfinMediaSource)?.itemId?.toString()
-            val party = runCatching { withContext(Dispatchers.IO) { social.party(partyId) } }.getOrNull()
-            if (party == null || !party.itemId.filterNot { it == '-' }.equals(currentId?.filterNot { it == '-' }, ignoreCase = true)) {
+            var party: org.jellyfin.mobile.nflix.family.PartyInfo? = null
+            while (party == null) {
+                repeat(3) { attempt ->
+                    if (party != null) return@repeat
+                    try {
+                        party = withContext(Dispatchers.IO) { social.party(partyId) }
+                    } catch (e: org.jellyfin.mobile.nflix.family.FamilyException) {
+                        if (e.code == 404) {
+                            org.jellyfin.mobile.nflix.family.PartySession.clear()
+                            return@launch
+                        }
+                        Timber.w(e, "Party sync fetch failed")
+                    } catch (e: Exception) {
+                        Timber.w(e, "Party sync fetch failed")
+                    }
+                    if (party == null && attempt < 2) delay(2_000)
+                }
+                if (party == null) delay(2_000)
+            }
+            if (!party!!.itemId.filterNot { it == '-' }.equals(currentId?.filterNot { it == '-' }, ignoreCase = true)) {
                 org.jellyfin.mobile.nflix.family.PartySession.clear()
                 return@launch
             }
@@ -889,13 +909,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         val userId = api.userId
         if (org.jellyfin.mobile.nflix.family.KidProfileCache.status(context, userId) != true) return true
         val verdict = withTimeoutOrNull(4_000L) {
-            val current = mediaSourceOrNull as? RemoteJellyfinMediaSource
-            val item = current?.let { jellyfinRepository.item(it.itemId.toString()) }
-            val next = item?.seriesId?.let { seriesId ->
-                jellyfinRepository.episodes(seriesId, item.seasonId)
-                    .let { episodes -> episodes.dropWhile { it.id != item.id }.drop(1).firstOrNull() }
-            } ?: return@withTimeoutOrNull null
-            social.checkPlayback(next.id, next.officialRating, 0, next.seriesId, kid = true)
+            runCatching {
+                val nextId = nextQueueItemId() ?: error("Next queue item unavailable")
+                val next = jellyfinRepository.item(nextId)
+                social.checkPlayback(next.id, next.officialRating, 0, next.seriesId, kid = true)
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                null
+            }
         }
         if (verdict?.allowed != true) {
             playerOrNull?.playWhenReady = false
@@ -904,6 +925,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         }
         return true
     }
+
+    private fun nextQueueItemId(): String? = runCatching {
+        val manager = queueManager
+        val queueField = manager.javaClass.getDeclaredField("currentQueue").apply { isAccessible = true }
+        val indexField = manager.javaClass.getDeclaredField("currentQueueIndex").apply { isAccessible = true }
+        val queue = queueField.get(manager) as? List<*> ?: return null
+        val nextIndex = (indexField.get(manager) as? Int ?: return null) + 1
+        queue.getOrNull(nextIndex)?.toString()
+    }.getOrNull()
 
     fun closeSeriesCelebration() {
         _seriesCelebration.value = null

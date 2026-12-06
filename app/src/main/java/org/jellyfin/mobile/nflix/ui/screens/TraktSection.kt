@@ -88,9 +88,13 @@ internal fun TraktSection() {
             val next = try {
                 repo.poll()
             } catch (e: FamilyException) {
-                error = e.message
-                info = info?.copy(pending = null)
-                break
+                // Only an expired / refused code ends the wait; a network blip keeps polling.
+                if (e.code == 409) {
+                    error = e.message
+                    info = info?.copy(pending = null)
+                    break
+                }
+                continue
             }
             info = next
             if (next.pending == null) break

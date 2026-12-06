@@ -19,7 +19,7 @@ class ContentWarningsTest {
     fun adultRatingsAndAccentedWordsMatch() {
         assertEquals(listOf("Déconseillé aux moins de 18 ans"), contentWarnings("R18", emptyList(), emptyList()))
         assertEquals(listOf("Déconseillé aux moins de 18 ans"), contentWarnings("NC-17", emptyList(), emptyList()))
-        assertEquals(listOf("Déconseillé aux moins de 16 ans"), contentWarnings("R", emptyList(), emptyList()))
+        assertEquals(listOf("Déconseillé aux moins de 18 ans"), contentWarnings("R", emptyList(), emptyList()))
         assertEquals(listOf("Peur", "Contenu sexuel"), contentWarnings(null, listOf("Épouvante"), listOf("nudité")))
     }
 
