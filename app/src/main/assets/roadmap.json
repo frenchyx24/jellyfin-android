@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "intro": "Tout ce qui est déjà arrivé dans Nflix (phases 1 à 4, validées) et les prochaines nouveautés (phases 5 à 7), cochées dès qu'elles sont disponibles.",
   "phases": [
     {
@@ -598,72 +598,72 @@
           "title": "Mode anti-spoiler",
           "description": "Résumés et miniatures des épisodes non vus masqués.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "saga-page",
           "title": "Fiche des sagas",
           "description": "Une page par saga avec tous les films et ma progression.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "watch-order",
           "title": "Ordre de visionnage",
           "description": "Les sagas dans le bon ordre (sortie ou chronologique).",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "decades",
           "title": "Catalogue par décennie",
           "description": "Parcourir les années 70, 80, 90…",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "content-warnings",
           "title": "Avertissements de contenu",
           "description": "Violence, peur, langage indiqués sur la fiche.",
           "category": "Catalogue",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "kids-mode",
           "title": "Mode enfant dédié",
           "description": "Interface spéciale enfants : grands visuels, sans recherche libre.",
           "category": "Enfants",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "kids-tab",
           "title": "Onglet « Pour les enfants »",
           "description": "Raccourci vers le catalogue jeunesse sur l'accueil.",
           "category": "Enfants",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "player-lock",
           "title": "Verrou enfant du lecteur",
           "description": "Bloquer l'écran pendant la lecture, déverrouillage par geste.",
           "category": "Enfants",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "kid-request",
           "title": "Demande d'autorisation",
           "description": "Un enfant demande un titre, le parent valide.",
           "category": "Enfants",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "movie-vote",
@@ -678,8 +678,8 @@
           "title": "Calendrier familial",
           "description": "Les soirées prévues de la famille dans un calendrier.",
           "category": "Famille",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "friends-feed",
@@ -694,8 +694,8 @@
           "title": "Avis entre membres",
           "description": "Un avis court visible par la famille et les amis.",
           "category": "Social",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "recommend",
@@ -710,16 +710,16 @@
           "title": "Statut « je regarde »",
           "description": "Voir qui regarde quoi en ce moment (activable).",
           "category": "Social",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "live-reactions",
           "title": "Réactions en direct",
           "description": "Émojis sur la vidéo pendant une soirée commune.",
           "category": "Social",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "trakt",
@@ -734,16 +734,16 @@
           "title": "Statistiques d'écoute",
           "description": "Artistes, morceaux et heures écoutés, par mois.",
           "category": "Musique",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "synced-lyrics",
           "title": "Paroles synchronisées",
           "description": "Mode karaoké plein écran pendant la musique.",
           "category": "Musique",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         },
         {
           "id": "grouped-notifs",
@@ -758,8 +758,8 @@
           "title": "Fin de série célébrée",
           "description": "Un écran spécial quand on termine une série, avec stats.",
           "category": "Lecture",
-          "status": "planned",
-          "version": null
+          "status": "done",
+          "version": "5.10.13"
         }
       ]
     },
