@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "intro": "Tout ce qui est déjà arrivé dans Nflix (phases 1 à 4, validées) et les prochaines nouveautés (phases 5 à 7), cochées dès qu'elles sont disponibles.",
   "phases": [
     {
@@ -664,6 +664,14 @@
           "category": "Enfants",
           "status": "done",
           "version": "5.10.13"
+        },
+        {
+          "id": "kid-age",
+          "title": "Âge de l'enfant",
+          "description": "Indiquer l'âge de chaque profil enfant : catalogue, recherche et contrôle parental s'adaptent automatiquement.",
+          "category": "Enfants",
+          "status": "planned",
+          "version": null
         },
         {
           "id": "movie-vote",

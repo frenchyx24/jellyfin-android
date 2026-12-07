@@ -16,7 +16,7 @@ class RoadmapTest {
         assertNotNull(plan)
         plan!!
         assertEquals(7, plan.phases.size)
-        assertEquals(110, plan.total)
+        assertEquals(111, plan.total)
         val ids = plan.phases.flatMap { p -> p.items.map { it.id } }
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(plan.phases.all { p -> p.items.all { it.title.isNotBlank() && it.status in setOf("planned", "in_progress", "done") } })
