@@ -40,11 +40,13 @@ class NflixMusicService : MediaSessionService(), KoinComponent {
     override fun onCreate() {
         super.onCreate()
         player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(org.jellyfin.mobile.player.FailoverLoadErrorPolicy.mediaSourceFactory(this))
             .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         player.addListener(reporter)
+        player.addListener(failoverRecovery)
         val activity = PendingIntent.getActivity(
             this, 0,
             Intent(this, MainActivity::class.java).putExtra(EXTRA_OPEN_PLAYER, true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -68,6 +70,26 @@ class NflixMusicService : MediaSessionService(), KoinComponent {
         session = null
         player.release()
         super.onDestroy()
+    }
+
+    // Server failover: network errors re-prepare the same track at the same position for 90 s
+    private var networkErrorSinceMs: Long? = null
+    private val failoverRecovery = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_READY) networkErrorSinceMs = null
+        }
+
+        override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+            if (!org.jellyfin.mobile.player.FailoverLoadErrorPolicy.isNetworkPlaybackError(error)) return
+            val now = android.os.SystemClock.elapsedRealtime()
+            val since = networkErrorSinceMs ?: now.also { networkErrorSinceMs = it }
+            if (now - since >= org.jellyfin.mobile.player.FailoverLoadErrorPolicy.SILENT_RECOVERY_WINDOW_MS) return
+            scope.launch {
+                delay(3_000L)
+                player.seekTo(player.currentPosition.coerceAtLeast(0))
+                player.prepare()
+            }
+        }
     }
 
     private val reporter = object : Player.Listener {

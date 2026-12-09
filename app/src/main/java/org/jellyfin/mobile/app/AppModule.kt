@@ -35,6 +35,7 @@ import org.jellyfin.mobile.downloads.DownloadQueue
 import org.jellyfin.mobile.downloads.DownloadsViewModel
 import org.jellyfin.mobile.downloads.FileDownloader
 import org.jellyfin.mobile.events.ActivityEventHandler
+import org.jellyfin.mobile.player.FailoverLoadErrorPolicy
 import org.jellyfin.mobile.player.deviceprofile.DeviceProfileBuilder
 import org.jellyfin.mobile.player.interaction.PlayerEvent
 import org.jellyfin.mobile.player.mediasegments.MediaSegmentRepository
@@ -165,6 +166,8 @@ val applicationModule = module {
 
         val baseDataSourceFactory = DefaultHttpDataSource.Factory().apply {
             setUserAgent(Util.getUserAgent(context, Constants.APP_INFO_NAME))
+            setConnectTimeoutMs(15_000)
+            setReadTimeoutMs(50_000)
         }
 
         val dataSourceFactory = DefaultDataSource.Factory(context, baseDataSourceFactory)
@@ -222,8 +225,10 @@ val applicationModule = module {
             val assExtractorsFactory = extractorsFactory.withAssMkvSupport(assSubtitleParserFactory, assHandler)
             DefaultMediaSourceFactory(get<CacheDataSource.Factory>(), assExtractorsFactory)
                 .setSubtitleParserFactory(assSubtitleParserFactory)
+                .setLoadErrorHandlingPolicy(FailoverLoadErrorPolicy())
         } else {
             DefaultMediaSourceFactory(get<CacheDataSource.Factory>(), extractorsFactory)
+                .setLoadErrorHandlingPolicy(FailoverLoadErrorPolicy())
         }
     }
 

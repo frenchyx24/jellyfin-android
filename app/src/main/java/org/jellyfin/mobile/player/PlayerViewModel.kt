@@ -148,6 +148,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private var skipMediaSegmentUpdateJob: Job? = null
     private var fallbackRetryJob: Job? = null
 
+    // Server failover: network errors are recovered silently (same media, same position) for 90 s
+    private var networkRecoveryJob: Job? = null
+    private var networkErrorSinceMs: Long? = null
+    private var networkRecoveryCount = 0
+
     /**
      * Returns the current ExoPlayer instance or null
      */
@@ -627,17 +632,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         // viewModelScope may already be cancelled at this point, so we need to fallback
         CoroutineScope(Dispatchers.Main).launch {
             try {
-                // Report stopped playback
+                // Report stopped playback. Idempotent: retried during a server failover (3 tries
+                // over ~60 s) so the resume position is never lost.
                 withContext(Dispatchers.IO) {
-                    playStateApi.reportPlaybackStopped(
-                        PlaybackStopInfo(
-                            itemId = mediaSource.itemId,
-                            positionTicks = lastPositionTicks,
-                            playSessionId = mediaSource.playSessionId,
-                            liveStreamId = mediaSource.liveStreamId,
-                            failed = false,
-                        ),
-                    )
+                    var attempt = 0
+                    while (true) {
+                        try {
+                            playStateApi.reportPlaybackStopped(
+                                PlaybackStopInfo(
+                                    itemId = mediaSource.itemId,
+                                    positionTicks = lastPositionTicks,
+                                    playSessionId = mediaSource.playSessionId,
+                                    liveStreamId = mediaSource.liveStreamId,
+                                    failed = false,
+                                ),
+                            )
+                            break
+                        } catch (e: ApiClientException) {
+                            if (++attempt >= 3) throw e
+                            kotlinx.coroutines.delay(if (attempt == 1) 20_000L else 40_000L)
+                        }
+                    }
                 }
 
                 // Mark video as watched if playback finished
@@ -891,6 +906,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
         // Initialise various components
         if (playbackState == Player.STATE_READY) {
+            networkErrorSinceMs = null
+            networkRecoveryCount = 0
             if (!initialTracksSelected.getAndSet(true)) {
                 trackSelectionHelper.selectInitialTracks()
             }
@@ -964,6 +981,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
             fallbackPreferExtensionRenderers = true
             setupPlayer()
             queueManager.tryRestartPlayback()
+        } else if (FailoverLoadErrorPolicy.isNetworkPlaybackError(error) && recoverSilently()) {
+            Timber.w(error, "Network playback error, re-preparing at the same position (server failover?)")
         } else {
             Timber.w(error, "Playback error, attempting fallback")
             val startPosition = (playerOrNull?.currentPosition ?: 0L).milliseconds
@@ -975,6 +994,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                 }
             }
         }
+    }
+
+    /** Re-prepares the same media at the same position; false once the 90 s window is over. */
+    private fun recoverSilently(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val since = networkErrorSinceMs ?: now.also { networkErrorSinceMs = it }
+        if (now - since >= FailoverLoadErrorPolicy.SILENT_RECOVERY_WINDOW_MS) return false
+        networkRecoveryCount++
+        networkRecoveryJob?.cancel()
+        networkRecoveryJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(if (networkRecoveryCount == 1) 2_000L else 4_000L)
+            val player = playerOrNull as? androidx.media3.exoplayer.ExoPlayer ?: return@launch
+            player.seekTo(player.currentPosition.coerceAtLeast(0))
+            player.prepare()
+        }
+        return true
     }
 
     fun cancelFallbackRetry() {
