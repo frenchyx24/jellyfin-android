@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,12 +32,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenuItem
@@ -98,6 +102,9 @@ fun LibraryScreen() {
     VideoHomeScreen()
 }
 
+/** Browse target of the « Ma liste » row: favorites + watchlist, not a library view. */
+const val MY_LIST = "mylist"
+
 @Composable
 fun BrowseScreen(route: Route.Browse) {
     val navigator = LocalNavigator.current
@@ -106,7 +113,52 @@ fun BrowseScreen(route: Route.Browse) {
             IconButton(onClick = { navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
             Text(route.genre ?: route.title, style = MaterialTheme.typography.headlineSmall)
         }
-        BrowseGrid(viewId = route.viewId.takeIf { it != "all" }, types = route.types, key = route.key, genre = route.genre, studioId = route.studioId)
+        if (route.viewId == MY_LIST) MyListGrid()
+        else BrowseGrid(viewId = route.viewId.takeIf { it != "all" }, types = route.types, key = route.key, genre = route.genre, studioId = route.studioId)
+    }
+}
+
+/** « Ma liste »: favorites + Jellyfin Enhanced watchlist (until 5.10.16 « Tout voir » showed the whole catalogue). */
+@Composable
+private fun MyListGrid() {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    val userData by deps.jellyfin.userDataChanges.collectAsState()
+    var items by remember { mutableStateOf<List<Item>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(attempt) {
+        error = null
+        runCatching { deps.jellyfin.myList(limit = 300, force = true) }
+            .onSuccess { items = it }
+            .onFailure { if (items == null) error = it.message ?: "Impossible de charger Ma liste." }
+    }
+    // A title removed from the list disappears at once.
+    val shown = items?.filter { (userData[it.id] ?: it.userData)?.inMyList != false }
+    when {
+        error != null && shown == null -> Column(Modifier.fillMaxSize().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Text(error ?: "", color = Nflix.Muted)
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { attempt++ }) { Text("Réessayer") }
+        }
+        shown == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nflix.Red) }
+        shown.isEmpty() -> EmptyState(Icons.Rounded.Add, "Votre liste est vide", "Ajoutez des films et des séries à Ma liste pour les retrouver ici.")
+        else -> LazyVerticalGrid(
+            columns = GridCells.Adaptive(108.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ContentBottomPadding),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
+                Text("${shown.size} titres", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+            }
+            items(shown, key = { it.id }, contentType = { "poster" }) { item ->
+                val merged = userData[item.id]?.let { item.copy(userData = it) } ?: item
+                val origin = "mylist/${item.id}"
+                PosterCard(item = merged, imageUrl = deps.jellyfin.primary(merged, 300), origin = origin, onClick = { navigator.open(Route.Item(merged.id, origin)) })
+            }
+        }
     }
 }
 

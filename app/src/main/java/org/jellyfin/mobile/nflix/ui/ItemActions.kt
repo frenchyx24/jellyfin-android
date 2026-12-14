@@ -174,7 +174,8 @@ fun ItemMenuHost() {
             title = item.seriesName ?: item.name
             subtitle = listOfNotNull(if (item.seriesName != null) item.name else null, item.albumArtist, item.year?.toString()).joinToString(" · ").ifBlank { null }
             image = deps.jellyfin.primary(item, 200)
-            val favorite = item.userData?.favorite == true
+            val music0 = item.type in setOf("Audio", "MusicAlbum", "MusicArtist")
+            val favorite = if (music0) item.userData?.favorite == true else item.userData?.inMyList == true
             val played = item.userData?.played == true
             val resumable = (item.userData?.positionTicks ?: 0) > 0 && !played
             val music = item.type in setOf("Audio", "MusicAlbum", "MusicArtist")
@@ -208,7 +209,10 @@ fun ItemMenuHost() {
                                 favorite -> "Retirer de Ma liste"
                                 else -> "Ajouter à Ma liste"
                             },
-                        ) { deps.jellyfin.setFavorite(item, !favorite); ItemMenu.message = if (favorite) "Retiré" else "Ajouté" },
+                        ) {
+                            if (music0) deps.jellyfin.setFavorite(item, !favorite) else deps.jellyfin.setInMyList(item, !favorite)
+                            ItemMenu.message = if (favorite) "Retiré" else "Ajouté"
+                        },
                     )
                 }
                 if (item.type in setOf("Audio", "MusicAlbum")) {

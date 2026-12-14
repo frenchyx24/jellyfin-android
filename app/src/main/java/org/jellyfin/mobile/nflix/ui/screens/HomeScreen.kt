@@ -330,7 +330,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
             jellyfin.items(includeTypes = "Movie,Series", sort = LibrarySort.Rating, limit = 40, extra = mapOf("minCommunityRating" to 6.5), force = force).items
         }.getOrDefault(emptyList())
     }
-    val favorites = async { runCatching { jellyfin.items(includeTypes = "Movie,Series", filter = LibraryFilter.Favorites, limit = 30, force = force).items }.getOrDefault(emptyList()) }
+    val favorites = async { runCatching { jellyfin.myList(limit = 30, force = force) }.getOrDefault(emptyList()) }
     val requests = async { runCatching { deps.horus.myRequests(force).take(15) }.getOrDefault(emptyList()) }
     val upcoming = async { runCatching { deps.horus.upcoming(HorusType.Movie).results.filter { it.backdrop != null }.take(15) }.getOrDefault(emptyList()) }
     val trending = async { runCatching { deps.horus.trendingAll().results.take(20) }.getOrDefault(emptyList()) }
@@ -362,7 +362,9 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
 
     fun HomeRow.orCached(): HomeRow = if (items.isEmpty()) cachedRows[key] ?: this else this
     fun cachedRow(key: String, title: String, style: RowStyle = RowStyle.Poster, viewId: String? = null, types: String? = null) =
-        cachedRows[key] ?: HomeRow(key, title, emptyList(), style, viewId, types)
+        // The cached row keeps its items but takes the current target (an older cache of « Ma liste »
+        // pointed at the whole catalogue).
+        cachedRows[key]?.copy(viewId = viewId, types = types) ?: HomeRow(key, title, emptyList(), style, viewId, types)
 
     // Stage 1: core rows, each bounded, so the top of the screen fills in fast.
     val resumeItems = resume.within(CORE_TIMEOUT_MS)
@@ -410,8 +412,8 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
     // Top 10: highest community rating among movies and series, unrated titles excluded.
     rows += topRated.within(ROW_TIMEOUT_MS)?.let { HomeRow("top", "Top 10 des mieux notés", it.filter { t -> (t.communityRating ?: 0.0) > 0 }.take(10), RowStyle.Top10) }
         ?: cachedRow("top", "Top 10 des mieux notés", RowStyle.Top10)
-    rows += favorites.within(ROW_TIMEOUT_MS)?.let { HomeRow("favorites", "Ma liste", it, viewId = "all", types = "Movie,Series") }
-        ?: cachedRow("favorites", "Ma liste", viewId = "all", types = "Movie,Series")
+    rows += favorites.within(ROW_TIMEOUT_MS)?.let { HomeRow("favorites", "Ma liste", it, viewId = MY_LIST, types = "Movie,Series") }
+        ?: cachedRow("favorites", "Ma liste", viewId = MY_LIST, types = "Movie,Series")
     rows += sectionRows.within(ROW_TIMEOUT_MS)?.map { it.orCached() } ?: cached?.rows.orEmpty().filter { it.key.startsWith("section-") }
     rows += latestRows.within(ROW_TIMEOUT_MS)?.map { it.orCached() } ?: cached?.rows.orEmpty().filter { it.key.startsWith("latest-") }
 
@@ -513,9 +515,9 @@ private fun Hero(items: List<Item>) {
             }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val favorite = merged.userData?.favorite == true
+                val favorite = merged.userData?.inMyList == true
                 HeroIconAction(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste") {
-                    scope.launch { deps.jellyfin.setFavorite(merged, !favorite) }
+                    scope.launch { deps.jellyfin.setInMyList(merged, !favorite) }
                 }
                 Spacer(Modifier.width(22.dp))
                 val playLabel = if (merged.progress > 0f) "Reprendre" else "Lecture"

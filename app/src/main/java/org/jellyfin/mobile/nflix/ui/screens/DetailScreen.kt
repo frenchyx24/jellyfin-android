@@ -334,8 +334,8 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             CastButton(deps.cast, tint = accent, onOpenRemote = { castRemote = true })
-            val favorite = data?.favorite == true
-            ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setFavorite(item, !favorite) } }
+            val favorite = data?.inMyList == true
+            ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setInMyList(item, !favorite) } }
             if (item.type == "Series") FollowBell(item.id, item.name)
             if (!item.isBook) {
                 val played = data?.played == true

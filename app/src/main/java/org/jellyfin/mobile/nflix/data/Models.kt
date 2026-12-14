@@ -19,10 +19,15 @@ data class UserData(
     @SerialName("PlaybackPositionTicks") val positionTicks: Long = 0,
     @SerialName("Played") val played: Boolean = false,
     @SerialName("IsFavorite") val favorite: Boolean = false,
+    /** Jellyfin Enhanced watchlist (also filled by the Seerr → Jellyfin watchlist sync). */
+    @SerialName("Likes") val likes: Boolean? = null,
     @SerialName("UnplayedItemCount") val unplayed: Int? = null,
     @SerialName("LastPlayedDate") val lastPlayedDate: String? = null,
     @SerialName("PlayCount") val playCount: Int = 0,
-)
+) {
+    /** « Ma liste » = favorites + watchlist, the same rule in every Nflix app. */
+    val inMyList: Boolean get() = favorite || likes == true
+}
 
 @Immutable
 @Serializable
@@ -76,6 +81,7 @@ data class Item(
     @SerialName("Taglines") val taglines: List<String> = emptyList(),
     @SerialName("ProductionYear") val year: Int? = null,
     @SerialName("PremiereDate") val premiereDate: String? = null,
+    @SerialName("DateCreated") val dateCreated: String? = null,
     @SerialName("EndDate") val endDate: String? = null,
     @SerialName("CommunityRating") val communityRating: Double? = null,
     @SerialName("CriticRating") val criticRating: Double? = null,

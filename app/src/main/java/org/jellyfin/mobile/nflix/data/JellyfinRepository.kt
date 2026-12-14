@@ -38,7 +38,7 @@ class JellyfinRepository(private val api: NflixApi) {
     private val listFields = listOf(
         "PrimaryImageAspectRatio", "Overview", "Genres", "ProductionYear", "CommunityRating", "OfficialRating",
         "ParentId", "ChildCount", "MediaSourceCount", "RemoteTrailers", "Taglines",
-        "Studios", "Tags", "ProductionLocations", "OriginalTitle",
+        "Studios", "Tags", "ProductionLocations", "OriginalTitle", "DateCreated",
     )
     private val detailFields = listFields + listOf("People", "Studios", "MediaSources", "MediaStreams", "ProviderIds", "Path", "CriticRating", "LocalTrailerCount", "DateCreated")
     private val imageTypes = "Primary,Backdrop,Logo,Thumb,Banner"
@@ -220,6 +220,28 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun lyrics(itemId: String): Lyrics? = runCatching { api.get("Audio/$itemId/Lyrics", Lyrics.serializer()) }.getOrNull()
 
     fun effectiveUserData(item: Item): UserData? = _userDataChanges.value[item.id] ?: item.userData
+
+    /**
+     * Films and series of « Ma liste » (favorites + Jellyfin Enhanced watchlist), newest first. Two
+     * queries: Jellyfin's IsFavoriteOrLikes filter only returns favorites (12.4, 2026-12-14).
+     */
+    suspend fun myList(limit: Int = 300, force: Boolean = false): List<Item> = coroutineScope {
+        val fav = async { items(includeTypes = "Movie,Series", filter = LibraryFilter.Favorites, limit = limit, force = force).items }
+        val liked = async { items(includeTypes = "Movie,Series", limit = limit, extra = mapOf("filters" to "Likes"), force = force).items }
+        (fav.await() + liked.await()).distinctBy { it.id }.sortedByDescending { it.dateCreated ?: "" }.take(limit)
+    }
+
+    /** Adding puts the title in the favorites; removing clears the favorite and the watchlist mark. */
+    suspend fun setInMyList(item: Item, on: Boolean) {
+        if (on) return setFavorite(item, true)
+        val current = effectiveUserData(item) ?: UserData()
+        _userDataChanges.update { it + (item.id to current.copy(favorite = false, likes = null)) }
+        runCatching {
+            if (current.favorite || item.userData == null) api.send("DELETE", "UserFavoriteItems/${item.id}", mapOf("userId" to api.userId))
+            if (current.likes == true || item.userData == null) api.send("DELETE", "UserItems/${item.id}/Rating", mapOf("userId" to api.userId))
+        }.onFailure { _userDataChanges.update { map -> map + (item.id to current) } }
+        pageCache.invalidate()
+    }
 
     suspend fun setFavorite(item: Item, favorite: Boolean) {
         val current = effectiveUserData(item) ?: UserData()
