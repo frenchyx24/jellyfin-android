@@ -131,6 +131,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     // Media Segments Ask to Skip
     private var askToSkipMediaSegments: List<MediaSegmentDto> = emptyList()
 
+    private val _streamLimit = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Emits when a restart was refused because every screen of the account is in use. */
+    val streamLimit: kotlinx.coroutines.flow.SharedFlow<Unit> = _streamLimit
+
+    fun notifyStreamLimit() {
+        _streamLimit.tryEmit(Unit)
+    }
+
     private val _error = MutableLiveData<String>()
     val error: LiveData<String> = _error
 

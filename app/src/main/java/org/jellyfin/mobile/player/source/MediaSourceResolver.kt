@@ -62,6 +62,9 @@ class MediaSourceResolver(private val apiClient: ApiClient) {
                 ).content
             }
 
+            if (response.errorCode == org.jellyfin.sdk.model.api.PlaybackErrorCode.RATE_LIMIT_EXCEEDED) {
+                return Result.failure(PlayerException.StreamLimit())
+            }
             playSessionId = response.playSessionId ?: return Result.failure(PlayerException.UnsupportedContent())
 
             response.mediaSources.let { sources ->

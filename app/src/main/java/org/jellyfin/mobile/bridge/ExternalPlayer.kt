@@ -110,6 +110,7 @@ class ExternalPlayer(
                     is PlayerException.InvalidPlayOptions -> context.toast(R.string.player_error_invalid_play_options)
                     is PlayerException.NetworkFailure -> context.toast(R.string.player_error_network_failure)
                     is PlayerException.UnsupportedContent -> context.toast(R.string.player_error_unsupported_content)
+                    is PlayerException.StreamLimit -> context.toast("Tous les écrans de votre abonnement sont déjà utilisés. Arrêtez une autre lecture pour regarder ici.")
                     null -> throw error // Unknown error, rethrow from here
                 }
             }

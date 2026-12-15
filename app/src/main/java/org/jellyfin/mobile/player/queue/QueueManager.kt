@@ -245,7 +245,7 @@ class QueueManager(
         // retry 1 anyway, so no special-casing needed in the startRemotePlayback call.
         if (currentMediaSource.playMethod == PlayMethod.TRANSCODE && playbackRetries > 1) return false
 
-        return startRemotePlayback(
+        val result = startRemotePlayback(
             itemId = currentMediaSource.itemId,
             mediaSourceId = currentMediaSource.id,
             maxStreamingBitrate = currentMediaSource.maxStreamingBitrate,
@@ -255,7 +255,13 @@ class QueueManager(
             playWhenReady = true,
             enableDirectPlay = if (playbackRetries > 1) false else null,
             enableDirectStream = if (playbackRetries > 2) false else null,
-        ) == null
+        )
+        // Stopped from another screen (stream 403), and the account has no screen left: show the screens.
+        if (result is PlayerException.StreamLimit) {
+            viewModel.notifyStreamLimit()
+            return true
+        }
+        return result == null
     }
 
     /**

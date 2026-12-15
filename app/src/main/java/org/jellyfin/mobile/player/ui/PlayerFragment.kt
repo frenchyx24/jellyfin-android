@@ -161,6 +161,11 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
         }
 
         // Handle fragment arguments, extract playback options and start playback
+        startQueue()
+        lifecycleScope.launch { viewModel.streamLimit.collect { showStreamLimit() } }
+    }
+
+    private fun startQueue() {
         lifecycleScope.launch {
             val context = requireContext()
             val playOptions = requireArguments().getParcelableCompat<PlayOptions>(Constants.EXTRA_MEDIA_PLAY_OPTIONS)
@@ -173,8 +178,30 @@ class PlayerFragment : Fragment(), BackPressInterceptor {
                 is PlayerException.InvalidPlayOptions -> context.toast(R.string.player_error_invalid_play_options)
                 is PlayerException.NetworkFailure -> context.toast(R.string.player_error_network_failure)
                 is PlayerException.UnsupportedContent -> context.toast(R.string.player_error_unsupported_content)
+                is PlayerException.StreamLimit -> showStreamLimit()
                 null -> Unit // success
             }
+        }
+    }
+
+    private var streamLimitDialog: android.app.Dialog? = null
+
+    /** « Trop d'écrans en même temps »: screens of the account, stop one then start again here; Annuler leaves. */
+    private fun showStreamLimit() {
+        if (streamLimitDialog?.isShowing == true) return
+        lifecycleScope.launch {
+            val api = org.koin.java.KoinJavaComponent.get<org.jellyfin.mobile.nflix.data.NflixApi>(org.jellyfin.mobile.nflix.data.NflixApi::class.java)
+            val limit = runCatching { org.jellyfin.mobile.nflix.data.StreamLimits.current(api) }.getOrNull()
+            if (!isAdded) return@launch
+            streamLimitDialog = StreamLimitDialog.show(requireContext(), limit, onStop = { sessionId, done ->
+                lifecycleScope.launch {
+                    val stopped = runCatching { org.jellyfin.mobile.nflix.data.StreamLimits.stop(api, sessionId) }.isSuccess
+                    done(stopped)
+                    if (stopped) {
+                        if (viewModel.queueManager.getCurrentMediaSourceOrNull() != null) viewModel.queueManager.tryRestartPlayback() else startQueue()
+                    }
+                }
+            }, onCancel = { if (isAdded) parentFragmentManager.popBackStack() })
         }
     }
 
