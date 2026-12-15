@@ -96,23 +96,23 @@ internal fun ChallengesTab(hub: AchievementHub, config: AchievementPublicConfig,
             val upcoming = list.filter { it.status == "upcoming" }
             val ended = list.filter { it.status == "ended" }
             item("ch-title") { SectionTitle("Défis du moment", if (running.isEmpty()) "Aucun défi en cours" else "${running.size} en cours · progression comptée depuis le début") }
-            itemsIndexed(running, key = { _, c -> "run-${c.id}" }) { i, c -> ChallengeCard(c, Modifier.achievementAppear(i)) { openBoard = c } }
+            itemsIndexed(running, key = { i, c -> "run-$i-${c.id}" }) { i, c -> ChallengeCard(c, Modifier.achievementAppear(i)) { openBoard = c } }
             if (upcoming.isNotEmpty()) {
                 item("up-title") { SectionTitle("Bientôt", "Les prochains défis") }
-                items(upcoming, key = { "up-${it.id}" }) { c -> ChallengeCard(c, Modifier) { openBoard = c } }
+                itemsIndexed(upcoming, key = { i, c -> "up-$i-${c.id}" }) { _, c -> ChallengeCard(c, Modifier) { openBoard = c } }
             }
             if (ended.isNotEmpty()) {
                 item("end-title") { SectionTitle("Terminés", "Les 30 derniers jours") }
-                items(ended, key = { "end-${it.id}" }) { c -> ChallengeCard(c, Modifier) { openBoard = c } }
+                itemsIndexed(ended, key = { i, c -> "end-$i-${c.id}" }) { _, c -> ChallengeCard(c, Modifier) { openBoard = c } }
             }
         }
         quests.value?.let { board ->
             item("q-daily") { QuestHeader("Quêtes du jour", board.dailyRerolls, busy) { run { hub.reroll(weekly = false) } } }
             if (board.daily.isEmpty()) item("q-d-empty") { EmptyLine("Aucune quête aujourd'hui.") }
-            itemsIndexed(board.daily, key = { _, q -> "qd-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
+            itemsIndexed(board.daily, key = { i, q -> "qd-$i-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
             item("q-weekly") { QuestHeader("Quêtes de la semaine", board.weeklyRerolls, busy) { run { hub.reroll(weekly = true) } } }
             if (board.weekly.isEmpty()) item("q-w-empty") { EmptyLine("Aucune quête cette semaine.") }
-            itemsIndexed(board.weekly, key = { _, q -> "qw-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
+            itemsIndexed(board.weekly, key = { i, q -> "qw-$i-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
         }
         item("season") { SeasonPassSection(hub, revision, onOpenSeasonPass) }
         loadingState(challenges) { reloader.reload() }

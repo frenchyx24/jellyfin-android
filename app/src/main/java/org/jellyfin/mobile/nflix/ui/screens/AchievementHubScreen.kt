@@ -211,10 +211,10 @@ private fun QuestsTab(hub: AchievementHub) {
         if (board != null) {
             item("daily") { QuestHeader("Quêtes du jour", board.dailyRerolls, busy) { run { hub.reroll(weekly = false) } } }
             if (board.daily.isEmpty()) item("d-empty") { EmptyLine("Aucune quête aujourd'hui.") }
-            itemsIndexed(board.daily, key = { _, q -> "d-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
+            itemsIndexed(board.daily, key = { i, q -> "d-$i-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
             item("weekly") { QuestHeader("Quêtes de la semaine", board.weeklyRerolls, busy) { run { hub.reroll(weekly = true) } } }
             if (board.weekly.isEmpty()) item("w-empty") { EmptyLine("Aucune quête cette semaine.") }
-            itemsIndexed(board.weekly, key = { _, q -> "w-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
+            itemsIndexed(board.weekly, key = { i, q -> "w-$i-${q.id}" }) { i, q -> QuestCard(q, Modifier.achievementAppear(i)) }
             item("note") { EmptyLine("Chaque quête terminée crédite votre banque de score, à dépenser dans la boutique.") }
         }
         loadingState(load) { reloader.reload() }
