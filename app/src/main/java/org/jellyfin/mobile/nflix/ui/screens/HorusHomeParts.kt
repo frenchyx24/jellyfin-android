@@ -47,7 +47,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -294,7 +294,7 @@ private fun HorusRatingPill(rating: Double, modifier: Modifier = Modifier) {
     ) {
         Icon(Icons.Rounded.Star, null, tint = Nflix.Warning, modifier = Modifier.size(10.dp))
         Spacer(Modifier.width(2.dp))
-        Text(String.format(Locale.FRANCE, "%.1f", rating), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        Text(String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", rating), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -323,7 +323,7 @@ internal fun HorusPosterCard(media: HorusMedia, shared: Boolean, onClick: () -> 
     }
 }
 
-private val horusReleaseFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)
+private val horusReleaseFormat = DateTimeFormatter.ofPattern("d MMMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 /** Upcoming release: wide backdrop card with its date block. */
 @Composable
@@ -341,7 +341,7 @@ internal fun HorusUpcomingCard(media: HorusMedia, onClick: () -> Unit, width: Dp
                 ) {
                     Text(release.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White)
                     Text(
-                        release.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.FRENCH).uppercase(Locale.FRENCH),
+                        release.month.getDisplayName(java.time.format.TextStyle.SHORT, org.jellyfin.mobile.nflix.i18n.I18n.locale).uppercase(org.jellyfin.mobile.nflix.i18n.I18n.locale),
                         style = MaterialTheme.typography.labelSmall, color = Color.White,
                     )
                 }
@@ -534,7 +534,7 @@ internal fun HorusHero(
                         media.rating?.takeIf { it > 0 }?.let {
                             Icon(Icons.Rounded.Star, null, tint = Nflix.Warning, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text(String.format(Locale.FRANCE, "%.1f", it), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", it), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             Text("  •  ", style = MaterialTheme.typography.labelMedium, color = Nflix.Red)
                         }
                         Text(

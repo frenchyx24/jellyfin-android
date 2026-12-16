@@ -23,6 +23,8 @@ class JellyfinApplication : Application() {
 
         // Keep the last uncaught exception on disk so a crash leaves a trace.
         CrashLog.install(this)
+        // Display language (Paramètres › Langue) before any screen or notification is built.
+        org.jellyfin.mobile.nflix.i18n.I18n.init(this)
         org.jellyfin.mobile.nflix.playback.PlaybackPrefs.init(this)
         org.jellyfin.mobile.nflix.perf.PerfWatch.startAnrWatch(this)
 

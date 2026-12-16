@@ -47,7 +47,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -629,7 +629,7 @@ private fun AdminChallengesV2(hub: AchievementHub) {
     }
 }
 
-private val ShortDate = java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.FRANCE)
+private val ShortDate = java.time.format.DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -738,4 +738,4 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
     }
 }
 
-private val LongDate = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH'h'mm", java.util.Locale.FRANCE)
+private val LongDate = java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM '" + org.jellyfin.mobile.nflix.i18n.I18n.at + "' HH'h'mm", org.jellyfin.mobile.nflix.i18n.I18n.locale)

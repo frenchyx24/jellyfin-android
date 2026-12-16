@@ -59,7 +59,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -423,7 +423,7 @@ fun AdminDistributorEditScreen(id: String?) {
                                 is PendingLogo.Giphy -> NImage(logo.candidate.previewUrl, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, placeholderIcon = null, background = Color.Transparent)
                                 is PendingLogo.Upload -> androidx.compose.foundation.Image(logo.preview.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                                 is PendingLogo.Media -> Text(
-                                    "${org.jellyfin.mobile.nflix.data.LogoMedia.label(logo.kind)} prête · ${String.format(java.util.Locale.FRANCE, "%.1f", logo.bytes.size / 1048576f)} Mo\nAperçu animé après l'enregistrement",
+                                    "${org.jellyfin.mobile.nflix.data.LogoMedia.label(logo.kind)} prête · ${String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", logo.bytes.size / 1048576f)} Mo\nAperçu animé après l'enregistrement",
                                     style = MaterialTheme.typography.labelMedium, color = if (lightPlate) Color.Black else Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 )
                                 null -> original?.let { DistributorLogo(it.copy(lightPlate = lightPlate), Modifier.fillMaxSize(), height = 52.dp) }

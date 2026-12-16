@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,7 +70,7 @@ fun SeasonalCalendarScreen() {
             months.forEach { (month, list) ->
                 item(key = "month-$month") {
                     Text(
-                        month.getDisplayName(java.time.format.TextStyle.FULL, Locale.FRANCE).replaceFirstChar { it.uppercase() },
+                        month.getDisplayName(java.time.format.TextStyle.FULL, org.jellyfin.mobile.nflix.i18n.I18n.locale).replaceFirstChar { it.uppercase() },
                         color = NflixSeason.theme.accent, fontSize = 12.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(start = 6.dp, top = 12.dp),
                     )
@@ -138,11 +138,11 @@ fun SeasonalCalendarScreen() {
     }
 }
 
-private val dayMonth = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRANCE)
+private val dayMonth = DateTimeFormatter.ofPattern("d MMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 private fun range(entry: AgendaEntry): String = when {
     entry.start == entry.end -> dayMonth.format(entry.start)
-    entry.start.year == entry.end.year -> "${DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE).format(entry.start)} – ${dayMonth.format(entry.end)}"
+    entry.start.year == entry.end.year -> "${DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale).format(entry.start)} – ${dayMonth.format(entry.end)}"
     else -> "${dayMonth.format(entry.start)} – ${dayMonth.format(entry.end)}"
 }
 

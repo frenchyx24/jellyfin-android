@@ -51,7 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -372,7 +372,7 @@ internal fun ReaderSettingsSheet(prefs: ReaderPrefs, onPrefs: (ReaderPrefs) -> U
             }
             Stepper("Taille du texte", "${prefs.size} %", { update(prefs.copy(size = (prefs.size - 10).coerceAtLeast(70))) }, { update(prefs.copy(size = (prefs.size + 10).coerceAtMost(220))) })
             Stepper(
-                "Interligne", String.format(Locale.FRANCE, "%.1f", prefs.lineHeight),
+                "Interligne", String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", prefs.lineHeight),
                 { update(prefs.copy(lineHeight = (prefs.lineHeight - 0.1f).coerceAtLeast(1.2f))) },
                 { update(prefs.copy(lineHeight = (prefs.lineHeight + 0.1f).coerceAtMost(2.2f))) },
             )

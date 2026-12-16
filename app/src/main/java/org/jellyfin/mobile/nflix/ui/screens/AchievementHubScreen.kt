@@ -51,7 +51,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -892,4 +892,4 @@ internal fun ConfirmDialog(title: String, text: String, confirm: String, onDismi
 private typealias FeatureConfig = org.jellyfin.mobile.nflix.data.FeatureConfig
 
 @Suppress("unused")
-private fun percent(value: Double) = String.format(Locale.FRANCE, "%.0f %%", value)
+private fun percent(value: Double) = String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %%", value)

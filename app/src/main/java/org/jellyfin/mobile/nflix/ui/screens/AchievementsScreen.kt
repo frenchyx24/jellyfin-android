@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -569,7 +570,7 @@ private fun BadgeTile(badge: AchievementBadge, membersPercent: Double?, equipped
         Spacer(Modifier.height(8.dp))
         if (badge.unlocked) {
             Text(
-                listOfNotNull(label, membersPercent?.let { String.format(Locale.FRANCE, "%.0f %% des membres", it) }).joinToString(" · "),
+                listOfNotNull(label, membersPercent?.let { String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %% des membres", it) }).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         } else if (badge.targetValue > 0) {
@@ -661,7 +662,7 @@ private fun StreakAndSeason(extra: NflixAchievements) {
 
 /** EndsAt is the first instant after the event: show the previous day. */
 private fun seasonEnd(value: String): String? = runCatching {
-    OffsetDateTime.parse(value).minusDays(1).format(DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE))
+    OffsetDateTime.parse(value).minusDays(1).format(DateTimeFormatter.ofPattern("d MMMM", org.jellyfin.mobile.nflix.i18n.I18n.locale))
 }.getOrNull()
 
 @Composable
@@ -717,7 +718,7 @@ private fun RecentBadgeCard(badge: AchievementBadge, fresh: Boolean, modifier: M
         Text(badge.rarityLabel ?: rarityName(badge.rarity), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
         badge.unlockedAt?.let { at ->
             Text(
-                runCatching { OffsetDateTime.parse(at).format(DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)) }.getOrDefault(""),
+                runCatching { OffsetDateTime.parse(at).format(DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)) }.getOrDefault(""),
                 style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1,
             )
         }
@@ -734,7 +735,7 @@ internal fun rarityColor(value: String): Color = when (value) {
 }
 
 internal fun tierColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(Nflix.Red)
-internal fun achievementDate(value: String): String = runCatching { OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRANCE)) }.getOrDefault(value)
+internal fun achievementDate(value: String): String = runCatching { OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("d MMMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale)) }.getOrDefault(value)
 internal fun achievementError(error: Exception): String = when (error) {
     is AchievementPluginMissingException -> error.message.orEmpty()
     is NflixHttpException -> when (error.code) {

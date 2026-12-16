@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -102,7 +102,7 @@ data class NflixSeasonTheme(
     fun periodIn(year: Int): String {
         val event = event ?: return period
         val window = FrenchCalendar.window(event, year)
-        val short = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
+        val short = DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)
         return if (window.start == window.end) short.format(window.start) else "${short.format(window.start)} – ${short.format(window.end)}"
     }
 

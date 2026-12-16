@@ -54,7 +54,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -240,7 +240,8 @@ fun WhoIsWatchingScreen(me: FamilyMe, onDone: () -> Unit) {
                         badges = {
                             if (member.isKid) Pill("Enfant", Brush.horizontalGradient(listOf(Color(0xFFFFB347), Color(0xFFFF5FA2))), Color.White)
                             if (member.isHead) Pill("Principal", Brush.linearGradient(listOf(Color.White.copy(alpha = .1f), Color.White.copy(alpha = .1f))), Color(0xFFDDDDDD))
-                            if (isMe) Pill("En cours", Brush.linearGradient(listOf(Nflix.BrandRed, Nflix.BrandRed)), Color.White)
+                            // "En cours" pill removed: the red check on the picture already marks the current
+                            // profile, and next to "Principal" it did not fit (only "EN" was visible).
                             ShowcaseMedals(member.userId)
                         },
                     )
@@ -397,6 +398,7 @@ private fun Veil(modifier: Modifier) {
 // ------------------------------------------------------------------ tiles
 
 /** One tile of the picker: entrance pop, lift and ring on focus or press, others dimmed. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PickerTile(
     key: String,
@@ -483,7 +485,11 @@ private fun PickerTile(
         val nameColor by animateColorAsState(if (active || current) Color.White else NameGrey, tween(200), label = "tile-name")
         Text(label, color = nameColor, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), modifier = Modifier.fillMaxWidth()) { badges() }
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) { badges() }
     }
 }
 
@@ -547,7 +553,7 @@ private fun CornerChip(icon: androidx.compose.ui.graphics.vector.ImageVector, de
 @Composable
 private fun Pill(text: String, background: Brush, color: Color) {
     Text(
-        text.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .04.em, maxLines = 1,
+        text.uppercase(), color = color, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = .04.em, maxLines = 1, softWrap = false,
         modifier = Modifier.clip(RoundedCornerShape(50)).background(background).padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }

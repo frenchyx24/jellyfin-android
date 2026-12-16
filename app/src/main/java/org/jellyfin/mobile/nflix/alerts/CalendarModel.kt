@@ -13,7 +13,7 @@ import java.util.Locale
 object CalendarModel {
     enum class Filter(val label: String) { All("Tout"), Series("Séries"), Anime("Animés"), Movies("Films") }
 
-    private val FRENCH = Locale.FRANCE
+    private val FRENCH = org.jellyfin.mobile.nflix.i18n.I18n.locale
 
     /** First and last day shown for a month grid: whole weeks, Monday first. */
     fun gridRange(month: YearMonth): Pair<LocalDate, LocalDate> {

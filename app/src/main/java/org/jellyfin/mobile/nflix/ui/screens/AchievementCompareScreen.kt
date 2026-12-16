@@ -21,7 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -101,7 +101,7 @@ private fun SideCard(side: CompareSideV4, label: String?, color: Color, catalog:
     val name = ProfileNames.pretty(side.name)
     CosmeticProfileCard(
         name = label?.let { "$name ($it)" } ?: name,
-        subtitle = "${side.unlocked} / ${side.total} badges · ${NumberFormat.getIntegerInstance(Locale.FRANCE).format(side.xp)} XP",
+        subtitle = "${side.unlocked} / ${side.total} badges · ${NumberFormat.getIntegerInstance(org.jellyfin.mobile.nflix.i18n.I18n.locale).format(side.xp)} XP",
         set = side.look,
         catalog = catalog,
         height = 128.dp,
@@ -133,7 +133,7 @@ internal fun Scoreline(d: CompareDetail) {
 
 @Composable
 internal fun DuelBar(label: String, me: Long, them: Long, unit: String) {
-    val format = NumberFormat.getIntegerInstance(Locale.FRANCE)
+    val format = NumberFormat.getIntegerInstance(org.jellyfin.mobile.nflix.i18n.I18n.locale)
     val total = (me + them).coerceAtLeast(1)
     val share = me.toFloat() / total
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth()) {

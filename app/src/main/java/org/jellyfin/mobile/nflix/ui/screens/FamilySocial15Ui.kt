@@ -22,7 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -341,6 +341,6 @@ object FamilyNightFormat {
 
     fun label(utc: String): String = runCatching {
         val t = java.time.OffsetDateTime.parse(if (utc.endsWith("Z") || utc.contains('+')) utc else utc + "Z").atZoneSameInstant(java.time.ZoneId.systemDefault())
-        java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM 'à' H'h'mm", java.util.Locale.FRANCE).format(t)
+        java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM '" + org.jellyfin.mobile.nflix.i18n.I18n.at + "' H'h'mm", org.jellyfin.mobile.nflix.i18n.I18n.locale).format(t)
     }.getOrDefault(utc)
 }

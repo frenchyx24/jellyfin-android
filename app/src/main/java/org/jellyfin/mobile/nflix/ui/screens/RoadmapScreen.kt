@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Timelapse
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,7 +173,7 @@ internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
         Spacer(Modifier.height(12.dp))
         AchievementProgressBar(progress, Done, height = 6.dp)
         val updated = plan.updated?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.let { d ->
-            (if (d.dayOfMonth == 1) "1er " else "${d.dayOfMonth} ") + d.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.FRANCE))
+            (if (d.dayOfMonth == 1) "1er " else "${d.dayOfMonth} ") + d.format(DateTimeFormatter.ofPattern("MMMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale))
         }
         val origin = when (source) {
             RoadmapRepository.Source.Server -> null

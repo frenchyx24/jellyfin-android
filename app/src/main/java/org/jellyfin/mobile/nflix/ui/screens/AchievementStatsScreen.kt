@@ -71,7 +71,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRowDefaults
 import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -211,7 +211,7 @@ internal fun MyStatsPill(onClick: () -> Unit) {
 
 // ---------------------------------------------------------------- shared
 
-private val frInt: NumberFormat get() = NumberFormat.getIntegerInstance(Locale.FRANCE)
+private val frInt: NumberFormat get() = NumberFormat.getIntegerInstance(org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 private fun fr(value: Long): String = frInt.format(value)
 

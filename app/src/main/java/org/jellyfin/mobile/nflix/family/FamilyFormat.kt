@@ -72,7 +72,7 @@ object FamilyFormat {
         val date = runCatching { parser.parse(iso.substring(0, 19)) }.getOrNull() ?: return ""
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT).apply { timeZone = zone }
         val pattern = if (day.format(date) == day.format(java.util.Date(now))) "HH:mm" else "dd/MM HH:mm"
-        return java.text.SimpleDateFormat(pattern, java.util.Locale.FRANCE).apply { timeZone = zone }.format(date)
+        return java.text.SimpleDateFormat(pattern, org.jellyfin.mobile.nflix.i18n.I18n.locale).apply { timeZone = zone }.format(date)
     }
 
     fun initials(name: String): String =
@@ -86,7 +86,7 @@ object FamilyFormat {
 
     /** "14:05" in [zone]. */
     fun clock(iso: String?, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
-        parseUtc(iso)?.let { java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).apply { timeZone = zone }.format(it) } ?: ""
+        parseUtc(iso)?.let { java.text.SimpleDateFormat("HH:mm", org.jellyfin.mobile.nflix.i18n.I18n.locale).apply { timeZone = zone }.format(it) } ?: ""
 
     /** Calendar day key (yyyyMMdd) of a message in [zone], used for the day separators. */
     fun dayKey(iso: String?, zone: java.util.TimeZone = java.util.TimeZone.getDefault()): String =
@@ -99,7 +99,7 @@ object FamilyFormat {
         return when (key.format(date)) {
             key.format(java.util.Date(now)) -> "Aujourd’hui"
             key.format(java.util.Date(now - 86_400_000L)) -> "Hier"
-            else -> java.text.SimpleDateFormat("EEEE d MMMM", java.util.Locale.FRANCE).apply { timeZone = zone }.format(date)
+            else -> java.text.SimpleDateFormat("EEEE d MMMM", org.jellyfin.mobile.nflix.i18n.I18n.locale).apply { timeZone = zone }.format(date)
         }
     }
 

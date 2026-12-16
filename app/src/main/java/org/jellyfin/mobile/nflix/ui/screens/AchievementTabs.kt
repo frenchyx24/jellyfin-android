@@ -38,7 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -120,7 +120,7 @@ internal fun ChallengesTab(hub: AchievementHub, config: AchievementPublicConfig,
     openBoard?.let { ChallengeBoardSheet(it) { openBoard = null } }
 }
 
-private val DayFormat = DateTimeFormatter.ofPattern("d MMM", Locale.FRANCE)
+private val DayFormat = DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 /** "il reste 3 j 4 h", "commence dans 2 j", "terminé le 4 déc." */
 internal fun challengeTiming(c: ChallengeView, now: OffsetDateTime = OffsetDateTime.now()): String {

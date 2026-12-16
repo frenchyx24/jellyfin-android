@@ -65,7 +65,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -326,7 +326,7 @@ private fun BrowserBadgeTile(badge: AchievementBadge, members: Double?, equipped
             )
             Spacer(Modifier.height(4.dp))
             if (badge.unlocked) {
-                Text(members?.let { String.format(Locale.FRANCE, "%.0f %% l'ont", it) } ?: rarityName(badge.rarity), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
+                Text(members?.let { String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %% l'ont", it) } ?: rarityName(badge.rarity), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
             } else if (badge.targetValue > 0) {
                 AchievementProgressBar(badge.progress, color, Modifier.fillMaxWidth().padding(horizontal = 6.dp), height = 4.dp)
                 Spacer(Modifier.height(2.dp))
@@ -526,7 +526,7 @@ private fun BadgePage(
         }
         members?.let {
             Spacer(Modifier.height(6.dp))
-            Text(String.format(Locale.FRANCE, "%.1f %% des membres l'ont", it), style = MaterialTheme.typography.labelLarge, color = color)
+            Text(String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f %% des membres l'ont", it), style = MaterialTheme.typography.labelLarge, color = color)
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

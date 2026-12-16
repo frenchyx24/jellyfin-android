@@ -52,7 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -502,7 +502,7 @@ private fun Hero(items: List<Item>) {
                         item.communityRating?.takeIf { it > 0 }?.let {
                             Icon(Icons.Rounded.Star, null, tint = Nflix.Warning, modifier = Modifier.size(14.dp))
                             Spacer(Modifier.width(3.dp))
-                            Text(String.format(Locale.FRANCE, "%.1f", it), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Text(String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", it), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                             Text("  •  ", style = MaterialTheme.typography.labelMedium, color = Nflix.Red)
                         }
                         Text(
@@ -586,7 +586,7 @@ private fun TopTenCard(rank: Int, item: Item, origin: String) {
     }
 }
 
-private val releaseFormat = DateTimeFormatter.ofPattern("d MMMM", Locale.FRENCH)
+private val releaseFormat = DateTimeFormatter.ofPattern("d MMMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 /** Upcoming theatrical release from Horus, shown as a trailer-like wide card. */
 @Composable
@@ -603,7 +603,7 @@ private fun UpcomingCard(media: HorusMedia) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(release.dayOfMonth.toString(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White)
-                    Text(release.month.getDisplayName(java.time.format.TextStyle.SHORT, Locale.FRENCH).uppercase(Locale.FRENCH), style = MaterialTheme.typography.labelSmall, color = Color.White)
+                    Text(release.month.getDisplayName(java.time.format.TextStyle.SHORT, org.jellyfin.mobile.nflix.i18n.I18n.locale).uppercase(org.jellyfin.mobile.nflix.i18n.I18n.locale), style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
             }
             HorusStatusBadge(media.status, Modifier.align(Alignment.TopEnd).padding(8.dp))

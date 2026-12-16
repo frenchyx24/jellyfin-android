@@ -57,11 +57,12 @@ import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.SwipeVertical
 import androidx.compose.material.icons.rounded.SwipeRight
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -269,6 +270,27 @@ fun SettingsScreen() {
                             Text(seasonalSubtitle, fontSize = 12.sp, color = Nflix.Muted, lineHeight = 17.sp)
                         }
                         Icon(Icons.Rounded.ChevronRight, null, tint = Nflix.Muted)
+                    }
+                }
+            }
+
+            item {
+                GlassCard(Modifier.fillMaxWidth().settleIn(1)) {
+                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                        // Language names are written in their own language and never translated (U+2060 prefix).
+                        SettingChoice(
+                            Icons.Rounded.Language, SettingTints.Sky, "Langue de l'application",
+                            "Textes de Nflix, des succès et des messages du serveur. L'application redémarre.",
+                            listOf(
+                                org.jellyfin.mobile.nflix.i18n.I18n.AUTO to "Auto",
+                                "fr" to "\u2060Français", "en" to "\u2060English", "es" to "\u2060Español",
+                            ),
+                            org.jellyfin.mobile.nflix.i18n.I18n.choice,
+                        ) { choice ->
+                            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
+                                .filterIsInstance<android.app.Activity>().firstOrNull()
+                            if (activity != null) org.jellyfin.mobile.nflix.i18n.I18n.change(activity, choice)
+                        }
                     }
                 }
             }
@@ -537,7 +559,7 @@ fun SeasonalSettingsScreen() {
                             Text(
                                 NflixSeason.birthday?.let { day ->
                                     val d = SeasonBirthday.inYear(day, year)
-                                    "${DateTimeFormatter.ofPattern("d MMMM", Locale.FRANCE).format(d)} · thème « Joyeux anniversaire » ce jour-là, prioritaire sur les autres."
+                                    "${DateTimeFormatter.ofPattern("d MMMM", org.jellyfin.mobile.nflix.i18n.I18n.locale).format(d)} · thème « Joyeux anniversaire » ce jour-là, prioritaire sur les autres."
                                 } ?: "Jour et mois seulement, gardés sur cet appareil. Ballons et confettis ce jour-là.",
                                 fontSize = 12.sp, color = Nflix.Muted, lineHeight = 17.sp,
                             )

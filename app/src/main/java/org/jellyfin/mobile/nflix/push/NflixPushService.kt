@@ -386,8 +386,8 @@ class NflixPushService : Service(), KoinComponent {
                 .setCategory(NotificationCompat.CATEGORY_SERVICE).setVisibility(NotificationCompat.VISIBILITY_SECRET)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
                 .apply {
-                    if (indicator) setContentTitle("Réception Nflix active").setContentText("Alertes reçues en direct.")
-                    else setContentTitle("Nflix")
+                    if (indicator) setContentTitle(org.jellyfin.mobile.nflix.i18n.tr("Réception Nflix active")).setContentText(org.jellyfin.mobile.nflix.i18n.tr("Alertes reçues en direct."))
+                    else setContentTitle(org.jellyfin.mobile.nflix.i18n.tr("Nflix"))
                     if (open != null) setContentIntent(PendingIntent.getActivity(context, 41, open,
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
                 }

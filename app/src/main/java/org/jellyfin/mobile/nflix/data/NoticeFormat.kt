@@ -22,9 +22,9 @@ enum class NoticeCategory(val label: String) {
 object NoticeFormat {
     private val maintenance = setOf("maintenance", "outage", "incident", "panne", "downtime")
     private val news = setOf("feature", "new", "news", "nouveaute", "nouveauté", "release", "update", "changelog", "nouveautes", "nouveautés")
-    private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.FRENCH)
-    private val shortDate = DateTimeFormatter.ofPattern("d MMMM", Locale.FRENCH)
-    private val fullDate = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy 'à' HH:mm", Locale.FRENCH)
+    private val longDate = DateTimeFormatter.ofPattern("d MMMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale)
+    private val shortDate = DateTimeFormatter.ofPattern("d MMMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)
+    private val fullDate = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy '" + org.jellyfin.mobile.nflix.i18n.I18n.at + "' HH:mm", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
     fun category(notice: Notice): NoticeCategory {
         val category = notice.category.trim().lowercase()

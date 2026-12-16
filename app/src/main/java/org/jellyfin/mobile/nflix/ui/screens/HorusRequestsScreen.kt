@@ -48,7 +48,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -435,10 +435,10 @@ internal fun formatBytes(bytes: Long): String {
     var value = bytes.toDouble().coerceAtLeast(0.0)
     var unit = 0
     while (value >= 1024 && unit < units.lastIndex) { value /= 1024; unit++ }
-    return if (unit <= 1) "${value.toInt()} ${units[unit]}" else String.format(Locale.FRANCE, "%.1f %s", value, units[unit])
+    return if (unit <= 1) "${value.toInt()} ${units[unit]}" else String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f %s", value, units[unit])
 }
 
-private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.FRENCH)
+private val dateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", org.jellyfin.mobile.nflix.i18n.I18n.locale)
 
 private fun requestDate(raw: String): String = runCatching {
     val date = OffsetDateTime.parse(raw).atZoneSameInstant(ZoneId.systemDefault())
