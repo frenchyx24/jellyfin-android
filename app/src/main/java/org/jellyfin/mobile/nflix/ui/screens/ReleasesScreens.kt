@@ -196,7 +196,7 @@ fun ReleasesScreen() {
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item(key = "title") {
                 Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp)) {
-                    Text("Prochaines sorties", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    Text("Nouveautés", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                     Text("Dates estimées d'arrivée sur Nflix", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
                 }
             }

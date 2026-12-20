@@ -671,7 +671,7 @@ private fun TopBar(scrolled: Boolean) {
             org.jellyfin.mobile.nflix.ui.AnimatedNflixLogo(deps.plugins.serverLogoUrl, compact = scrolled)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher", tint = Color.White) }
-            IconButton(onClick = { navigator.open(Route.Releases) }) { Icon(Icons.Rounded.CalendarMonth, "Prochaines sorties", tint = Color.White) }
+            IconButton(onClick = { navigator.open(Route.Releases) }) { Icon(Icons.Rounded.CalendarMonth, "Nouveautés", tint = Color.White) }
             Box {
                 IconButton(onClick = { navigator.open(Route.Notices) }) { Icon(Icons.Rounded.Notifications, "Annonces", tint = Color.White) }
                 if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(9.dp).clip(CircleShape).background(Nflix.Red))

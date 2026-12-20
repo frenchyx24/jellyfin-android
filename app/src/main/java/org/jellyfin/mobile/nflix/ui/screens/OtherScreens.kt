@@ -152,7 +152,7 @@ fun ProfileScreen() {
             add(ProfileEntry("switch-profile", Icons.Rounded.SwitchAccount, "Changer de profil", "Ouvrir un autre profil de la famille", ProfileAccents.Mira) { navigator.open(Route.Family) })
         }
         add(ProfileEntry("sync", Icons.Rounded.SyncAlt, "Comptes et playlists", "Importer vos playlists musicales", ProfileAccents.Mira) { navigator.open(Route.SyncAccounts) })
-        add(ProfileEntry("releases", Icons.Rounded.CalendarMonth, "Prochaines sorties", "Calendrier des épisodes et films à venir", ProfileAccents.Releases) { navigator.open(Route.Releases) })
+        add(ProfileEntry("releases", Icons.Rounded.CalendarMonth, "Nouveautés", "Calendrier des épisodes et films à venir", ProfileAccents.Releases) { navigator.open(Route.Releases) })
         add(ProfileEntry("roadmap", Icons.Rounded.Map, "Plan d'évolution", "Les prochaines nouveautés de Nflix, phase par phase", ProfileAccents.Badges) { navigator.open(Route.Roadmap) })
     }
     val shortcuts = listOf(
