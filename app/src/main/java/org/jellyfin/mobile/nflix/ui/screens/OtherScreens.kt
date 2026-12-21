@@ -140,7 +140,7 @@ fun ProfileScreen() {
         add(
             ProfileEntry(
                 "family", Icons.Rounded.Groups,
-                if (familyBadge > 0) "Famille ($familyBadge)" else "Famille",
+                if (familyBadge > 0) "Famille et profils ($familyBadge)" else "Famille et profils",
                 buildList {
                     if (org.jellyfin.mobile.nflix.family.FamilyBadges.unread > 0) add("${org.jellyfin.mobile.nflix.family.FamilyBadges.unread} message(s) non lu(s)")
                     if (org.jellyfin.mobile.nflix.family.FamilyBadges.pending > 0) add("${org.jellyfin.mobile.nflix.family.FamilyBadges.pending} demande(s) en attente")
@@ -148,9 +148,6 @@ fun ProfileScreen() {
                 Nflix.Red,
             ) { navigator.open(Route.Family) },
         )
-        if (org.jellyfin.mobile.nflix.family.ProfileSwitchLogic.canSwitch(org.jellyfin.mobile.nflix.family.FamilyBadges.me?.isHead == true || deps.switcher.store.lastKnownHead, deps.switcher.state)) {
-            add(ProfileEntry("switch-profile", Icons.Rounded.SwitchAccount, "Changer de profil", "Ouvrir un autre profil de la famille", ProfileAccents.Mira) { navigator.open(Route.Family) })
-        }
         add(ProfileEntry("sync", Icons.Rounded.SyncAlt, "Comptes et playlists", "Importer vos playlists musicales", ProfileAccents.Mira) { navigator.open(Route.SyncAccounts) })
         add(ProfileEntry("releases", Icons.Rounded.CalendarMonth, "Nouveautés", "Calendrier des épisodes et films à venir", ProfileAccents.Releases) { navigator.open(Route.Releases) })
         add(ProfileEntry("roadmap", Icons.Rounded.Map, "Plan d'évolution", "Les prochaines nouveautés de Nflix, phase par phase", ProfileAccents.Badges) { navigator.open(Route.Roadmap) })
@@ -161,14 +158,11 @@ fun ProfileScreen() {
         ProfileEntry("horus", Icons.Rounded.Inbox, "Demandes", null, ProfileAccents.Horus) { navigator.open(Route.HorusRequests) },
     )
     val newsEntries = listOf(
-        ProfileEntry("alerts", Icons.Rounded.NotificationsActive, "Notifications", "Demandes Horus, séries suivies, succès", ProfileAccents.Alerts) { navigator.open(Route.AlertSettings) },
         ProfileEntry("notices", Icons.Rounded.Campaign, "Annonces", "Les nouvelles de Nflix", ProfileAccents.Notices) { navigator.open(Route.Notices) },
         ProfileEntry("support", Icons.Rounded.Report, "Mes signalements", "Problèmes et idées envoyés à Mira", ProfileAccents.Alerts) { navigator.open(Route.Support) },
     )
-    val seasonalSubtitle = org.jellyfin.mobile.nflix.ui.NflixSeason.summary
     val lookEntries = listOf(
         ProfileEntry("settings", Icons.Rounded.Settings, "Réglages", "Lecteur, musique, téléchargements, application", ProfileAccents.Playback) { navigator.open(Route.Settings) },
-        ProfileEntry("seasonal", Icons.Rounded.Celebration, "Thème saisonnier", seasonalSubtitle, Nflix.Red) { navigator.open(Route.SeasonalSettings) },
     )
     val appEntries = buildList {
         add(ProfileEntry("tv", Icons.Rounded.Tv, "Connecter une TV", "Rechercher les TV Nflix sur votre Wi-Fi, ou saisir leur code", ProfileAccents.Releases) { org.jellyfin.mobile.nflix.tv.TvLink.openDiscovery() })

@@ -264,9 +264,15 @@ fun AchievementsScreen() {
                             }
                             item("collections") { CollectionsSection(hub, revision) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Item(it)) } }
                             item("more") {
-                                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    ShortcutCard(Icons.Rounded.BarChart, "Mes statistiques", "Records et habitudes", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementStats) }
-                                    ShortcutCard(Icons.Rounded.AutoAwesome, "Mon bilan", "L'année en un coup d'œil", Modifier.weight(1f)) { showRecap = true }
+                                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        ShortcutCard(Icons.Rounded.BarChart, "Mes statistiques", "Records et habitudes", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementStats) }
+                                        ShortcutCard(Icons.Rounded.AutoAwesome, "Mon bilan", "L'année en un coup d'œil", Modifier.weight(1f)) { showRecap = true }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        ShortcutCard(Icons.Rounded.EmojiEvents, "Stats", "Quêtes, activité et boutique", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementHub("Quests")) }
+                                        ShortcutCard(Icons.Rounded.AutoAwesome, "Wrapped", "Votre année Nflix", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Wrapped) }
+                                    }
                                 }
                             }
                         }

@@ -129,6 +129,7 @@ fun HorusScreen() {
     val focus = LocalFocusManager.current
     Column(Modifier.fillMaxSize()) {
         ScreenTitle("Horus") {
+            ProfileAvatarButton()
             IconButton(onClick = { navigator.open(Route.HorusRequests) }) { Icon(Icons.Rounded.Inbox, "Mes demandes") }
         }
         OutlinedTextField(

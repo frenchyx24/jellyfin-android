@@ -676,10 +676,7 @@ private fun TopBar(scrolled: Boolean) {
                 IconButton(onClick = { navigator.open(Route.Notices) }) { Icon(Icons.Rounded.Notifications, "Annonces", tint = Color.White) }
                 if (unread > 0) Box(Modifier.align(Alignment.TopEnd).padding(10.dp).size(9.dp).clip(CircleShape).background(Nflix.Red))
             }
-            Box {
-                IconButton(onClick = { navigator.open(Route.Profile) }) { Avatar() }
-                if (org.jellyfin.mobile.nflix.family.FamilyBadges.total > 0) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(9.dp).clip(CircleShape).background(Nflix.Red))
-            }
+            ProfileAvatarButton()
         }
         org.jellyfin.mobile.nflix.ui.SeasonalGreeting(visible = !scrolled)
         // Category shortcuts: always labelled, so the user knows where each one leads.
@@ -709,7 +706,7 @@ private fun CategoryPill(label: String, featured: Boolean = false, onClick: () -
 
 /** Authentik order: attributes.avatar (relayed by Mira), then initials. Never an empty circle. */
 @Composable
-private fun Avatar() {
+internal fun Avatar() {
     val deps = LocalDeps.current
     val name = deps.session.miraName ?: deps.session.userName
     // The Mira Connect photo of the account from the Auth plugin (falls back on the session token's picture).
@@ -719,6 +716,17 @@ private fun Avatar() {
         Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(Nflix.Red),
     ) {
         Text(org.jellyfin.mobile.nflix.MiraProfile.initials(name), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color.White)
+    }
+}
+
+@Composable
+internal fun ProfileAvatarButton() {
+    val navigator = LocalNavigator.current
+    Box {
+        IconButton(onClick = { navigator.open(Route.Profile) }) { Avatar() }
+        if (org.jellyfin.mobile.nflix.family.FamilyBadges.total > 0) {
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(9.dp).clip(CircleShape).background(Nflix.Red))
+        }
     }
 }
 

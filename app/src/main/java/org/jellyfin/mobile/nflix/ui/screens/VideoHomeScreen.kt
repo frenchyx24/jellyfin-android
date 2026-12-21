@@ -274,6 +274,7 @@ fun VideoHomeScreen() {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Vidéos", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+            ProfileAvatarButton()
             IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
         }
         SectionTabs(section) { picked ->
