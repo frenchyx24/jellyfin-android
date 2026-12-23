@@ -858,7 +858,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     }
 
     fun logTracks() {
-        playerOrNull?.logTracks(analyticsCollector)
+        when (val player = playerOrNull) {
+            // The analytics collector is only attached to ExoPlayer (setAnalyticsCollector): with the
+            // VLC engine it has no player and onTracksChanged threw a NullPointerException, which
+            // crashed the app on every audio or subtitle change.
+            is ExoPlayer -> player.logTracks(analyticsCollector)
+            null -> Unit
+            else -> Timber.d("Tracks: %s", player.currentTracks.groups.joinToString { group ->
+                "${group.type}:${group.getTrackFormat(0).id}${if (group.isSelected) "*" else ""}"
+            })
+        }
     }
 
     suspend fun changeBitrate(bitrate: Int?): Boolean {

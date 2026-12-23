@@ -104,6 +104,12 @@ object CrashLog {
     /** Sends the stored trace once, then forgets it. Safe to call on every start; no-op when empty. */
     suspend fun upload(api: NflixApi) {
         val text = pending ?: return
+        // Called from a Compose LaunchedEffect (main thread): the blocking call must leave it, or
+        // Android throws NetworkOnMainThreadException and no report ever reaches the server.
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { send(api, text) }
+    }
+
+    private fun send(api: NflixApi, text: String) {
         runCatching {
             val report = CrashScrubber.scrub("app=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n$text")
             val body = MultipartBody.Builder()
