@@ -176,6 +176,8 @@ interface NflixPlayerActions {
 
 enum class ArtKind { Backdrop, Poster, Logo }
 
+private const val STALL_CONTROLS_MS = 6_000L
+
 private enum class Panel { Tracks, Speed, Quality, Format, Chapters, Info }
 
 private val Accent: Color get() = org.jellyfin.mobile.nflix.ui.Nflix.Red
@@ -268,17 +270,26 @@ fun NflixPlayerUi(state: NflixPlayerUiState, actions: NflixPlayerActions, thumbn
         }
     }
 
-    Box(
-        Modifier.fillMaxSize().pointerInput(Unit) {
-            detectTapGestures(onDoubleTap = { offset ->
-                // Nflix 5.7: configurable double-tap seek (left = back, right = forward).
-                val seconds = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.doubleTapSeek.seconds
-                val delta = if (offset.x < size.width / 2) -seconds * 1000L else seconds * 1000L
-                actions.player()?.let { p -> p.seekTo((p.currentPosition + delta).coerceIn(0L, p.duration.takeIf { it > 0 } ?: Long.MAX_VALUE)) }
-                actions.showControls()
-            })
-        },
-    ) {
+    // Back closes the open panel first, not the whole player.
+    androidx.activity.compose.BackHandler(enabled = panel != null) { panel = null }
+
+    // A long stall with hidden controls must keep a visible way out (back arrow).
+    var stallHeld by remember { mutableStateOf(false) }
+    LaunchedEffect(state.buffering) {
+        if (state.buffering) {
+            delay(STALL_CONTROLS_MS)
+            stallHeld = true
+            actions.holdControls(true)
+            actions.showControls()
+        } else if (stallHeld) {
+            stallHeld = false
+            actions.holdControls(false)
+        }
+    }
+
+    // No pointer input here: this layer sits above PlayerView, which owns tap, double tap, swipe
+    // and long press (PlayerGestureHelper). A full-screen detector would swallow all of them.
+    Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(pauseShown && source != null, enter = fadeIn(tween(700)), exit = fadeOut(tween(250))) {
             if (source != null) PauseScreen(source, position, duration, actions)
         }

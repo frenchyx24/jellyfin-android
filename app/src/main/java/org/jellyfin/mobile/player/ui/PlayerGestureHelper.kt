@@ -20,6 +20,7 @@ import androidx.media3.ui.PlayerView
 import org.jellyfin.mobile.R
 import org.jellyfin.mobile.app.AppPreferences
 import org.jellyfin.mobile.databinding.FragmentPlayerBinding
+import org.jellyfin.mobile.nflix.playback.PlaybackPrefs
 import org.jellyfin.mobile.utils.Constants
 import org.jellyfin.mobile.utils.brightness
 import org.jellyfin.mobile.utils.dip
@@ -155,8 +156,11 @@ class PlayerGestureHelper(
                     }
                 }
 
-                // Fast-forward/rewind
-                with(fragment) { if (isFastForward) onFastForward() else onRewind() }
+                // Fast-forward/rewind by the amount chosen in settings, with visible feedback.
+                val seconds = PlaybackPrefs.doubleTapSeek.seconds
+                val offsetMs = DoubleTapSeekMath.offsetMs(e.x, viewWidth, seconds)
+                fragment.onSeekByOffset(offsetMs)
+                showDoubleTapFeedback(offsetMs)
 
                 // Cancel previous runnable to not hide controller while seeking
                 playerView.removeCallbacks(hidePlayerViewControllerAction)
@@ -286,6 +290,7 @@ class PlayerGestureHelper(
                     }
                     seekOverlayImage.setImageResource(iconRes)
 
+                    seekOverlayProgress.isVisible = true
                     seekOverlayLayout.isVisible = true
                     return true
                 } else if (currentGesture == GestureDirection.HORIZONTAL && !appPreferences.exoPlayerAllowHorizontalGesture) {
@@ -369,6 +374,21 @@ class PlayerGestureHelper(
             }
         },
     )
+
+    private fun showDoubleTapFeedback(offsetMs: Long) {
+        gestureIndicatorOverlayLayout.isVisible = false
+        seekOverlayText.text = DoubleTapSeekMath.label(offsetMs)
+        seekPositionText.text = ""
+        seekOverlayProgress.isVisible = false
+        seekOverlayImage.setImageResource(
+            if (offsetMs >= 0) R.drawable.ic_fast_forward_black_32dp else R.drawable.ic_rewind_black_32dp,
+        )
+        seekOverlayLayout.apply {
+            removeCallbacks(hideSeekOverlayAction)
+            isVisible = true
+            postDelayed(hideSeekOverlayAction, Constants.DEFAULT_CENTER_OVERLAY_TIMEOUT_MS.toLong())
+        }
+    }
 
     /**
      * Handles scale/zoom gesture
