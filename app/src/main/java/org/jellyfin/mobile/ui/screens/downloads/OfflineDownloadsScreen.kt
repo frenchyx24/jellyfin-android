@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,15 +67,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.data.entity.DownloadFiles
 import org.jellyfin.mobile.downloads.DownloadFileType
+import org.jellyfin.mobile.downloads.DownloadProgress
 import org.jellyfin.mobile.downloads.DownloadStatus
 import org.jellyfin.mobile.downloads.DownloadsViewModel
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.NflixTheme
 import org.jellyfin.mobile.app.StorageManager
 import org.koin.compose.koinInject
+
+private const val PROGRESS_REFRESH_MS = 1_500L
+
+private fun StorageManager.bytesOnDisk(row: DownloadFiles): Long =
+    row.files.sumOf { runCatching { documentFor(it.uri)?.length() }.getOrNull() ?: 0L }
 
 private enum class OfflineCategory(val title: String, val icon: ImageVector) {
     ALL("Tout", Icons.Rounded.Download),
@@ -113,7 +121,15 @@ fun DownloadsScreen(
     }
     val completed = downloads.count { it.download.status == DownloadStatus.DOWNLOADED }
     val active = downloads.count { it.download.status == DownloadStatus.QUEUED || it.download.status == DownloadStatus.DOWNLOADING }
-    val storedBytes = downloads.sumOf { row -> row.files.filter { it.status == DownloadStatus.DOWNLOADED }.sumOf { it.size } }
+    // Includes partial files: they really take room on the device.
+    val storageManager: StorageManager = koinInject()
+    val storedBytes by produceState(0L, downloads, active) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { downloads.sumOf { storageManager.bytesOnDisk(it) } }
+            if (active == 0) break
+            delay(PROGRESS_REFRESH_MS)
+        }
+    }
     val selectedDownloads = downloads.map { it.download }.filter { it.id in selection }
 
     if (showDeleteConfirm) {
@@ -130,7 +146,7 @@ fun DownloadsScreen(
 
     NflixTheme {
         Surface(color = Nflix.Night, contentColor = Nflix.Text, modifier = Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().background(Nflix.Night)) {
+            Column(Modifier.fillMaxSize().background(Nflix.Night).statusBarsPadding()) {
                 Row(
                     Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -225,7 +241,8 @@ fun DownloadsScreen(
                                         if (!selection.add(row.download.id)) selection.remove(row.download.id)
                                     } else if (row.download.status == DownloadStatus.DOWNLOADED && isVerified) {
                                         viewModel.openDownload(row.download)
-                                    } else if (row.download.status != DownloadStatus.DOWNLOADING && row.download.status != DownloadStatus.QUEUED) {
+                                    } else {
+                                        // Also restarts a queued row whose worker stopped.
                                         viewModel.download(row.download)
                                     }
                                 },
@@ -257,6 +274,14 @@ private fun OfflineDownloadCard(
     val download = row.download
     val isBusy = download.status == DownloadStatus.DOWNLOADING || download.status == DownloadStatus.QUEUED
     val category = row.category()
+    val totalBytes = download.item.mediaSources?.firstOrNull()?.size ?: 0L
+    val percent by produceState<Int?>(null, row, isBusy) {
+        while (isBusy && totalBytes > 0) {
+            val done = withContext(Dispatchers.IO) { storageManager.bytesOnDisk(row) }
+            value = DownloadProgress.percent(done, totalBytes)
+            delay(PROGRESS_REFRESH_MS)
+        }
+    }
     Card(
         Modifier.fillMaxWidth().combinedClickable(onClick = { onClick(verified) }, onLongClick = onLongClick),
         shape = RoundedCornerShape(18.dp),
@@ -274,8 +299,14 @@ private fun OfflineDownloadCard(
                 Text(category.title, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
                 when {
                     isBusy -> {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = Nflix.Red, trackColor = Nflix.SurfaceHigh)
-                        Text(if (download.status == DownloadStatus.QUEUED) "Dans la file" else "Téléchargement…", color = Nflix.Info, style = MaterialTheme.typography.labelSmall)
+                        val done = percent
+                        if (done != null) {
+                            LinearProgressIndicator(progress = { done / 100f }, modifier = Modifier.fillMaxWidth(), color = Nflix.Red, trackColor = Nflix.SurfaceHigh)
+                        } else {
+                            LinearProgressIndicator(Modifier.fillMaxWidth(), color = Nflix.Red, trackColor = Nflix.SurfaceHigh)
+                        }
+                        val state = if (download.status == DownloadStatus.QUEUED) "En attente · toucher pour relancer" else "Téléchargement…"
+                        Text(listOfNotNull(state, done?.let { "$it %" }).joinToString(" · "), color = Nflix.Info, style = MaterialTheme.typography.labelSmall)
                     }
                     verified -> Text(Formatter.formatShortFileSize(context, row.files.sumOf { it.size }), color = Nflix.Muted, style = MaterialTheme.typography.labelSmall)
                     else -> Text("Téléchargement incomplet · toucher pour reprendre", color = Nflix.Warning, style = MaterialTheme.typography.labelSmall, maxLines = 2)

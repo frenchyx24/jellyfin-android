@@ -17,6 +17,7 @@ import kotlinx.coroutines.guava.await
 import org.jellyfin.mobile.app.AppPreferences
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import timber.log.Timber
 import java.io.IOException
 
 class DownloadWorker(
@@ -68,7 +69,13 @@ class DownloadWorker(
         val canProcess = downloadQueue.prepare()
         if (!canProcess) return Result.success()
 
-        setForeground(getForegroundInfo())
+        // Android refuses a foreground service when the worker restarts in the background. The
+        // download still runs as a plain job; without this catch it failed for good.
+        try {
+            setForeground(getForegroundInfo())
+        } catch (e: IllegalStateException) {
+            Timber.w(e, "Downloading without a foreground notification")
+        }
         return try {
             downloadQueue.process()
             Result.success()

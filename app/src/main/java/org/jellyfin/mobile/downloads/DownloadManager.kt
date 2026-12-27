@@ -94,6 +94,13 @@ class DownloadManager(
         }
     }
 
+    /** Restarts the worker when downloads are waiting and nothing is running (app back in front). */
+    suspend fun resumePending() = withContext(Dispatchers.IO) {
+        if (downloadDao.getQueuedDownloads().isNotEmpty() && !DownloadWorker.isActive(context)) {
+            DownloadWorker.start(context, appPreferences)
+        }
+    }
+
     suspend fun cancel(id: Long) = withContext(Dispatchers.IO) {
         val download = downloadDao.getDownload(id) ?: return@withContext
         downloadDao.update(download.copy(status = DownloadStatus.CANCELLED))

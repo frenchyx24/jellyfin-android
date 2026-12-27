@@ -58,15 +58,14 @@ suspend fun MainActivity.requestDownload(itemIds: Collection<UUID>) {
 
     val downloadManager: DownloadManager = get()
 
-    // Request permissions to send notifications about download progress
-    suspendCancellableCoroutine { continuation ->
+    // Ask for the progress notification; a refusal must not block the download itself.
+    val notify = suspendCancellableCoroutine { continuation ->
         requestPermission("android.permission.POST_NOTIFICATIONS") { permissionsMap ->
-            if (permissionsMap[Manifest.permission.POST_NOTIFICATIONS] == PackageManager.PERMISSION_GRANTED) {
-                continuation.resume(true)
-            } else {
-                continuation.cancel(null)
-            }
+            continuation.resume(permissionsMap[Manifest.permission.POST_NOTIFICATIONS] == PackageManager.PERMISSION_GRANTED)
         }
+    }
+    if (!notify && AndroidVersion.isAtLeastT) {
+        toast("Notifications désactivées : suivez le téléchargement dans « Hors ligne ».")
     }
 
     // Add actual download

@@ -36,6 +36,8 @@ import org.jellyfin.mobile.ui.utils.AppTheme
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import org.jellyfin.mobile.utils.AndroidVersion
+import org.jellyfin.mobile.downloads.DownloadManager
+import timber.log.Timber
 import org.jellyfin.mobile.utils.BackPressInterceptor
 import org.jellyfin.mobile.utils.BluetoothPermissionHelper
 import org.jellyfin.mobile.utils.Constants
@@ -177,6 +179,7 @@ class MainActivity : AppCompatActivity() {
         super.onStart()
         orientationListener.enable()
         lifecycleScope.launch { nflixUpdater.check() }
+        lifecycleScope.launch { runCatching { get<DownloadManager>().resumePending() }.onFailure { Timber.w(it, "Unable to resume downloads") } }
     }
 
     override fun onNewIntent(intent: Intent) {
