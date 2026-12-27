@@ -204,8 +204,8 @@ class NflixApi(
     }
 
     /** Raw authenticated GET (chat images), size capped while streaming. */
-    suspend fun getBytes(path: String, maxBytes: Int = 4 * 1024 * 1024): ByteArray = withContext(Dispatchers.IO) {
-        val target = url(path, emptyMap())
+    suspend fun getBytes(path: String, maxBytes: Int = 4 * 1024 * 1024, query: Map<String, Any?> = emptyMap()): ByteArray = withContext(Dispatchers.IO) {
+        val target = url(path, query)
         val request = Request.Builder().url(target).header("Authorization", authorization()).get().build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw NflixHttpException(response.code, "HTTP ${response.code} ${target.encodedPath}")

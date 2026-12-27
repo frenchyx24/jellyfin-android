@@ -118,6 +118,9 @@ class AdminRepository(private val api: NflixApi, private val jellyfin: JellyfinR
     fun logoUrl(distributor: Distributor): String? =
         if (distributor.logoVersion > 0) api.url("NflixAuth/Studios/${distributor.id}/Logo", mapOf("v" to distributor.logoVersion)).toString() else null
 
+    suspend fun logoClip(distributor: Distributor): ByteArray =
+        api.getBytes("NflixAuth/Studios/${distributor.id}/Logo", LogoMedia.maxBytes(LogoMedia.VIDEO), mapOf("v" to distributor.logoVersion))
+
     /** TMDB companies with a logo, searched through Horus. */
     suspend fun searchLogos(query: String): List<CompanyLogo> {
         if (query.isBlank()) return emptyList()

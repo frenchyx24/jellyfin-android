@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jellyfin.mobile.nflix.data.Distributor
-import org.jellyfin.mobile.nflix.ui.rememberAmbientMotionAllowed
 import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
 import org.jellyfin.mobile.nflix.ui.EmptyState
 import org.jellyfin.mobile.nflix.ui.LocalDeps
@@ -69,16 +68,7 @@ internal fun DistributorLogo(distributor: Distributor, modifier: Modifier = Modi
     ) {
         if (logo != null) {
             when (distributor.logoKind) {
-                org.jellyfin.mobile.nflix.data.LogoMedia.VIDEO -> {
-                    // The name shows until the clip draws over it; a row being flung past starts no player.
-                    PlateName(distributor)
-                    val settled by androidx.compose.runtime.produceState(false, logo) {
-                        kotlinx.coroutines.delay(CLIP_START_DELAY_MS)
-                        value = true
-                    }
-                    // With animations off the clip never plays and its first frame is black: keep the name.
-                    if (settled && rememberAmbientMotionAllowed()) LoopingVideo(logo, Modifier.fillMaxSize())
-                }
+                org.jellyfin.mobile.nflix.data.LogoMedia.VIDEO -> PlatformVideo(distributor, Modifier.fillMaxSize())
                 org.jellyfin.mobile.nflix.data.LogoMedia.LOTTIE -> LottieLogo(logo, Modifier.fillMaxSize())
                 // PNG/JPEG and animated GIF/WebP: Coil animates the latter.
                 else -> NImage(logo, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, description = distributor.name, placeholderIcon = null, background = Color.Transparent)
@@ -88,8 +78,6 @@ internal fun DistributorLogo(distributor: Distributor, modifier: Modifier = Modi
         }
     }
 }
-
-private const val CLIP_START_DELAY_MS = 600L
 
 @Composable
 private fun PlateName(distributor: Distributor) {
