@@ -141,11 +141,14 @@ class NflixApi(
                 }
             }
             .build()
-        client.newCall(request).execute().use { response ->
+        val read = { response: okhttp3.Response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) throw NflixHttpException(response.code, "HTTP ${response.code} ${url.encodedPath}", text.take(2048))
             text
         }
+        val call = client.newCall(request)
+        // Only reads are aborted with their caller; a write already on its way is left to finish.
+        if (method == "GET") call.executeCancellable(read) else call.execute().use(read)
     }
 
     /** Device id of this app's Jellyfin session. */

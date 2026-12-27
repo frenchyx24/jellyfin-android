@@ -12,6 +12,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.jellyfin.mobile.nflix.data.SearchEngine
 import org.jellyfin.mobile.nflix.data.SearchIndex
@@ -166,6 +170,8 @@ private enum class SearchFilter(val label: String) {
 
 private enum class RequestState { Sending, Sent, Failed }
 
+private const val SEARCH_DEBOUNCE_MS = 250L
+
 /** Rows shown in "Tout": anime first-class, kept out of Films/Séries. */
 private val sections = listOf(
     Triple("movies", "Films") { i: Item -> i.type == "Movie" && !VideoCatalog.isAnime(i) },
@@ -185,7 +191,8 @@ private val sections = listOf(
 private sealed interface SearchState {
     data object Idle : SearchState
     data object Loading : SearchState
-    data class Done(val query: String, val items: List<Item>) : SearchState
+    /** [complete] is false while only the video results are in. */
+    data class Done(val query: String, val items: List<Item>, val complete: Boolean = true) : SearchState
     data class Failed(val message: String) : SearchState
 }
 
@@ -268,21 +275,36 @@ fun SearchScreen() {
 
     // Server search (episodes, music, books, people): debounced, the previous request is cancelled on each keystroke.
     LaunchedEffect(Unit) {
-        snapshotFlow { SearchQuery.parse(query).text }.debounce(220).distinctUntilChanged().collectLatest { q ->
+        snapshotFlow { SearchQuery.parse(query).text }.distinctUntilChanged().collectLatest { q ->
             if (q.length < 2) {
                 state = SearchState.Idle
                 return@collectLatest
             }
+            deps.jellyfin.recentSearch(q)?.let {
+                state = SearchState.Done(q, it)
+                return@collectLatest
+            }
+            delay(SEARCH_DEBOUNCE_MS)
+            val previous = (state as? SearchState.Done)?.items.orEmpty()
             if (state !is SearchState.Done) state = SearchState.Loading
-            state = runCatching {
-                var found = deps.jellyfin.search(q, 40)
+            state = try {
+                var found = deps.jellyfin.search(q, 40) { video ->
+                    // Video first; the previous music, books and people stay until theirs arrive.
+                    state = SearchState.Done(q, (video + previous).distinctBy { it.id }, complete = false)
+                }
                 // Typos: the server finds nothing for "harry poter"; retry with the start of the longest word.
                 val fallback = SearchRanking.fallbackTerm(q)
                 if (SearchRanking.rank(q, found).size < 3 && fallback != null) {
                     found = (found + runCatching { deps.jellyfin.search(fallback, 60) }.getOrDefault(emptyList())).distinctBy { it.id }
                 }
+                currentCoroutineContext().ensureActive()
+                deps.jellyfin.rememberSearch(q, found)
                 SearchState.Done(q, found)
-            }.getOrElse { SearchState.Failed(org.jellyfin.mobile.nflix.data.UserMessages.of(it, "Serveur injoignable")) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                SearchState.Failed(org.jellyfin.mobile.nflix.data.UserMessages.of(e, "Serveur injoignable"))
+            }
         }
     }
     // YouTube Music fills the gaps: results appear as ordinary audio items (`yt:` ids),
@@ -290,8 +312,10 @@ fun SearchScreen() {
     var ytResult by remember { mutableStateOf<org.jellyfin.mobile.nflix.data.OnlineSearch?>(null) }
     LaunchedEffect(Unit) {
         snapshotFlow { SearchQuery.parse(query).text }.debounce(500).distinctUntilChanged().collectLatest { q ->
-            ytResult = null
-            if (q.length < 2) return@collectLatest
+            if (q.length < 2) {
+                ytResult = null
+                return@collectLatest
+            }
             ytResult = withTimeoutOrNull(10_000) { runCatching { deps.online.search(q, 20) }.getOrNull() }
         }
     }
@@ -306,8 +330,10 @@ fun SearchScreen() {
     // Horus runs on its own and never holds back local results.
     LaunchedEffect(Unit) {
         snapshotFlow { SearchQuery.parse(query).text }.debounce(450).distinctUntilChanged().collectLatest { q ->
-            horus = emptyList()
-            if (q.length < 2) return@collectLatest
+            if (q.length < 2) {
+                horus = emptyList()
+                return@collectLatest
+            }
             horus = withTimeoutOrNull(8_000) { runCatching { deps.horus.searchEverything(q) }.getOrNull() }.orEmpty()
                 .filter { it.jellyfinId == null && it.type != HorusType.Person && it.status != HorusStatus.Available }
                 .map { it to SearchRanking.score(q, it.title) }
@@ -330,7 +356,8 @@ fun SearchScreen() {
     }
     var ytMenu by remember { mutableStateOf<org.jellyfin.mobile.nflix.data.OnlineTrack?>(null) }
     val done = state as? SearchState.Done
-    val serverItems = done?.takeIf { it.query == parsed.text }?.items.orEmpty()
+    // The previous answer stays while typing; merge() keeps only what still matches the new text.
+    val serverItems = done?.items.orEmpty()
     val combined = remember(local, serverItems, parsed) { SearchEngine.merge(parsed, local, serverItems) }
     val genre = remember(parsed.text, catalog) { SearchEngine.genre(parsed, catalog) }
     val genreItems = remember(genre, catalog) { genre?.let { SearchEngine.byGenre(it, catalog) }.orEmpty() }
@@ -370,7 +397,12 @@ fun SearchScreen() {
     }
     val requestable = remember(horus, localTitles) { horus.filter { VideoCatalog.normalize(it.title) !in localTitles } }
 
-    val busy = parsed.text.length >= 2 && (state is SearchState.Loading || done?.query != parsed.text)
+    val busy = parsed.text.length >= 2 && (state is SearchState.Loading || done?.query != parsed.text || done?.complete == false) &&
+        state !is SearchState.Failed
+    // While the next answer loads, an empty match keeps the last results on screen instead of a skeleton.
+    var lastShown by remember { mutableStateOf<List<Item>>(emptyList()) }
+    if (display.isNotEmpty()) lastShown = display else if (!busy) lastShown = emptyList()
+    val shown = if (display.isEmpty() && busy && parsed.text.length >= 2) lastShown else display
     var ytHistory by remember { mutableStateOf<List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry>>(emptyList()) }
     // Refresh after each completed search so the "recherches récentes" line is never stale.
     LaunchedEffect(done?.query) { runCatching { deps.yt.history(10) }.onSuccess { ytHistory = it } }
@@ -463,7 +495,7 @@ fun SearchScreen() {
             }
         }
 
-        val hasResults = display.isNotEmpty() || requestable.isNotEmpty() || genreItems.isNotEmpty() || jump != null
+        val hasResults = shown.isNotEmpty() || requestable.isNotEmpty() || genreItems.isNotEmpty() || jump != null
         val phase = when {
             query.trim().length < 2 -> "idle"
             hasResults -> "results"
@@ -487,7 +519,7 @@ fun SearchScreen() {
                 "empty" -> SearchMessage(Icons.Rounded.SearchOff, "Aucun résultat pour « ${query.trim()} »", "Essayez quelques lettres du titre, un acteur, un genre ou une année.")
                 else -> SearchResults(
                     query = parsed.text,
-                    items = display,
+                    items = shown,
                     requestable = requestable,
                     requests = requests,
                     filter = filter,
@@ -715,16 +747,6 @@ private fun SearchResults(
         if (selected == SearchFilter.All) {
             val best = remember(items, query) { bestMatch(items, query) }
             LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-                if (ytArtists.isNotEmpty()) {
-                    item(key = "online-artists") {
-                        Column(Modifier.padding(vertical = 6.dp)) {
-                            Text("Artistes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(ytArtists.take(8), key = { "oa-${it.id}" }) { OnlineArtistBubble(it, size = 84.dp) }
-                            }
-                        }
-                    }
-                }
                 jump?.let { item(key = "jump-${it.target.id}") { JumpCard(it, onOpen) } }
                 best?.takeIf { it.id != jump?.series?.id }?.let { item(key = "best-${it.id}") { BestMatch(it, onOpen) } }
                 if (requestable.isNotEmpty()) {
@@ -738,6 +760,16 @@ private fun SearchResults(
                 sections.forEach { (key, title, predicate) ->
                     val local = items.filter { predicate(it) && it.id != best?.id }
                     rowSection(key, title, local, { it.id }) { hit -> SearchCard(hit, onOpen, onYtLongPress = onYtLongPress) }
+                }
+                if (ytArtists.isNotEmpty()) {
+                    item(key = "online-artists") {
+                        Column(Modifier.padding(vertical = 6.dp)) {
+                            Text("Artistes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                items(ytArtists.take(8), key = { "oa-${it.id}" }) { OnlineArtistBubble(it, size = 84.dp) }
+                            }
+                        }
+                    }
                 }
                 if (ytAlbums.isNotEmpty()) {
                     item(key = "online-albums") {

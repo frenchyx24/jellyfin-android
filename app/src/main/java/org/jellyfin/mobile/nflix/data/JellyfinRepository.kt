@@ -27,6 +27,7 @@ enum class LibraryFilter(val label: String) { All("Tout"), Unplayed("Non vus"), 
 /** Jellyfin data access with in-memory caching. Every call is main-safe. */
 class JellyfinRepository(private val api: NflixApi) {
     private val pageCache = TtlCache<ItemsPage>(CACHE_MS)
+    private val searches = RecentResults<List<Item>>()
     private val itemCache = TtlCache<Item>(CACHE_MS)
     private val viewsCache = TtlCache<List<Item>>(10 * 60_000L)
 
@@ -152,24 +153,33 @@ class JellyfinRepository(private val api: NflixApi) {
         api.get("Items/$id/SpecialFeatures", ListSerializer(Item.serializer()), mapOf("userId" to api.userId))
     }.getOrDefault(emptyList())
 
+    /** A recent complete answer to [term], if any. */
+    fun recentSearch(term: String): List<Item>? = searches.get("${api.userId}/$term")
+
+    fun rememberSearch(term: String, items: List<Item>) = searches.put("${api.userId}/$term", items)
+
     /**
      * Global search. Each family is its own request so one slow or rejected query (persons, artists)
-     * never blanks the others; it fails only when every request fails.
+     * never blanks the others; it fails only when every request fails. [onVideo] receives films,
+     * series and episodes as soon as they are there, before music, books and people.
      */
-    suspend fun search(term: String, limit: Int = 40): List<Item> = coroutineScope {
+    // The total count nobody shows doubles the time the server takes to answer a search.
+    suspend fun search(term: String, limit: Int = 40, onVideo: (List<Item>) -> Unit = {}): List<Item> = coroutineScope {
         fun items(types: String) = async {
             runCatching {
-                page("Items", baseQuery() + mapOf("userId" to api.userId, "searchTerm" to term, "recursive" to true, "limit" to limit, "includeItemTypes" to types)).items
+                page("Items", baseQuery() + mapOf("userId" to api.userId, "searchTerm" to term, "recursive" to true, "limit" to limit, "includeItemTypes" to types, "enableTotalRecordCount" to false)).items
             }
         }
-        val requests = listOf(
-            items("Movie,Series,BoxSet"),
-            items("Episode"),
+        val video = listOf(items("Movie,Series,BoxSet"), items("Episode"))
+        val others = listOf(
             items("MusicAlbum,Audio,Playlist"),
             items("Book,AudioBook"),
             async { runCatching { page("Artists", baseQuery() + mapOf("userId" to api.userId, "searchTerm" to term, "limit" to 20)).items.map { it.copy(type = "MusicArtist") } } },
             async { runCatching { page("Persons", mapOf("userId" to api.userId, "searchTerm" to term, "limit" to 20, "enableImageTypes" to "Primary", "imageTypeLimit" to 1)).items.map { it.copy(type = "Person") } } },
-        ).map { it.await() }
+        )
+        val videoResults = video.map { it.await() }
+        videoResults.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }.takeIf { it.isNotEmpty() }?.let(onVideo)
+        val requests = videoResults + others.map { it.await() }
         if (requests.all { it.isFailure }) throw requests.first().exceptionOrNull() ?: IllegalStateException("Recherche indisponible")
         requests.flatMap { it.getOrDefault(emptyList()) }.distinctBy { it.id }
     }
@@ -280,6 +290,7 @@ class JellyfinRepository(private val api: NflixApi) {
     fun invalidateAll() {
         pageCache.invalidate()
         itemCache.invalidate()
+        searches.clear()
     }
 
     /** Audio playlists the user can open: their own, plus any shared with them. */
