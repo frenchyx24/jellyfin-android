@@ -74,7 +74,13 @@ class MediaSegmentRepository : KoinComponent {
         // Always return no action for unsupported types
         if (!SUPPORTED_TYPES.contains(type)) return MediaSegmentAction.NOTHING
 
-        return mediaTypeActions.getOrDefault(type, MediaSegmentAction.NOTHING)
+        // Intros and recaps offer a "Passer" button unless the user chose otherwise.
+        val fallback = if (type == MediaSegmentType.INTRO || type == MediaSegmentType.RECAP) {
+            MediaSegmentAction.ASK_TO_SKIP
+        } else {
+            MediaSegmentAction.NOTHING
+        }
+        return mediaTypeActions.getOrDefault(type, fallback)
     }
 
     fun setDefaultSegmentTypeAction(type: MediaSegmentType, action: MediaSegmentAction) {

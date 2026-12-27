@@ -150,6 +150,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private var playSpeed = 1f
 
     private var progressUpdateJob: Job? = null
+    private var startReportJob: Job? = null
     private var partySyncJob: Job? = null
     private var usageMs = 0L
     private val social by lazy { org.jellyfin.mobile.nflix.family.FamilySocialRepository(get<org.jellyfin.mobile.nflix.data.NflixApi>()) }
@@ -439,7 +440,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
         mediaSession.setMetadata(jellyfinMediaSource.toMediaMetadata())
 
         if (jellyfinMediaSource is RemoteJellyfinMediaSource) {
-            viewModelScope.launch {
+            startReportJob = viewModelScope.launch {
                 player.reportPlaybackStart(jellyfinMediaSource)
             }
         }
@@ -597,6 +598,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
     private suspend fun Player.reportPlaybackState() {
         val mediaSource = mediaSourceOrNull as? RemoteJellyfinMediaSource ?: return
         saveResumePosition()
+        // A progress report racing the start report makes the server fail with HTTP 500.
+        startReportJob?.join()
         val playbackPosition = currentPosition.milliseconds
         if (playbackState != Player.STATE_ENDED) {
             val stream = AudioManager.STREAM_MUSIC
@@ -692,6 +695,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
 
     private fun applyMediaSegments(jellyfinMediaSource: JellyfinMediaSource) {
         askToSkipMediaSegments = emptyList()
+        playerMenuHelper?.skipMediaSegmentButton?.hideSkipSegmentButton()
 
         viewModelScope.launch {
             if (jellyfinMediaSource.item != null) {
@@ -709,6 +713,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application),
                 }
 
                 askToSkipMediaSegments = newAskToSkipMediaSegments
+                // Segments usually arrive after playback started: start watching the position now.
+                if (newAskToSkipMediaSegments.isNotEmpty() && playerOrNull?.playWhenReady == true) {
+                    stopSkipMediaSegmentUpdates()
+                    startSkipMediaSegmentUpdates()
+                }
             }
         }
     }
