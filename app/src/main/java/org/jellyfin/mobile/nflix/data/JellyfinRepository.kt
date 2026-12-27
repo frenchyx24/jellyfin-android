@@ -137,6 +137,10 @@ class JellyfinRepository(private val api: NflixApi) {
     suspend fun episodes(seriesId: String, seasonId: String) =
         page("Shows/$seriesId/Episodes", baseQuery(listFields + "MediaSources") + mapOf("userId" to api.userId, "seasonId" to seasonId)).items
 
+    /** Every episode of a series in show order (all seasons), without media sources. */
+    suspend fun seriesEpisodes(seriesId: String) =
+        page("Shows/$seriesId/Episodes", baseQuery(listOf("PrimaryImageAspectRatio")) + mapOf("userId" to api.userId)).items
+
     suspend fun children(parentId: String, sortBy: String = "SortName", includeTypes: String? = null) =
         page("Items", baseQuery() + mapOf("userId" to api.userId, "parentId" to parentId, "sortBy" to sortBy, "includeItemTypes" to includeTypes)).items
 

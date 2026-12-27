@@ -14,6 +14,7 @@ import org.jellyfin.mobile.nflix.data.JellyfinRepository
 import org.jellyfin.mobile.nflix.data.NflixApi
 import org.jellyfin.mobile.nflix.data.PluginRepository
 import org.jellyfin.mobile.nflix.music.MusicController
+import org.jellyfin.mobile.nflix.playback.EpisodeQueue
 import org.jellyfin.mobile.app.StorageManager
 import org.jellyfin.mobile.data.dao.DownloadDao
 import org.jellyfin.mobile.data.entity.DownloadFiles
@@ -80,9 +81,10 @@ class AppDeps(
                     }
                     "Movie", "Video", "MusicVideo", "Trailer" -> playVideos(scope, listOf(item.id), 0, if (fromStart) null else item.userData?.positionTicks)
                     "Series" -> {
-                        val next = jellyfin.items(parentId = item.id, includeTypes = "Episode", extra = mapOf("sortBy" to "ParentIndexNumber,IndexNumber", "sortOrder" to "Ascending", "isPlayed" to false), limit = 1).items.firstOrNull()
-                            ?: jellyfin.items(parentId = item.id, includeTypes = "Episode", extra = mapOf("sortBy" to "ParentIndexNumber,IndexNumber", "sortOrder" to "Ascending"), limit = 1).items.firstOrNull()
-                        next?.let { playVideos(scope, listOf(it.id), 0, if (fromStart) null else it.userData?.positionTicks) }
+                        val episodes = jellyfin.seriesEpisodes(item.id)
+                        val next = EpisodeQueue.nextToPlay(episodes) ?: return@runCatching
+                        val (queue, index) = EpisodeQueue.around(episodes, next.id) ?: return@runCatching
+                        playVideos(scope, queue.map { it.id }, index, if (fromStart) null else next.userData?.positionTicks)
                     }
                     "Season" -> {
                         val episodes = jellyfin.episodes(item.seriesId ?: return@runCatching, item.id)
@@ -108,16 +110,14 @@ class AppDeps(
     }
 
     /**
-     * The queue and start index for [item]: its whole season from that episode on, so the player
-     * can chain into the next one and offer "Épisode suivant". Falls back to the episode alone.
+     * The queue and start index for [item]: the series from that episode on, so the player can
+     * chain into the next one (and the next season). Falls back to the episode alone.
      */
     private suspend fun episodeQueue(item: Item): Pair<List<String>, Int> {
         val seriesId = item.seriesId
-        val seasonId = item.seasonId
-        if (seriesId != null && seasonId != null) {
-            val episodes = runCatching { jellyfin.episodes(seriesId, seasonId) }.getOrDefault(emptyList())
-            val index = episodes.indexOfFirst { it.id == item.id }
-            if (index >= 0) return episodes.map { it.id } to index
+        if (seriesId != null) {
+            val episodes = runCatching { jellyfin.seriesEpisodes(seriesId) }.getOrDefault(emptyList())
+            EpisodeQueue.around(episodes, item.id)?.let { (queue, index) -> return queue.map { it.id } to index }
         }
         return listOf(item.id) to 0
     }
