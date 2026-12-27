@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -376,7 +377,7 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
 
 @Composable
 private fun ActionIcon(icon: ImageVector, label: String, active: Boolean = false, accent: Color = Nflix.Red, onClick: () -> Unit) {
-    Column(Modifier.width(74.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.widthIn(min = 74.dp, max = 104.dp).pressable(onClick), horizontalAlignment = Alignment.CenterHorizontally) {
         AnimatedContent(icon, transitionSpec = { (fadeIn(tween(200)) + androidx.compose.animation.scaleIn(initialScale = 0.6f)) togetherWith fadeOut(tween(120)) }, label = "action-icon") { current ->
             Icon(current, label, tint = if (active) accent else Nflix.Text, modifier = Modifier.size(26.dp))
         }

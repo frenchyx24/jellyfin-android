@@ -318,7 +318,7 @@ private fun BottomBar(navigator: Navigator) {
     ) {
         // Themed silhouette (graveyard, firs, city…) resting on the bar; drawn outside the bar's
         // bounds so the bar keeps its height, and never takes touches.
-        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-8).dp).fillMaxWidth().height(16.dp))
+        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-14).dp).fillMaxWidth().height(40.dp))
         val season = NflixSeason.theme
         val seasonal = season.isSeasonal && NflixSeason.decorations
         Surface(color = Nflix.Surface, shape = RoundedCornerShape(0.dp), tonalElevation = 0.dp, shadowElevation = 0.dp) {

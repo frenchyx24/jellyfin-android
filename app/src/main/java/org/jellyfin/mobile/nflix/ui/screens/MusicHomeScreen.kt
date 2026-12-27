@@ -143,7 +143,8 @@ private suspend fun loadMusicHome(deps: AppDeps, viewId: String, playlistsId: St
 fun MusicScreen() {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    val views = rememberLoad("views") { deps.jellyfin.views(it) }.value.orEmpty()
+    val viewsLoad = rememberLoad("views") { deps.jellyfin.views(it) }
+    val views = viewsLoad.value.orEmpty()
     val music = views.firstOrNull { it.collectionType == "music" }
     val playlists = views.firstOrNull { it.collectionType == "playlists" }
     var tab by rememberSaveable { mutableStateOf(MusicTab.Home) }
@@ -164,6 +165,7 @@ fun MusicScreen() {
         }
         AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "music-tab") { current ->
             when {
+                viewsLoad is Load.Failed -> EmptyState(Icons.Rounded.MusicNote, "Musique indisponible", viewsLoad.message)
                 music == null && views.isNotEmpty() -> EmptyState(Icons.Rounded.MusicNote, "Pas de bibliothèque musicale", null)
                 music == null -> Box(Modifier.fillMaxSize())
                 current == MusicTab.Home -> MusicHome(music.id, playlists?.id)

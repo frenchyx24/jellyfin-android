@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.jellyfin.mobile.nflix.data.Distributor
+import org.jellyfin.mobile.nflix.ui.rememberAmbientMotionAllowed
 import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
 import org.jellyfin.mobile.nflix.ui.EmptyState
 import org.jellyfin.mobile.nflix.ui.LocalDeps
@@ -75,7 +76,8 @@ internal fun DistributorLogo(distributor: Distributor, modifier: Modifier = Modi
                         kotlinx.coroutines.delay(CLIP_START_DELAY_MS)
                         value = true
                     }
-                    if (settled) LoopingVideo(logo, Modifier.fillMaxSize())
+                    // With animations off the clip never plays and its first frame is black: keep the name.
+                    if (settled && rememberAmbientMotionAllowed()) LoopingVideo(logo, Modifier.fillMaxSize())
                 }
                 org.jellyfin.mobile.nflix.data.LogoMedia.LOTTIE -> LottieLogo(logo, Modifier.fillMaxSize())
                 // PNG/JPEG and animated GIF/WebP: Coil animates the latter.
