@@ -25,6 +25,7 @@ data class CachedHome(
     val savedAt: Long,
     val hero: List<Item>,
     val rows: List<CachedHomeRow>,
+    val badges: Map<String, HeroBadge> = emptyMap(),
 )
 
 /**

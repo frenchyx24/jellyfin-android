@@ -1,5 +1,11 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.data.HeroBadge
+import org.jellyfin.mobile.nflix.data.Billboard
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -144,6 +150,7 @@ private data class HomeData(
     val upcoming: List<HorusMedia>,
     val trending: List<HorusMedia>,
     val distributors: List<Pair<org.jellyfin.mobile.nflix.data.Distributor, List<Item>>> = emptyList(),
+    val badges: Map<String, HeroBadge> = emptyMap(),
 )
 
 private const val HeroHeightDp = 560
@@ -194,7 +201,7 @@ fun HomeScreen() {
                 val featured = home?.hero.orEmpty()
                 when {
                     home == null && data !is Load.Failed -> Skeleton(Modifier.fillMaxWidth().height(HeroHeightDp.dp), RoundedCornerShape(0.dp))
-                    featured.isNotEmpty() -> Hero(featured)
+                    featured.isNotEmpty() -> Hero(featured, home?.badges.orEmpty())
                     else -> Spacer(Modifier.statusBarsPadding().height(110.dp))
                 }
             }
@@ -297,12 +304,14 @@ private fun CachedHome.toHomeData(): HomeData = HomeData(
     requests = emptyList(),
     upcoming = emptyList(),
     trending = emptyList(),
+    badges = badges,
 )
 
 private fun HomeData.toCache(userId: String): CachedHome = CachedHome(
     userId = userId,
     savedAt = System.currentTimeMillis(),
     hero = hero,
+    badges = badges,
     rows = rows.map { CachedHomeRow(it.key, it.title, it.items, it.style.name, it.viewId, it.types) },
 )
 
@@ -321,7 +330,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
     val views = async { runCatching { jellyfin.views(force) }.getOrDefault(emptyList()) }
     val resume = async { runCatching { jellyfin.resume(force = force) }.getOrDefault(emptyList()) }
     val nextUp = async { runCatching { jellyfin.nextUp(force = force) }.getOrDefault(emptyList()) }
-    val hero = async { runCatching { deps.plugins.heroItems(force) }.getOrDefault(emptyList()) }
+    val hero = async { deps.plugins.billboard(force) }
     val sections = async { deps.plugins.homeSections() }
     val fresh = async { runCatching { jellyfin.items(includeTypes = "Movie,Series", sort = LibrarySort.Added, limit = 24, force = force).items }.getOrDefault(emptyList()) }
     val episodes = async { runCatching { jellyfin.items(includeTypes = "Episode", sort = LibrarySort.Added, limit = 20, force = force).items }.getOrDefault(emptyList()) }
@@ -384,10 +393,11 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
     }
     coreRows += freshItems?.let { HomeRow("fresh", "Nouveautés sur Nflix", it, viewId = "all", types = "Movie,Series") }
         ?: cachedRow("fresh", "Nouveautés sur Nflix", viewId = "all", types = "Movie,Series")
-    // Hero: curated items from the server plugin, otherwise the newest titles that have artwork.
-    val heroItems = heroFetched?.ifEmpty { null }
-        ?: freshItems?.filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }?.take(8)?.ifEmpty { null }
-        ?: cached?.hero.orEmpty()
+    // Billboard, else the last one seen, else the newest titles that have artwork.
+    val billboard = heroFetched?.takeIf { it.items.isNotEmpty() }
+        ?: cached?.takeIf { it.hero.isNotEmpty() }?.let { Billboard(it.hero, it.badges) }
+        ?: Billboard(freshItems.orEmpty().filter { it.backdropTags.isNotEmpty() || it.parentBackdropTags.isNotEmpty() }.take(8))
+    val heroItems = billboard.items
     heroItems.firstOrNull()?.let { first ->
         (jellyfin.backdrop(first, 1280) ?: jellyfin.primary(first, 900))?.let { url ->
             SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(url).build())
@@ -401,6 +411,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
             heroItems,
             (coreRows + pending).filter { it.items.isNotEmpty() }.distinctBy { it.key },
             cached?.requests.orEmpty(), cached?.upcoming.orEmpty(), cached?.trending.orEmpty(), cached?.distributors.orEmpty(),
+            billboard.badges,
         ),
     )
     Timber.i("Startup: home core rows in %d ms", System.currentTimeMillis() - started)
@@ -424,6 +435,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
         upcoming.within(ROW_TIMEOUT_MS).orEmpty(),
         trending.within(ROW_TIMEOUT_MS).orEmpty(),
         distributorRows.within(ROW_TIMEOUT_MS).orEmpty(),
+        billboard.badges,
     )
     if (userId != null) HomeCache.write(context, result.toCache(userId))
     Timber.i("Startup: home complete in %d ms", System.currentTimeMillis() - started)
@@ -442,31 +454,40 @@ private fun androidx.compose.foundation.lazy.LazyListScope.distributorSection(ro
 }
 
 @Composable
-private fun Hero(items: List<Item>) {
+private fun Hero(items: List<Item>, badges: Map<String, HeroBadge>) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val pager = rememberPagerState { items.size }
+    // Endless in both directions, so the last title slides on to the first instead of rewinding.
+    val pages = if (items.size > 1) items.size * HERO_LOOPS else items.size
+    val pager = rememberPagerState(initialPage = if (items.size > 1) items.size * (HERO_LOOPS / 2) else 0) { pages }
     val dragged by pager.interactionSource.collectIsDraggedAsState()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val animations = rememberAnimationsEnabled()
+    var onScreen by remember { mutableStateOf(false) }
+    val started = org.jellyfin.mobile.nflix.ui.rememberLifecycleStarted()
 
-    // Gentle auto-advance, paused while the user swipes and disabled when system animations are off.
-    LaunchedEffect(items.size, dragged, animations) {
-        if (items.size < 2 || dragged || !animations) return@LaunchedEffect
-        while (true) {
-            delay(8_000)
-            pager.animateScrollToPage((pager.currentPage + 1) % items.size, animationSpec = tween(700))
-        }
+    // Gentle auto-advance: only while mostly visible, restarted by a swipe, off with "remove animations".
+    LaunchedEffect(pages, dragged, animations, onScreen, started, pager.settledPage) {
+        if (items.size < 2 || dragged || !animations || !onScreen || !started) return@LaunchedEffect
+        delay(8_000)
+        pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(700))
     }
 
-    Box(Modifier.fillMaxWidth().height(HeroHeightDp.dp)) {
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { items[it].id }) { page ->
-            val item = items[page]
-            val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
+    Box(
+        Modifier.fillMaxWidth().height(HeroHeightDp.dp).onGloballyPositioned {
+            onScreen = it.boundsInWindow().height > it.size.height * 0.4f
+        },
+    ) {
+        // The neighbours are ready before they slide in.
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), key = { it }, beyondViewportPageCount = 1) { page ->
+            val item = items[page % items.size]
             NImage(
                 deps.jellyfin.backdrop(item, 1280) ?: deps.jellyfin.primary(item, 900),
                 Modifier.fillMaxSize().clickable { navigator.open(Route.Item(item.id, "hero/${item.id}")) }.graphicsLayer {
+                    if (!animations) return@graphicsLayer
+                    // Read while drawing: a swipe never recomposes the pages.
+                    val offset = (pager.currentPage - page) + pager.currentPageOffsetFraction
                     translationX = offset * size.width * 0.35f
                     val zoom = 1.06f - 0.06f * (1f - offset.absoluteValue.coerceIn(0f, 1f))
                     scaleX = zoom
@@ -474,6 +495,7 @@ private fun Hero(items: List<Item>) {
                 },
                 contentScale = ContentScale.Crop,
                 placeholderIcon = null,
+                description = item.name,
             )
         }
         // Top shade keeps the status bar and top bar legible; bottom fade melts into the rows.
@@ -486,11 +508,19 @@ private fun Hero(items: List<Item>) {
         // Themed corners (pumpkins, gifts, eggs…) under the hero text and buttons.
         org.jellyfin.mobile.nflix.ui.SeasonHeroCorners(Modifier.fillMaxSize(), active = animations)
 
-        val current = items.getOrNull(pager.currentPage) ?: return@Box
+        val index = if (items.isEmpty()) 0 else pager.currentPage % items.size
+        val current = items.getOrNull(index) ?: return@Box
         val merged = userData[current.id]?.let { current.copy(userData = it) } ?: current
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            AnimatedContent(merged, transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(250)) }, contentKey = { it.id }, label = "hero-info") { item ->
+            AnimatedContent(
+                merged,
+                transitionSpec = {
+                    if (animations) fadeIn(tween(450)) togetherWith fadeOut(tween(250)) else EnterTransition.None togetherWith ExitTransition.None
+                },
+                contentKey = { it.id }, label = "hero-info",
+            ) { item ->
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    badges[item.id]?.let { BillboardBadge(it) }
                     val logo = deps.jellyfin.logo(item)
                     if (logo != null) {
                         NImage(logo, Modifier.fillMaxWidth(0.72f).height(100.dp), contentScale = ContentScale.Fit, placeholderIcon = null, background = Color.Transparent)
@@ -545,8 +575,8 @@ private fun Hero(items: List<Item>) {
             }
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                items.indices.take(12).forEach { index ->
-                    val active = index == pager.currentPage
+                items.indices.take(12).forEach { dot ->
+                    val active = dot == pager.currentPage % items.size
                     val width by animateDpAsState(if (active) 18.dp else 5.dp, label = "dot")
                     Box(Modifier.height(5.dp).width(width).clip(CircleShape).background(if (active) Nflix.Red else Color.White.copy(alpha = 0.35f)))
                 }
@@ -554,6 +584,24 @@ private fun Hero(items: List<Item>) {
         }
     }
 }
+
+/** A big premiere gets a loud red label, the others a quiet chip. */
+@Composable
+private fun BillboardBadge(badge: HeroBadge) {
+    Text(
+        badge.text.uppercase(org.jellyfin.mobile.nflix.i18n.I18n.locale),
+        style = if (badge.big) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Black,
+        color = Color.White,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(bottom = 8.dp).clip(RoundedCornerShape(6.dp))
+            .background(if (badge.big) Nflix.Red else Color.Black.copy(alpha = 0.6f))
+            .padding(horizontal = if (badge.big) 14.dp else 8.dp, vertical = if (badge.big) 6.dp else 3.dp),
+    )
+}
+
+private const val HERO_LOOPS = 1_000
 
 @Composable
 private fun HeroIconAction(icon: ImageVector, label: String, onClick: () -> Unit) {

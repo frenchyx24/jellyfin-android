@@ -2,6 +2,7 @@ package org.jellyfin.mobile.nflix.data
 
 import android.content.Context
 import androidx.core.content.edit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -83,6 +84,41 @@ class PluginRepository(
     /** Waits (bounded) for the first config fetch, so the hero and row merge use the server's settings. */
     suspend fun awaitConfigs(timeoutMs: Long = CONFIG_TIMEOUT_MS) {
         withTimeoutOrNull(timeoutMs) { configsLoaded.await() }
+    }
+
+    /**
+     * Home billboard: the server's featured list, else this year's premieres, else the Media Bar rules.
+     */
+    suspend fun billboard(force: Boolean = false): Billboard {
+        val featured = attempt {
+            val entries = api.get("NflixAuth/Featured", FeaturedList.serializer(), mapOf("limit" to Billboard.SIZE)).items
+            val ids = entries.map { it.itemId }.filter { it.isNotBlank() }
+            if (ids.isEmpty()) return@attempt Billboard()
+            Billboard.featured(entries, jellyfin.items(includeTypes = null, ids = ids, limit = ids.size, extra = mapOf("sortBy" to null), force = force).items)
+        }
+        if (featured != null && featured.items.isNotEmpty()) return featured
+        val today = LocalDate.now()
+        val premieres = attempt {
+            val extra = mapOf<String, Any?>(
+                "imageTypes" to "Backdrop",
+                "minPremiereDate" to "${today.year}-01-01",
+                "maxPremiereDate" to "${today}T23:59:59Z",
+                "sortBy" to "PremiereDate,SortName",
+                "sortOrder" to "Descending",
+            )
+            Billboard.premieres(jellyfin.items(includeTypes = "Movie,Series", limit = Billboard.SIZE, extra = extra, force = force).items, today)
+        }
+        if (premieres != null && premieres.items.isNotEmpty()) return premieres
+        return Billboard(attempt { heroItems(force) }.orEmpty())
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Timber.d(e, "Billboard source unavailable")
+        null
     }
 
     /** Hero carousel built with the Media Bar Enhanced rules. */
