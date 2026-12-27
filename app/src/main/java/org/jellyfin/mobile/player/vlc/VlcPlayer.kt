@@ -58,6 +58,45 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     )
     private val mp = MediaPlayer(libVlc)
 
+    /** Serial: libVLC stop/release can block for seconds, never on the main thread (ANR). */
+    private val vlcThread = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "vlc-stop") }
+    private var released = false
+    private var sourceDescriptor: android.os.ParcelFileDescriptor? = null
+
+    /** Paused by a short interruption: resume when it ends. */
+    private var resumeAfterInterruption = false
+
+    private val hooks: VlcSystemHooks = VlcSystemHooks(app, object : VlcSystemHooks.Listener {
+        override fun pauseRequested() {
+            resumeAfterInterruption = false
+            applyPlayWhenReady(false)
+            hooks.pause()
+        }
+
+        override fun interrupted(active: Boolean) {
+            if (active) {
+                if (!playWhenReadyValue) return
+                resumeAfterInterruption = true
+                applyPlayWhenReady(false)
+            } else if (resumeAfterInterruption) {
+                resumeAfterInterruption = false
+                applyPlayWhenReady(true)
+            }
+        }
+
+        override fun duck(active: Boolean) {
+            if (!released) mp.volume = (volumeValue * if (active) DUCK_PERCENT else 100).toInt()
+        }
+    })
+
+    /** A media that never starts must end in an error (retry, then other engine), not a spinner. */
+    private val startTimeout = Runnable {
+        if (playbackStateValue == Player.STATE_BUFFERING && !released) {
+            Timber.w("libVLC did not start in time")
+            fail("La vidéo ne démarre pas")
+        }
+    }
+
     private var item: MediaItem? = null
     private var playWhenReadyValue = false
     private var playbackStateValue = Player.STATE_IDLE
@@ -175,7 +214,10 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         val token = generation
         // The app seeks right after prepare() (resume position): open on the next loop so that seek
         // becomes VLC's start time instead of a second network seek after starting at 0.
-        main.post { if (token == generation && !prepared) openMedia() }
+        // Through the VLC thread first: a pending stop of the previous media must finish.
+        vlcThread.execute { main.post { if (token == generation && !prepared && !released) openMedia() } }
+        main.removeCallbacks(startTimeout)
+        main.postDelayed(startTimeout, START_TIMEOUT_MS)
         return Futures.immediateVoidFuture()
     }
 
@@ -192,12 +234,20 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         prepared = true
         playbackStateValue = Player.STATE_BUFFERING
         // VLC only opens a media when playing: start it, and pause again on the first frame if needed.
+        if (playWhenReadyValue) hooks.start()
         mp.play()
         invalidateState()
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+        resumeAfterInterruption = false
+        setVlcPlaying(playWhenReady)
+        return Futures.immediateVoidFuture()
+    }
+
+    private fun setVlcPlaying(playWhenReady: Boolean) {
         playWhenReadyValue = playWhenReady
+        if (playWhenReady) hooks.start() else hooks.pause()
         if (prepared) {
             if (playWhenReady) {
                 if (playbackStateValue == Player.STATE_ENDED) mp.time = 0
@@ -206,7 +256,13 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
                 mp.pause()
             }
         }
-        return Futures.immediateVoidFuture()
+    }
+
+    /** A pause or resume decided by the system, not by a Player call. */
+    private fun applyPlayWhenReady(playWhenReady: Boolean) {
+        if (released || playWhenReadyValue == playWhenReady) return
+        setVlcPlaying(playWhenReady)
+        invalidateState()
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
@@ -229,11 +285,16 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     }
 
     override fun handleRelease(): ListenableFuture<*> {
-        stopInternal()
-        detachVideo()
+        released = true
+        main.removeCallbacksAndMessages(null)
         runCatching { mp.setEventListener(null) }
-        runCatching { mp.release() }
-        runCatching { libVlc.release() }
+        detachVideo()
+        stopInternal()
+        vlcThread.execute {
+            runCatching { mp.release() }
+            runCatching { libVlc.release() }
+        }
+        vlcThread.shutdown()
         return Futures.immediateVoidFuture()
     }
 
@@ -376,15 +437,21 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
             }
             MediaPlayer.Event.EncounteredError -> {
                 Timber.w("libVLC playback error")
-                prepared = false
-                error = PlaybackException("Erreur de lecture (VLC)", null, PlaybackException.ERROR_CODE_DECODING_FAILED)
-                setState(Player.STATE_IDLE)
+                fail("Erreur de lecture (VLC)")
             }
             MediaPlayer.Event.ESAdded, MediaPlayer.Event.ESDeleted, MediaPlayer.Event.ESSelected -> {
                 if (event.type == MediaPlayer.Event.ESAdded) bindPendingExternal()
                 refreshTracks()
             }
         }
+    }
+
+    private fun fail(message: String) {
+        main.removeCallbacks(startTimeout)
+        hooks.stop()
+        prepared = false
+        error = PlaybackException(message, null, PlaybackException.ERROR_CODE_DECODING_FAILED)
+        setState(Player.STATE_IDLE)
     }
 
     private fun bindPendingExternal() {
@@ -411,6 +478,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     private fun setState(state: Int) {
         if (playbackStateValue == state && state != Player.STATE_IDLE) return
         playbackStateValue = state
+        if (state == Player.STATE_READY || state == Player.STATE_ENDED) main.removeCallbacks(startTimeout)
+        if (state == Player.STATE_ENDED) hooks.stop()
         invalidateState()
     }
 
@@ -442,6 +511,7 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
         val media = runCatching {
             if (uri.scheme == "content") {
                 val pfd = app.contentResolver.openFileDescriptor(uri, "r") ?: return null
+                sourceDescriptor = pfd
                 Media(libVlc, pfd.fileDescriptor)
             } else {
                 Media(libVlc, uri)
@@ -461,8 +531,18 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
     }
 
     private fun stopInternal() {
-        if (prepared || mp.hasMedia()) runCatching { mp.stop() }
+        main.removeCallbacks(startTimeout)
+        hooks.stop()
+        val stop = prepared || mp.hasMedia()
         prepared = false
+        val descriptor = sourceDescriptor
+        sourceDescriptor = null
+        if (stop || descriptor != null) {
+            vlcThread.execute {
+                if (stop) runCatching { mp.stop() }
+                runCatching { descriptor?.close() }
+            }
+        }
         durationMs = C.TIME_UNSET
         tracks = Tracks.EMPTY
         videoSize = VideoSize.UNKNOWN
@@ -500,6 +580,8 @@ class VlcPlayer(context: Context) : SimpleBasePlayer(Looper.getMainLooper()), IV
 
     companion object {
         private const val SEEK_STEP_MS = 10_000L
+        private const val START_TIMEOUT_MS = 45_000L
+        private const val DUCK_PERCENT = 30
         private const val AUDIO_PREFIX = "vlc-a:"
         private const val SPU_PREFIX = "vlc-s:"
 
