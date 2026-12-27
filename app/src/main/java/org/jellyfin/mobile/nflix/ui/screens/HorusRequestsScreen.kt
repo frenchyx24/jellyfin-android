@@ -137,7 +137,7 @@ fun HorusRequestsScreen() {
             refreshing = true
             runCatching { deps.horus.myRequests(force = true) }
                 .onSuccess { requests = it; error = null }
-                .onFailure { if (requests == null) error = it.message ?: "Horus est injoignable." }
+                .onFailure { if (requests == null) error = org.jellyfin.mobile.nflix.data.UserMessages.of(it, "Horus est injoignable.") }
             refreshing = false
             delay(if (requests.orEmpty().any { it.downloading }) 15_000L else 60_000L)
         }

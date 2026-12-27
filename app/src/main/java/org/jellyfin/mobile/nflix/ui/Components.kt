@@ -331,6 +331,10 @@ fun EmptyState(icon: ImageVector, title: String, message: String?, modifier: Mod
         Icon(icon, null, tint = Nflix.Muted, modifier = Modifier.size(42.dp))
         Text(title, style = MaterialTheme.typography.titleMedium)
         if (message != null) Text(message, style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
+        if (message == org.jellyfin.mobile.nflix.data.UserMessages.OFFLINE) {
+            val deps = LocalDeps.current
+            androidx.compose.material3.Button(onClick = { deps.openDownloads() }) { Text("Voir mes téléchargements") }
+        }
     }
 }
 

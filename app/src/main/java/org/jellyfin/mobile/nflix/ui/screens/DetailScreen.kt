@@ -332,7 +332,8 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
             ResumeRing(item.progress, "Reprendre à $at" + (left?.let { " · reste ${formatRuntime(it)}" } ?: ""), accent, { deps.play(scope, item, navigator = navigator) })
         }
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
             CastButton(deps.cast, tint = accent, onOpenRemote = { castRemote = true })
             val favorite = data?.inMyList == true
             ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setInMyList(item, !favorite) } }
@@ -380,7 +381,7 @@ private fun ActionIcon(icon: ImageVector, label: String, active: Boolean = false
             Icon(current, label, tint = if (active) accent else Nflix.Text, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.height(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 2, textAlign = TextAlign.Center)
     }
 }
 

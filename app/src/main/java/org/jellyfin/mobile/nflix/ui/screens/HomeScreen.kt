@@ -763,7 +763,7 @@ private fun NoticeBanner() {
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(notice.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(notice.message, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(org.jellyfin.mobile.nflix.data.NoticeFormat.preview(notice.message), style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             if (notice.dismissible) IconButton(onClick = { deps.plugins.dismiss(notice) }) { Icon(Icons.Rounded.Close, "Masquer", tint = Nflix.Muted) }
         }

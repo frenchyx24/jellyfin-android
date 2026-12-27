@@ -36,6 +36,12 @@ object NoticeFormat {
         }
     }
 
+    private val emptyName = Regex("""\b(Bonjour|Bonsoir|Salut|Hello)[ \t]*(\{[^}]*\})?[ \t]+,""", RegexOption.IGNORE_CASE)
+
+    /** Two-line preview: a greeting whose name was not filled stays clean, line breaks become spaces. */
+    fun preview(message: String): String =
+        emptyName.replace(message) { "${it.groupValues[1]}," }.replace(Regex("""\s+"""), " ").trim()
+
     fun unread(notices: List<Notice>, read: Set<String>, dismissed: Set<String>): Int =
         notices.count { it.id !in read && it.id !in dismissed }
 

@@ -131,7 +131,7 @@ private fun MyListGrid() {
         error = null
         runCatching { deps.jellyfin.myList(limit = 300, force = true) }
             .onSuccess { items = it }
-            .onFailure { if (items == null) error = it.message ?: "Impossible de charger Ma liste." }
+            .onFailure { if (items == null) error = org.jellyfin.mobile.nflix.data.UserMessages.of(it, "Impossible de charger Ma liste.") }
     }
     // A title removed from the list disappears at once.
     val shown = items?.filter { (userData[it.id] ?: it.userData)?.inMyList != false }

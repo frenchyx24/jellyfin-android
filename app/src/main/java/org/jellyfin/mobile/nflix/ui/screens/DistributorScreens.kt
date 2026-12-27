@@ -68,18 +68,33 @@ internal fun DistributorLogo(distributor: Distributor, modifier: Modifier = Modi
     ) {
         if (logo != null) {
             when (distributor.logoKind) {
-                org.jellyfin.mobile.nflix.data.LogoMedia.VIDEO -> LoopingVideo(logo, Modifier.fillMaxSize())
+                org.jellyfin.mobile.nflix.data.LogoMedia.VIDEO -> {
+                    // The name shows until the clip draws over it; a row being flung past starts no player.
+                    PlateName(distributor)
+                    val settled by androidx.compose.runtime.produceState(false, logo) {
+                        kotlinx.coroutines.delay(CLIP_START_DELAY_MS)
+                        value = true
+                    }
+                    if (settled) LoopingVideo(logo, Modifier.fillMaxSize())
+                }
                 org.jellyfin.mobile.nflix.data.LogoMedia.LOTTIE -> LottieLogo(logo, Modifier.fillMaxSize())
                 // PNG/JPEG and animated GIF/WebP: Coil animates the latter.
                 else -> NImage(logo, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, description = distributor.name, placeholderIcon = null, background = Color.Transparent)
             }
         } else {
-            Text(
-                distributor.name, fontWeight = FontWeight.Black, color = if (distributor.lightPlate) Color(0xFF111111) else Color.White,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            )
+            PlateName(distributor)
         }
     }
+}
+
+private const val CLIP_START_DELAY_MS = 600L
+
+@Composable
+private fun PlateName(distributor: Distributor) {
+    Text(
+        distributor.name, fontWeight = FontWeight.Black, color = if (distributor.lightPlate) Color(0xFF111111) else Color.White,
+        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+    )
 }
 
 private enum class DistributorTab(val label: String, val types: String) { All("Tout", "Movie,Series"), Movies("Films", "Movie"), Series("Séries", "Series") }

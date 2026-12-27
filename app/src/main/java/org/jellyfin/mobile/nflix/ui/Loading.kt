@@ -61,7 +61,7 @@ fun <T> rememberLoad(vararg keys: Any?, reloader: Reloader? = null, initial: T? 
         val force = reloader?.forced == true && tick > 0
         value = runCatching { Load.Ready(loader(force)) }.getOrElse { error ->
             Timber.w(error, "Load failed")
-            if (value is Load.Ready) value else Load.Failed(error.message ?: "Erreur de chargement")
+            if (value is Load.Ready) value else Load.Failed(org.jellyfin.mobile.nflix.data.UserMessages.of(error))
         }
     }
     return state

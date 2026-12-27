@@ -135,7 +135,7 @@ fun HorusScreen() {
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text("Chercher un film ou une série à demander…") },
+            placeholder = { Text("Chercher un film ou une série à demander…", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Effacer") } },
             singleLine = true,

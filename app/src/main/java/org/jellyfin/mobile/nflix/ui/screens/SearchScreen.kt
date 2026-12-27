@@ -282,7 +282,7 @@ fun SearchScreen() {
                     found = (found + runCatching { deps.jellyfin.search(fallback, 60) }.getOrDefault(emptyList())).distinctBy { it.id }
                 }
                 SearchState.Done(q, found)
-            }.getOrElse { SearchState.Failed(it.message ?: "Serveur injoignable") }
+            }.getOrElse { SearchState.Failed(org.jellyfin.mobile.nflix.data.UserMessages.of(it, "Serveur injoignable")) }
         }
     }
     // YouTube Music fills the gaps: results appear as ordinary audio items (`yt:` ids),

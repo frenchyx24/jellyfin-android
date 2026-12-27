@@ -1,5 +1,8 @@
 package org.jellyfin.mobile.nflix.ui
 
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -198,6 +201,13 @@ fun NflixRoot(deps: AppDeps, navigator: Navigator, backEnabled: Boolean = true) 
                 }
             }
 
+            // Scrolled content passes under the status bar: keep the clock and icons readable.
+            if (navigator.current !is Route.Reader) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(Brush.verticalGradient(listOf(Nflix.Night.copy(alpha = 0.95f), Nflix.Night.copy(alpha = 0.7f)))),
+                )
+            }
             val showChrome = navigator.current != Route.NowPlaying && navigator.current !is Route.Reader && navigator.current !is Route.FamilyChat
             // Season ambient layer over every screen (draws only, never takes touches).
             if (navigator.current !is Route.Reader && navigator.current != Route.NowPlaying) SeasonAmbience(Modifier.fillMaxSize(), strength = 0.6f, topGlow = false)
@@ -308,7 +318,7 @@ private fun BottomBar(navigator: Navigator) {
     ) {
         // Themed silhouette (graveyard, firs, city…) resting on the bar; drawn outside the bar's
         // bounds so the bar keeps its height, and never takes touches.
-        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-30).dp).fillMaxWidth().height(40.dp))
+        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-8).dp).fillMaxWidth().height(16.dp))
         val season = NflixSeason.theme
         val seasonal = season.isSeasonal && NflixSeason.decorations
         Surface(color = Nflix.Surface, shape = RoundedCornerShape(0.dp), tonalElevation = 0.dp, shadowElevation = 0.dp) {

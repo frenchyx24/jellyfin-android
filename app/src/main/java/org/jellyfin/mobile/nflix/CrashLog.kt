@@ -5,7 +5,6 @@ import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.jellyfin.mobile.BuildConfig
@@ -112,14 +111,8 @@ object CrashLog {
     private fun send(api: NflixApi, text: String) {
         runCatching {
             val report = CrashScrubber.scrub("app=${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n$text")
-            val body = MultipartBody.Builder()
-                .setType(MultipartBody.FORM)
-                .addFormDataPart("clientName", "Nflix")
-                .addFormDataPart("deviceId", api.deviceId)
-                .addFormDataPart("version", BuildConfig.VERSION_NAME)
-                .addFormDataPart("name", "nflix-crash.txt")
-                .addFormDataPart("file", "nflix-crash.txt", report.toRequestBody("text/plain".toMediaType()))
-                .build()
+            // The server writes the request body to its log folder as is (no multipart parsing).
+            val body = report.toRequestBody("text/plain; charset=utf-8".toMediaType())
 
             val request = Request.Builder()
                 .url(api.baseUrl.trimEnd('/') + "/ClientLog/Document")
