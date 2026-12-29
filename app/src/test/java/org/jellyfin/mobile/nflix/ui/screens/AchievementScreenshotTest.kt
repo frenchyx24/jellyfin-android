@@ -159,4 +159,57 @@ class AchievementScreenshotTest {
             plan.phases.flatMap { it.items }.filter { it.done }.take(2).forEach { DeliveredRow(it) }
         }
     }
+
+    // Redesign renders: fixture data lives in this test only.
+    private fun badge(id: String, title: String, rarity: String, unlocked: Boolean, category: String = "Movies", current: Long = 3) =
+        org.jellyfin.mobile.nflix.data.AchievementBadge(
+            id = id, title = title, description = "Regarder des films.", category = category, unlocked = unlocked,
+            currentValue = if (unlocked) 10 else current, targetValue = 10, rarity = rarity,
+        )
+
+    private val badges = listOf(
+        badge("a", "Première séance", "Common", true),
+        badge("b", "Nuit blanche", "Rare", true, "Night Watching"),
+        badge("c", "Saga bouclée", "Epic", true, "Series"),
+        badge("d", "Légende vivante", "Legendary", true, "Loyalty"),
+        badge("e", "Mélomane", "Mythic", true, "Music"),
+        badge("f", "Marathon", "Epic", false, "Binge", 6),
+    )
+
+    @Test
+    fun medalsAndPlayerCard() = shoot("redesign-overview") {
+        Column(Modifier.width(387.dp)) {
+            PlayerCard(
+                null,
+                org.jellyfin.mobile.nflix.data.NflixAchievements(
+                    org.jellyfin.mobile.nflix.data.NflixLevel(14, 14500, 500, 1000, "Cinéphile"), org.jellyfin.mobile.nflix.data.NflixStreak(21, 41),
+                    emptyList(), emptyList(), org.jellyfin.mobile.nflix.data.NflixSeasonal(false, null, null), "Habitué", 5, 12,
+                ),
+                org.jellyfin.mobile.nflix.data.Cosmetics(emptySet(), emptyMap(), 640, 900), byId, "Test", null, onShare = {}, onCustomize = {},
+            )
+            ChunkedGrid(badges, 3) { HexBadgeCell(it) {} }
+        }
+    }
+
+    @Test
+    fun podiumAndSeasonTrack() = shoot("redesign-ranking") {
+        Column(Modifier.width(387.dp)) {
+            Podium(listOf("Ana" to 420, "Bob" to 390, "Cléo" to 260).map { (n, v) -> PodiumEntry(n, n, "$v XP", n == "Bob") {} })
+            SeasonTrack(
+                org.jellyfin.mobile.nflix.data.SeasonPass(
+                    "hiver", "Hiver", null, 3, 350, 100,
+                    listOf(
+                        org.jellyfin.mobile.nflix.data.SeasonTier(2, 200, org.jellyfin.mobile.nflix.data.SeasonReward("frame", "cadre-argent", "Cadre argent"), true),
+                        org.jellyfin.mobile.nflix.data.SeasonTier(5, 500, org.jellyfin.mobile.nflix.data.SeasonReward("title", "t", "Maître de l'hiver"), false),
+                    ),
+                ),
+                2..6,
+            )
+        }
+    }
+
+    @Test
+    fun badgeDetail() = shoot("redesign-badge") {
+        BadgePage(badges[5], 12.5, null, {}) {}
+    }
 }

@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.FillChips
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -86,15 +86,6 @@ internal fun profileAvatarColor(key: String?): Color {
     return palette[index]
 }
 
-private fun rarityColorOf(rarity: String?): Color = when (rarity?.lowercase()) {
-    "uncommon" -> Color(0xFF6CB6FF)
-    "rare" -> Color(0xFF46D39A)
-    "epic" -> Color(0xFFB388FF)
-    "legendary" -> Color(0xFFFFC35A)
-    "mythic" -> Color(0xFFFF6F91)
-    else -> Nflix.Muted
-}
-
 private fun timeAgoFr(iso: String?): String {
     if (iso == null) return ""
     val then = runCatching { java.time.OffsetDateTime.parse(iso) }.getOrNull() ?: return ""
@@ -112,7 +103,25 @@ private fun timeAgoFr(iso: String?): String {
  * between friends and the unlock feed with emoji reactions.
  */
 @Composable
-internal fun AchievementSocialTab(hub: AchievementHub, members: List<FamilyMemberInfo>, onOpenBadge: (String) -> Unit) {
+internal fun AchievementSocialTab(
+    hub: AchievementHub,
+    config: org.jellyfin.mobile.nflix.data.AchievementPublicConfig,
+    members: List<FamilyMemberInfo>,
+    onOpenBadge: (String) -> Unit,
+) {
+    var server by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    if (!config.activityFeed || config.privacy) {
+        FamilySocial(hub, members, onOpenBadge)
+        return
+    }
+    Column(Modifier.fillMaxSize()) {
+        FillChips(listOf(false, true), server, { if (it) "Activité du serveur" else "Mes proches" }, { server = it }, Modifier.padding(bottom = 8.dp))
+        Box(Modifier.weight(1f)) { if (server) ActivityTab(hub) else FamilySocial(hub, members, onOpenBadge) }
+    }
+}
+
+@Composable
+private fun FamilySocial(hub: AchievementHub, members: List<FamilyMemberInfo>, onOpenBadge: (String) -> Unit) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
     var board by remember { mutableStateOf<List<WeeklyRow>?>(null) }
@@ -144,7 +153,7 @@ internal fun AchievementSocialTab(hub: AchievementHub, members: List<FamilyMembe
                                 .clickable { alert.badgeId?.let(onOpenBadge) }.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Rounded.Flag, null, tint = if (alert.kind == "streak-risk") Nflix.Warning else Nflix.Red, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.Flag, null, tint = if (alert.kind == "streak-risk") Color.White else Nflix.Red, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(alert.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -167,31 +176,20 @@ internal fun AchievementSocialTab(hub: AchievementHub, members: List<FamilyMembe
             } else if (rows.isEmpty()) {
                 Text("Ajoute des proches à ta famille pour te comparer.", color = Nflix.Muted, modifier = Modifier.padding(horizontal = 16.dp))
             } else {
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val podium = rows.sortedBy { it.rank }.take(3)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                        podium.forEach { row ->
-                            val mine = row.userId.replace("-", "") == deps.session.userId?.replace("-", "")
-                            val member = members.firstOrNull { it.userId.replace("-", "") == row.userId.replace("-", "") }
-                            Column(
-                                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(if (mine) Nflix.Red.copy(alpha = .18f) else Nflix.Surface).padding(vertical = 12.dp, horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text("${row.rank}", fontWeight = FontWeight.Bold, color = listOf(Color(0xFFFFC35A), Color(0xFFC9CBD0), Color(0xFFCD7F32))[podium.indexOf(row).coerceIn(0, 2)], fontSize = 18.sp)
-                                Spacer(Modifier.height(4.dp))
-                                MemberAvatar(row.userId, row.name, 46, member?.avatarColor)
-                                Spacer(Modifier.height(6.dp))
-                                Text(row.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Text("${row.weekXp} XP", fontSize = 12.sp, color = Nflix.Muted)
-                                if (row.title.isNotBlank()) Text(row.title, fontSize = 10.sp, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                        }
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Podium(
+                        rows.sortedBy { it.rank }.take(3).map { row ->
+                            PodiumEntry(row.userId, row.name, "${row.weekXp} XP", row.userId.replace("-", "") == deps.session.userId?.replace("-", "")) {}
+                        },
+                    )
                     rows.sortedBy { it.rank }.forEach { row ->
                         val mine = row.userId.replace("-", "") == deps.session.userId?.replace("-", "")
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (mine) Nflix.Red.copy(alpha = .12f) else Color.Transparent).padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (mine) Nflix.Red.copy(alpha = .12f) else Color.Transparent).padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Text("${row.rank}", color = Nflix.Muted, modifier = Modifier.width(24.dp), textAlign = TextAlign.Center)
-                            Text(row.name + if (mine) " · toi" else "", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                            Column(Modifier.weight(1f)) {
+                                Text(row.name + if (mine) " · toi" else "", maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp)
+                                if (row.title.isNotBlank()) Text(row.title, fontSize = 10.sp, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                             Text("Niv. ${row.level}", color = Nflix.Muted, fontSize = 12.sp)
                             Spacer(Modifier.width(10.dp))
                             Text("${row.weekXp} XP", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
@@ -203,7 +201,7 @@ internal fun AchievementSocialTab(hub: AchievementHub, members: List<FamilyMembe
 
         item(key = "duels-title") {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Défis", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Défis entre proches", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Button(
                     onClick = { creating = true },
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -277,7 +275,7 @@ private fun DuelCard(duel: Duel, busy: Boolean, onAccept: () -> Unit, onDecline:
             Text(duel.label.ifBlank { "Défi" }, Modifier.weight(1f), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
                 duel.statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                color = when (duel.status.lowercase()) { "won" -> Nflix.Success; "lost" -> Nflix.Red; "active" -> Nflix.Info; "pending" -> Nflix.Warning; else -> Nflix.Muted },
+                color = when (duel.status.lowercase()) { "won" -> Color.White; "lost" -> Nflix.Red; "active" -> Nflix.Red; "pending" -> Color.White; else -> Nflix.Muted },
                 modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .08f)).padding(horizontal = 8.dp, vertical = 2.dp),
             )
         }
@@ -307,7 +305,7 @@ private fun DuelBar(label: String, value: Long, target: Int) {
 
 @Composable
 private fun UnlockCard(item: UnlockItem, onReact: (String) -> Unit) {
-    val accent = rarityColorOf(item.rarity)
+    val accent = rarityColor(item.rarity.orEmpty().lowercase().replaceFirstChar { c -> c.uppercase() })
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
             .border(1.dp, accent.copy(alpha = .35f), RoundedCornerShape(14.dp)).padding(12.dp),
@@ -348,8 +346,8 @@ private fun CreateDuelSheet(members: List<FamilyMemberInfo>, onDismiss: () -> Un
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Lancer un défi", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text("Choisis un proche", color = Nflix.Muted, fontSize = 13.sp)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(members, key = { it.userId }) { member ->
+            WrapRow {
+                members.forEach { member ->
                     FilterChip(
                         selected = opponent == member.userId, onClick = { opponent = member.userId },
                         label = { Text(member.displayName.ifBlank { member.userName }) },

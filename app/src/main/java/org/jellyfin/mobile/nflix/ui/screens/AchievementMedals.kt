@@ -212,34 +212,18 @@ internal fun DrawScope.drawMedalMotif(motif: MedalMotif, ink: Color, hole: Color
 
 /** Complete medallion: inner gradient, rarity-coloured rim, studs and the category illustration. */
 internal fun DrawScope.drawIllustratedMedal(badge: AchievementBadge, locked: Boolean, center: Offset = this.center, radius: Float = size.minDimension / 2f) {
-    val color = rarityColor(badge.rarity)
-    if (locked) {
-        drawCircle(Brush.radialGradient(listOf(Color(0xFF2A2A2A), Color(0xFF161616)), center, radius), radius, center)
-    } else {
-        drawCircle(
-            Brush.radialGradient(listOf(lerp(color, Color.White, 0.35f), color, lerp(color, Color.Black, 0.55f)), center - Offset(radius * 0.3f, radius * 0.3f), radius * 1.5f),
-            radius, center,
-        )
-    }
-    val rim = radius * 0.14f
-    drawCircle(
-        if (locked) SolidColor(Color.White.copy(alpha = 0.12f))
-        else Brush.sweepGradient(listOf(Color.White, color, lerp(color, Color.Black, 0.3f), Color.White.copy(alpha = 0.9f), color, Color.White), center),
-        radius - rim / 2f, center, style = Stroke(rim),
-    )
-    drawCircle(Color.White.copy(alpha = if (locked) 0.06f else 0.35f), radius * 0.78f, center, style = Stroke(radius * 0.03f))
-    if (!locked && radius > 20f) {
-        for (i in 0 until 24) {
-            val (x, y) = polar(center.x, center.y, radius - rim / 2f, i * 15f)
-            drawCircle(Color.White.copy(alpha = 0.55f), radius * 0.018f, Offset(x, y))
-        }
+    fun hex(r: Float) = Path().apply { hexagon(center.x - r / 1.1f, center.y - r, r * 2f / 1.1f, r * 2f) }
+    drawPath(hex(radius), medalRim(badge.rarity, locked))
+    drawPath(hex(radius * 0.86f), Color(0xFF17171A))
+    if (!locked && rarityRank(badge.rarity) >= 4) {
+        drawPath(hex(radius * 0.86f), Brush.verticalGradient(listOf(Color(0xFF3A0206), Color.Transparent), center.y - radius, center.y + radius))
     }
     val motif = if (locked && badge.category == "Hidden") MedalMotif.Secret else medalMotif(badge.category, badge.icon)
     val side = radius * 1.0f
     drawMedalMotif(
         motif,
         ink = if (locked) Color(0xFF8C8C8C).copy(alpha = 0.45f) else Color.White,
-        hole = if (locked) Color(0xFF1E1E1E) else lerp(color, Color.Black, 0.45f),
+        hole = Color(0xFF17171A),
         origin = center - Offset(side / 2f, side / 2f), side = side,
     )
 }
@@ -248,9 +232,8 @@ internal fun DrawScope.drawIllustratedMedal(badge: AchievementBadge, locked: Boo
 @Composable
 internal fun MedalMotifArt(badge: AchievementBadge, locked: Boolean, modifier: Modifier = Modifier) {
     val motif = if (locked && badge.category == "Hidden") MedalMotif.Secret else medalMotif(badge.category, badge.icon)
-    val color = rarityColor(badge.rarity)
     Canvas(modifier) {
-        drawMedalMotif(motif, if (locked) Color(0xFF8C8C8C).copy(alpha = 0.45f) else Color.White, if (locked) Color(0xFF1E1E1E) else lerp(color, Color.Black, 0.35f))
+        drawMedalMotif(motif, if (locked) Color(0xFF8C8C8C).copy(alpha = 0.45f) else Color.White, Color(0xFF17171A))
     }
 }
 
