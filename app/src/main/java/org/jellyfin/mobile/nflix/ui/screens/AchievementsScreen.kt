@@ -1,5 +1,18 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import org.jellyfin.mobile.nflix.ui.design.cardListSection
+import org.jellyfin.mobile.nflix.ui.design.GroupDivider
+import org.jellyfin.mobile.nflix.ui.design.GroupRow
+import org.jellyfin.mobile.nflix.ui.design.GroupCard
+import org.jellyfin.mobile.nflix.ui.design.PillStyle
+import org.jellyfin.mobile.nflix.ui.design.PillButton
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.Ds
 import androidx.compose.foundation.Canvas
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -10,7 +23,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
@@ -22,8 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Storefront
@@ -34,7 +44,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import org.jellyfin.mobile.nflix.i18n.Text
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -82,6 +91,9 @@ fun AchievementsScreen() {
         if (tab == SuccessTab.Social && familyMembers.isEmpty()) familyMembers = runCatching { deps.family.me()?.family?.members }.getOrNull().orEmpty()
     }
     val browser = rememberBadgeBrowserState()
+    val expansion = rememberSectionExpansion()
+    // Bumped only after the server confirmed a purchase or a prestige.
+    var party by remember { mutableIntStateOf(0) }
     // Swipe order of the full-screen badge sheet: the filtered grid when opened from it, else the badge alone.
     var selectedList by remember { mutableStateOf<List<AchievementBadge>>(emptyList()) }
     var selected by remember { mutableStateOf<AchievementBadge?>(null) }
@@ -154,37 +166,31 @@ fun AchievementsScreen() {
         deps.session.lastMethod, deps.session.miraGroups,
     )
     val catalog = rememberCosmeticCatalog(hub)
+    var collections by remember { mutableStateOf<List<org.jellyfin.mobile.nflix.data.CollectionProgress>>(emptyList()) }
+    LaunchedEffect(hub, revision) {
+        runCatching { hub.collections() }.onSuccess { list -> collections = list.sortedWith(compareBy({ it.completed }, { -it.progress })) }
+    }
     var myCosmetics by remember { mutableStateOf<org.jellyfin.mobile.nflix.data.Cosmetics?>(null) }
     LaunchedEffect(hub, revision, tab) { runCatching { hub.cosmetics() }.onSuccess { myCosmetics = it } }
 
-    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+    val openBadge: (AchievementBadge) -> Unit = { badge -> selected = badge; selectedList = emptyList(); actionError = null }
+
+    Box(Modifier.fillMaxSize().background(Nflix.Night).redGlow()) {
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 60.dp, end = 4.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Succès", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-                    if (publicConfig.welcome.isNotBlank()) Text(publicConfig.welcome, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
+            PageHeader("Succès", Modifier.statusBarsPadding(), onBack = { navigator.back() }) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.padding(10.dp).size(20.dp), color = Nflix.Red, strokeWidth = 2.dp)
+                } else {
+                    RoundIconButton(Icons.Rounded.Refresh, "Actualiser", { revision++ })
                 }
-                IconButton(onClick = { revision++ }, enabled = !loading) {
-                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Nflix.Red, strokeWidth = 2.dp) else Icon(Icons.Rounded.Refresh, "Actualiser")
-                }
-                if (isAdmin) IconButton(onClick = { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementAdmin) }) {
-                    Icon(Icons.Rounded.AdminPanelSettings, "Gérer les succès")
-                }
+                if (isAdmin) RoundIconButton(Icons.Rounded.AdminPanelSettings, "Gérer les succès", { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementAdmin) })
             }
-            val tabs = SuccessTab.entries.filter { t ->
-                when (t) {
-                    SuccessTab.Ranking -> publicConfig.leaderboard && !publicConfig.privacy
-                    else -> true
-                }
+            if (publicConfig.welcome.isNotBlank()) {
+                Text(publicConfig.welcome, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp))
             }
-            val index = tabs.indexOf(tab).coerceAtLeast(0)
-            ScrollableTabRow(
-                selectedTabIndex = index, edgePadding = 12.dp, containerColor = Color.Transparent, contentColor = Nflix.Text, divider = {},
-                indicator = { positions -> if (index < positions.size) TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[index]), color = Nflix.Red) },
-            ) {
-                tabs.forEach { t -> Tab(selected = t == tab, onClick = { tab = t }, text = { Text(t.label, fontWeight = if (t == tab) FontWeight.Bold else FontWeight.Normal) }) }
-            }
-            Box(Modifier.weight(1f)) {
+            val tabs = SuccessTab.entries.filter { t -> t != SuccessTab.Ranking || (publicConfig.leaderboard && !publicConfig.privacy) }
+            FillChips(tabs, tab, { it.label }, { tab = it }, perRow = 4)
+            Box(Modifier.weight(1f).padding(top = 6.dp)) {
                 if (loading && profile == null && (tab == SuccessTab.Overview || tab == SuccessTab.Badges)) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nflix.Red) }
                 } else when (tab) {
@@ -193,7 +199,7 @@ fun AchievementsScreen() {
                         val nflix = extra
                         item("header") {
                             val heroContext = LocalContext.current
-                            ProfileHeader(
+                            PlayerCard(
                                 data, nflix, myCosmetics, catalog, deps.session.displayName, deps.api.userId,
                                 onShare = if (data != null && nflix != null && data.badges.any { it.unlocked }) {
                                     {
@@ -205,74 +211,44 @@ fun AchievementsScreen() {
                                 onCustomize = { tab = SuccessTab.Shop },
                             )
                         }
-                        item("profile-cosmetics") { ProfileCosmeticsStrip(hub, deps.api.userId, deps.session.displayName, revision) }
-                        if (data != null && nflix != null) {
-                            item("streak") { StreakAndSeason(nflix) }
-                            val next = nflix.next.map { b -> data.badges.find { it.id == b.id }?.let { it.copy(rarityLabel = it.rarityLabel ?: b.rarityLabel) } ?: b }
-                            if (next.isNotEmpty()) item("next") {
-                                SectionTitle("Prochains succès", "Vos objectifs les plus proches")
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    itemsIndexed(next, key = { _, it -> "nx-${it.id}" }) { index, badge ->
-                                        NextBadgeCard(badge, Modifier.achievementAppear(index)) { selected = badge; selectedList = emptyList(); actionError = null }
-                                    }
-                                }
-                            }
-                            val recent = nflix.recent.map { b -> data.badges.find { it.id == b.id }?.let { it.copy(rarityLabel = it.rarityLabel ?: b.rarityLabel) } ?: b }
-                            if (recent.isNotEmpty()) item("recent") {
-                                SectionTitle("Récemment débloqués", "${recent.size} dernier(s)")
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    itemsIndexed(recent, key = { _, it -> "rc-${it.id}" }) { index, badge ->
-                                        RecentBadgeCard(badge, fresh = badge.id in freshIds, modifier = Modifier.achievementAppear(index)) { selected = badge; selectedList = emptyList(); actionError = null }
-                                    }
-                                }
-                            }
-                        }
+                        if (nflix != null) item("streak") { StreakAndSeason(nflix) }
                         error?.let { message -> item("error") { ErrorCard(message, loading) { revision++ } } }
                         if (data != null) {
                             item("showcase") {
                                 val frame = myCosmetics?.equipped?.get("BadgeFrame")?.let { catalog[it] }
-                                SectionTitle("Votre vitrine", "${data.equipped.size} exposé(s)")
+                                SectionTitle("Ma vitrine", "${data.equipped.size} exposé(s)")
                                 if (data.equipped.isEmpty()) {
                                     Text(
                                         "Touchez un succès débloqué pour l'exposer ici.",
-                                        color = Nflix.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 20.dp),
+                                        color = Nflix.Muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp),
                                     )
                                 } else {
-                                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        itemsIndexed(data.equipped, key = { _, it -> "eq-${it.id}" }) { index, badge ->
-                                            val full = data.badges.find { it.id == badge.id } ?: badge
-                                            Column(
-                                                Modifier.width(96.dp).achievementAppear(index).clip(RoundedCornerShape(14.dp)).clickable { selected = full; selectedList = emptyList(); actionError = null }.padding(vertical = 6.dp),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                            ) {
-                                                CosmeticFrame(frame, 72.dp) { Medallion(full, 60.dp) }
-                                                Spacer(Modifier.height(6.dp))
-                                                Text(full.title, style = MaterialTheme.typography.labelMedium, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-                                            }
-                                        }
+                                    ChunkedGrid(data.equipped, 3) { badge ->
+                                        val full = data.badges.find { it.id == badge.id } ?: badge
+                                        HexBadgeCell(full, medal = { CosmeticFrame(frame, 82.dp) { Medallion(full, 58.dp) } }) { openBadge(full) }
                                     }
                                 }
                             }
-                            val almost = data.badges.filter { !it.unlocked && it.targetValue > 0 && it.currentValue > 0 }.sortedByDescending { it.progress }.take(10)
-                            if (almost.isNotEmpty() && nflix?.next.isNullOrEmpty()) item("almost") {
-                                SectionTitle("Presque débloqués", "Vos prochains objectifs")
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    itemsIndexed(almost, key = { _, it -> "al-${it.id}" }) { index, badge ->
-                                        NextBadgeCard(badge, Modifier.achievementAppear(index)) { selected = badge; selectedList = emptyList(); actionError = null }
-                                    }
-                                }
+                            fun full(b: AchievementBadge) = data.badges.find { it.id == b.id }?.let { it.copy(rarityLabel = it.rarityLabel ?: b.rarityLabel) } ?: b
+                            val next = nflix?.next.orEmpty().map(::full)
+                            val almost = next.ifEmpty { data.badges.filter { !it.unlocked && it.targetValue > 0 && it.currentValue > 0 }.sortedByDescending { it.progress }.take(10) }
+                            cardListSection("almost", if (next.isEmpty()) "Presque débloqués" else "Prochains succès", almost, { it.id }, expansion) { badge, _ ->
+                                NextBadgeCard(badge) { openBadge(badge) }
                             }
-                            item("collections") { CollectionsSection(hub, revision) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Item(it)) } }
+                            posterGridSection("recent", "Débloqués récemment", nflix?.recent.orEmpty().map(::full), { it.id }, expansion, visible = 3) { badge, _ ->
+                                HexBadgeCell(badge, caption = if (badge.id in freshIds) "Nouveau" else badge.unlockedAt?.let(::shortDate) ?: (badge.rarityLabel ?: rarityName(badge.rarity))) { openBadge(badge) }
+                            }
+                            posterGridSection("collections", "Collections", collections, { it.id }, expansion) { collection, _ ->
+                                CollectionCard(collection) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Item(collection.id)) }
+                            }
                             item("more") {
-                                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ShortcutCard(Icons.Rounded.BarChart, "Mes statistiques", "Records et habitudes", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementStats) }
-                                        ShortcutCard(Icons.Rounded.AutoAwesome, "Mon bilan", "L'année en un coup d'œil", Modifier.weight(1f)) { showRecap = true }
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ShortcutCard(Icons.Rounded.EmojiEvents, "Stats", "Quêtes, activité et boutique", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementHub("Quests")) }
-                                        ShortcutCard(Icons.Rounded.AutoAwesome, "Wrapped", "Votre année Nflix", Modifier.weight(1f)) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Wrapped) }
-                                    }
+                                Spacer(Modifier.height(16.dp))
+                                GroupCard {
+                                    GroupRow(Icons.Rounded.AutoAwesome, "Mon bilan", subtitle = "L'année en un coup d'œil", onClick = { showRecap = true })
+                                    GroupDivider()
+                                    GroupRow(Icons.Rounded.AutoAwesome, "Wrapped", subtitle = "Votre année Nflix", onClick = { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Wrapped) })
+                                    GroupDivider()
+                                    GroupRow(Icons.Rounded.EmojiEvents, "Quêtes et activité", subtitle = "Quêtes, activité et boutique", onClick = { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementHub("Quests")) })
                                 }
                             }
                         }
@@ -290,16 +266,15 @@ fun AchievementsScreen() {
                     }
                     SuccessTab.Challenges -> ChallengesTab(hub, publicConfig, revision) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.SeasonPass) }
                     SuccessTab.Ranking -> RankingTab(hub, publicConfig) { other -> navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementCompare(other)) }
-                    SuccessTab.Social -> AchievementSocialTab(hub, familyMembers, onOpenBadge = { id -> profile?.badges?.firstOrNull { it.id == id }?.let { selected = it } })
-                    SuccessTab.Shop -> ShopTabV2(hub, deps.session.displayName, deps.api.userId)
+                    SuccessTab.Social -> AchievementSocialTab(hub, publicConfig, familyMembers, onOpenBadge = { id -> profile?.badges?.firstOrNull { it.id == id }?.let { selected = it } })
+                    SuccessTab.Shop -> ShopTabV2(hub, publicConfig, deps.session.displayName, deps.api.userId, profile, extra, revision, onConfirmed = { party++; revision++ })
+                    SuccessTab.Stats -> AchievementStatsContent(hub, onRecap = { showRecap = true })
                 }
             }
         }
-        IconButton(
-            onClick = { navigator.back() },
-            modifier = Modifier.statusBarsPadding().padding(8.dp).size(42.dp),
-            colors = IconButtonDefaults.iconButtonColors(containerColor = Color.Black.copy(alpha = 0.35f), contentColor = Color.White),
-        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
+        if (party > 0 && !rememberAchievementReducedMotion()) {
+            AchievementConfetti(trigger = party, colors = PartyColors, modifier = Modifier.fillMaxSize(), originY = 0.4f, count = 80)
+        }
         if (showRecap) YearRecapScreen(hub, onClose = { showRecap = false })
     }
 
@@ -351,7 +326,7 @@ fun AchievementsScreen() {
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = if (equipped) Nflix.Surface else Nflix.Red, contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) {
                         Icon(Icons.Rounded.PushPin, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
@@ -363,12 +338,13 @@ fun AchievementsScreen() {
                     Spacer(Modifier.height(10.dp))
                     androidx.compose.material3.OutlinedButton(
                         onClick = { shareBadge(shareContext, badge, deps.session.displayName, extra?.level?.let { "Niveau ${it.level} · ${it.title}" }) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) {
                         Icon(Icons.Rounded.Share, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                         Text("Partager", fontWeight = FontWeight.SemiBold)
                     }
+                    TextButton(onClick = { selected = null; celebrate = listOf(badge) }) { Text("Revoir l'animation", color = Nflix.Text) }
                 }
                 if (badge.unlocked) {
                     val pinned = bank?.pinned?.contains(badge.id) == true
@@ -404,7 +380,7 @@ fun AchievementsScreen() {
                                 saving = true
                                 scope.launch {
                                     val result = safeAction { hub.buyBadge(badge.id) }
-                                    if (result.success) { revision++; selected = null } else actionError = result.message ?: "Achat impossible."
+                                    if (result.success) { party++; revision++; selected = null } else actionError = result.message ?: "Achat impossible."
                                     saving = false
                                 }
                             }) { Text("Débloquer", color = Nflix.Red) }
@@ -415,7 +391,7 @@ fun AchievementsScreen() {
                         enabled = !saving && !loading && (bank?.scoreBank ?: 0) >= price,
                         onClick = { confirmBuy = true },
                         colors = ButtonDefaults.buttonColors(containerColor = Nflix.Surface, contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                     ) { Text("Débloquer pour $price pts (banque : ${bank?.scoreBank ?: 0})") }
                 }
@@ -429,8 +405,8 @@ fun AchievementsScreen() {
 
 @Composable
 internal fun SectionTitle(title: String, subtitle: String?) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 10.dp), verticalAlignment = Alignment.Bottom) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(letterSpacing = (-0.5).sp), fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
         subtitle?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted) }
     }
 }
@@ -447,88 +423,21 @@ internal fun StatTile(label: String, value: String, modifier: Modifier = Modifie
     }
 }
 
-/**
- * Round badge emblem tinted by rarity. Unlocked badges glow by rarity and get a periodic light
- * sweep ([animated]); locked ones are desaturated with a padlock.
- */
+/** Hexagon medal by rarity. Locked ones are grey and dimmed, with a padlock. */
 @Composable
 internal fun Medallion(badge: AchievementBadge, size: androidx.compose.ui.unit.Dp, showLocked: Boolean = true) {
-    val color = rarityColor(badge.rarity)
     val locked = !badge.unlocked && showLocked
-    val motion = !rememberAchievementReducedMotion()
-    val lit = badge.unlocked
-    Box(
-        Modifier.size(size).then(if (lit) Modifier.rarityGlow(color, rarityRank(badge.rarity), motion) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.matchParentSize().clip(CircleShape)
-                .background(
-                    if (locked) Brush.radialGradient(listOf(Color(0xFF2A2A2A), Color(0xFF161616)))
-                    else Brush.radialGradient(listOf(color.copy(alpha = if (lit) 0.62f else 0.45f), color.copy(alpha = 0.12f))),
-                )
-                .achievementShine(enabled = lit && motion, seed = badge.id.hashCode())
-                .border(
-                    2.dp,
-                    if (locked) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f)))
-                    else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.85f), color, color.copy(alpha = 0.55f), color)),
-                    CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            MedalMotifArt(badge, locked, Modifier.size(size * 0.56f))
+    Box(Modifier.size(size, size * 1.1f), contentAlignment = Alignment.Center) {
+        HexFrame(badge.rarity, size, locked, seed = badge.id.hashCode()) {
+            MedalMotifArt(badge, locked, Modifier.size(size * 0.52f))
         }
         if (locked && badge.category != "Hidden") {
             Box(
-                Modifier.align(Alignment.BottomEnd).size(size * 0.36f).clip(CircleShape).background(Nflix.SurfaceHigh)
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape),
+                Modifier.align(Alignment.BottomEnd).size(size * 0.34f).clip(CircleShape).background(Color(0xFF222226)),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Lock, "Verrouillé", tint = Nflix.Muted, modifier = Modifier.size(size * 0.2f)) }
+            ) { Icon(Icons.Rounded.Lock, "Verrouillé", tint = Nflix.Muted, modifier = Modifier.size(size * 0.19f)) }
         }
     }
-}
-
-/** Large medallion of the detail sheet: pops in, rotating halo when unlocked, progress ring otherwise. */
-@Composable
-private fun BadgeDetailHero(badge: AchievementBadge) {
-    val reduced = rememberAchievementReducedMotion()
-    val color = rarityColor(badge.rarity)
-    val pop = remember(badge.id) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0.55f) }
-    LaunchedEffect(badge.id) {
-        if (!reduced) {
-            pop.animateTo(
-                1f,
-                androidx.compose.animation.core.spring(
-                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
-                    stiffness = androidx.compose.animation.core.Spring.StiffnessLow,
-                ),
-            )
-        }
-    }
-    val scaled = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value }
-    if (badge.unlocked) {
-        AchievementHalo(color, 190.dp, animated = !reduced, modifier = scaled) { Medallion(badge, 112.dp) }
-    } else {
-        Box(Modifier.size(190.dp).then(scaled), contentAlignment = Alignment.Center) {
-            if (badge.targetValue > 0) {
-                AchievementProgressRing(badge.progress, color, 150.dp, stroke = 7.dp) { Medallion(badge, 112.dp) }
-            } else {
-                Medallion(badge, 112.dp)
-            }
-            if (badge.targetValue > 0) {
-                Text(
-                    "${(badge.progress * 100).toInt()} %",
-                    style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = color,
-                    modifier = Modifier.align(Alignment.BottomCenter).clip(CircleShape).background(Nflix.Surface).padding(horizontal = 10.dp, vertical = 3.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BadgeProgress(badge: AchievementBadge) {
-    AchievementProgressBar(badge.progress, rarityColor(badge.rarity))
 }
 
 @Composable
@@ -541,61 +450,6 @@ internal fun RarityPill(rarity: String, label: String? = null) {
     )
 }
 
-@Composable
-private fun BadgeTile(badge: AchievementBadge, membersPercent: Double?, equipped: Boolean, modifier: Modifier, fresh: Boolean = false, onClick: () -> Unit) {
-    val color = rarityColor(badge.rarity)
-    val shape = RoundedCornerShape(18.dp)
-    val label = badge.rarityLabel ?: rarityName(badge.rarity)
-    Column(
-        modifier.clip(shape)
-            .background(
-                if (badge.unlocked) Brush.verticalGradient(listOf(color.copy(alpha = 0.22f), Nflix.Surface, Nflix.Surface))
-                else Brush.verticalGradient(listOf(Color(0xFF1A1A1C), Color(0xFF141416))),
-            )
-            .border(
-                if (fresh) 2.dp else 1.dp,
-                if (badge.unlocked) Brush.linearGradient(listOf(color, color.copy(alpha = 0.25f), color.copy(alpha = 0.7f)))
-                else Brush.linearGradient(listOf(Color.White.copy(alpha = 0.10f), Color.White.copy(alpha = 0.04f))),
-                shape,
-            )
-            .clickable(onClick = onClick).padding(12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
-            Medallion(badge, 58.dp)
-            if (equipped) Icon(Icons.Rounded.PushPin, "Dans votre vitrine", tint = Nflix.Red, modifier = Modifier.size(16.dp).align(Alignment.TopEnd))
-            if (fresh) NewBadgeTag(Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            badge.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
-            color = if (badge.unlocked) Nflix.Text else Nflix.Text.copy(alpha = 0.6f),
-            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(40.dp),
-        )
-        Text(badge.description, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted.copy(alpha = if (badge.unlocked) 1f else 0.7f), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.height(30.dp))
-        Spacer(Modifier.height(8.dp))
-        if (badge.unlocked) {
-            Text(
-                listOfNotNull(label, membersPercent?.let { String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %% des membres", it) }).joinToString(" · "),
-                style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        } else if (badge.targetValue > 0) {
-            AchievementProgressBar(badge.progress, color.copy(alpha = 0.55f))
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth()) {
-                Text("${badge.currentValue} / ${badge.targetValue}", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.weight(1f))
-                Text("${(badge.progress * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-            }
-        } else {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-        }
-    }
-}
-
-/** Hero of the Nflix view: animated XP ring with the level, title, XP, tier and unlocked count. */
-
-
-
 /** Flame streak chip and, during a seasonal event, its banner. */
 @Composable
 private fun StreakAndSeason(extra: NflixAchievements) {
@@ -605,7 +459,7 @@ private fun StreakAndSeason(extra: NflixAchievements) {
             0.9f, 1.12f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flameScale",
         ).value
     } else 1f
-    val fire = Color(0xFFFF7A2F)
+    val fire = Nflix.Red
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -622,7 +476,7 @@ private fun StreakAndSeason(extra: NflixAchievements) {
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "🔥 ${extra.streak.current} ${if (extra.streak.current > 1) "jours" else "jour"}",
+                    "${extra.streak.current} ${if (extra.streak.current > 1) "jours" else "jour"}",
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -638,12 +492,13 @@ private fun StreakAndSeason(extra: NflixAchievements) {
         }
         val season = extra.seasonal
         if (season.active && !season.name.isNullOrBlank()) {
-            val (icon, tint) = when (season.name.lowercase(Locale.FRANCE)) {
-                "halloween" -> Icons.Rounded.NightsStay to Color(0xFFFF8C1A)
-                "noël", "noel" -> Icons.Rounded.AcUnit to Color(0xFF7FD3FF)
-                "été", "ete" -> Icons.Rounded.WbSunny to Color(0xFFFFC94D)
-                else -> Icons.Rounded.Celebration to Nflix.Red
+            val icon = when (season.name.lowercase(Locale.FRANCE)) {
+                "halloween" -> Icons.Rounded.NightsStay
+                "noël", "noel" -> Icons.Rounded.AcUnit
+                "été", "ete" -> Icons.Rounded.WbSunny
+                else -> Icons.Rounded.Celebration
             }
+            val tint = Nflix.Red
             val until = season.endsAt?.let { seasonEnd(it) }
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -676,9 +531,7 @@ private fun NextBadgeCard(badge: AchievementBadge, modifier: Modifier = Modifier
     val color = rarityColor(badge.rarity)
     val percent = (badge.progress * 100).toInt()
     Column(
-        modifier.width(210.dp).clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(listOf(color.copy(alpha = 0.12f), Nflix.Surface)))
-            .border(1.dp, color.copy(alpha = 0.32f), RoundedCornerShape(18.dp))
+        modifier.fillMaxWidth().clip(Ds.CardShape).background(Ds.Card)
             .clickable(onClick = onClick).padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -705,39 +558,19 @@ private fun NextBadgeCard(badge: AchievementBadge, modifier: Modifier = Modifier
     }
 }
 
-@Composable
-private fun RecentBadgeCard(badge: AchievementBadge, fresh: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val color = rarityColor(badge.rarity)
-    Column(
-        modifier.width(118.dp).clip(RoundedCornerShape(18.dp))
-            .background(Brush.radialGradient(listOf(color.copy(alpha = 0.30f), Nflix.Surface), radius = 260f))
-            .border(1.dp, Brush.linearGradient(listOf(color, color.copy(alpha = 0.2f))), RoundedCornerShape(18.dp))
-            .clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
-            Medallion(badge, 64.dp)
-            if (fresh) NewBadgeTag(Modifier.align(Alignment.BottomCenter).offset(y = 6.dp))
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(badge.title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-        Text(badge.rarityLabel ?: rarityName(badge.rarity), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
-        badge.unlockedAt?.let { at ->
-            Text(
-                runCatching { OffsetDateTime.parse(at).format(DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale)) }.getOrDefault(""),
-                style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1,
-            )
-        }
-    }
-}
+private fun shortDate(value: String): String? = runCatching {
+    OffsetDateTime.parse(value).format(DateTimeFormatter.ofPattern("d MMM", org.jellyfin.mobile.nflix.i18n.I18n.locale))
+}.getOrNull()
+
+private val PartyColors = listOf(Color(0xFFE50914), Color.White, Color(0xFF8F050D), Color(0xFFFF5A62))
 
 internal fun rarityColor(value: String): Color = when (value) {
-    "Uncommon" -> Color(0xFF46D39A)
-    "Rare" -> Color(0xFF4FA3FF)
-    "Epic" -> Color(0xFFB57BFF)
-    "Legendary" -> Color(0xFFFFB547)
-    "Mythic" -> Color(0xFFFF4F7B)
-    else -> Color(0xFF9E9EA8)
+    "Uncommon" -> Color(0xFFC9CBD3)
+    "Rare" -> Color(0xFFE4E6EE)
+    "Epic" -> Color(0xFFE50914)
+    "Legendary" -> Color(0xFFFF3B43)
+    "Mythic" -> Color(0xFFFF6B70)
+    else -> Color(0xFF9A9AA2)
 }
 
 internal fun tierColor(value: String): Color = runCatching { Color(android.graphics.Color.parseColor(value)) }.getOrDefault(Nflix.Red)
@@ -824,15 +657,15 @@ internal suspend fun safeAction(block: suspend () -> org.jellyfin.mobile.nflix.d
 
 /** Tabs of the Succès screen (Achievements 3.3). */
 internal enum class SuccessTab(val label: String) {
-    Overview("Aperçu"), Badges("Badges"), Challenges("Défis"), Ranking("Classement"), Social("Social"), Shop("Boutique"),
+    Overview("Aperçu"), Badges("Badges"), Challenges("Défis"), Ranking("Classement"), Social("Social"), Shop("Boutique"), Stats("Stats"),
 }
 
 /**
- * Header of the Succès screen: the member's card with every equipped shop cosmetic, level and XP,
- * rank, badges and credits.
+ * The member's card: equipped shop cosmetics (animated), level ring and XP, then tier, badges,
+ * streak and credits. Server values only; a missing one is not shown.
  */
 @Composable
-private fun ProfileHeader(
+internal fun PlayerCard(
     data: AchievementProfile?,
     extra: NflixAchievements?,
     cosmetics: org.jellyfin.mobile.nflix.data.Cosmetics?,
@@ -840,12 +673,12 @@ private fun ProfileHeader(
     name: String,
     userId: String?,
     onShare: (() -> Unit)?,
-    onCustomize: () -> Unit,
+    onCustomize: (() -> Unit)?,
 ) {
     val level = extra?.level
     val set = org.jellyfin.mobile.nflix.data.CosmeticSet.from(cosmetics?.equipped.orEmpty())
     val ring = rememberAchievementProgress(level?.progress ?: 0f, delayMs = 250, durationMs = 1200)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Ds.Card).padding(10.dp)) {
         CosmeticProfileCard(
             name = name,
             subtitle = level?.let { "Niveau ${it.level} · ${it.title}" } ?: data?.rank?.tier?.frenchName,
@@ -853,16 +686,22 @@ private fun ProfileHeader(
             catalog = catalog,
             height = 176.dp,
             picture = {
-                Box(Modifier.matchParentSize().background(profileAvatarColor(userId)), contentAlignment = Alignment.Center) {
+                Box(Modifier.matchParentSize().background(Nflix.Red), contentAlignment = Alignment.Center) {
                     Text(name.trim().take(1).uppercase(), fontSize = 32.sp, fontWeight = FontWeight.Black, color = Color.White)
                 }
                 org.jellyfin.mobile.nflix.ui.ProfilePicture(userId, null, Modifier.matchParentSize())
+                if (level != null) {
+                    Canvas(Modifier.matchParentSize().padding(2.dp)) {
+                        drawArc(Color.Black.copy(alpha = 0.55f), 0f, 360f, false, style = Stroke(4.dp.toPx()))
+                        drawArc(Color.White, -90f, 360f * ring.value, false, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round))
+                    }
+                }
             },
         ) {
             if (level != null) {
                 Spacer(Modifier.height(6.dp))
-                Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f))) {
-                    Box(Modifier.fillMaxWidth(ring.value).height(6.dp).clip(RoundedCornerShape(50)).background(Color.White))
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.18f))) {
+                    Box(Modifier.fillMaxWidth(ring.value).height(7.dp).clip(CircleShape).background(Color.White))
                 }
                 Text(
                     "${level.xpIntoLevel} / ${level.xpForNextLevel} XP",
@@ -870,36 +709,31 @@ private fun ProfileHeader(
                 )
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val total = extra?.total?.takeIf { it > 0 } ?: data?.summary?.total ?: 0
-            val unlocked = if ((extra?.total ?: 0) > 0) extra!!.unlocked else data?.summary?.unlocked ?: 0
-            HeaderStat(Icons.Rounded.EmojiEvents, Nflix.Warning, "$unlocked/$total", "badges", Modifier.weight(1f))
-            HeaderStat(
-                achievementIcon(data?.rank?.tier?.icon), tierColor(data?.rank?.tier?.color ?: "#E50914"),
-                extra?.tierLabel ?: data?.rank?.tier?.frenchName ?: "—", "${data?.rank?.score ?: 0} pts", Modifier.weight(1f),
-            )
-            HeaderStat(Icons.Rounded.Toll, Color(0xFFFFC35A), "${cosmetics?.scoreBank ?: 0}", "crédits", Modifier.weight(1f), onClick = onCustomize)
+        val total = extra?.total?.takeIf { it > 0 } ?: data?.summary?.total ?: 0
+        val unlocked = if ((extra?.total ?: 0) > 0) extra!!.unlocked else data?.summary?.unlocked ?: 0
+        val tier = extra?.tierLabel ?: data?.rank?.tier?.frenchName
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (tier != null) HeaderStat(tier, data?.rank?.score?.let { "$it pts" } ?: "rang", Modifier.weight(1f))
+            if (data != null || extra != null) HeaderStat("$unlocked/$total", "badges", Modifier.weight(1f))
+            (extra?.streak?.current ?: data?.summary?.currentWatchStreak)?.let { HeaderStat("$it j", "série", Modifier.weight(1f)) }
+            cosmetics?.let { HeaderStat("${it.scoreBank}", "crédits", Modifier.weight(1f), onClick = onCustomize) }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
-            androidx.compose.material3.TextButton(onClick = onCustomize) {
-                Icon(Icons.Rounded.Palette, null, Modifier.size(16.dp), tint = Nflix.Text); Spacer(Modifier.width(6.dp)); Text("Personnaliser", color = Nflix.Text)
-            }
-            if (onShare != null) androidx.compose.material3.TextButton(onClick = onShare) {
-                Icon(Icons.Rounded.Share, null, Modifier.size(16.dp), tint = Nflix.Text); Spacer(Modifier.width(6.dp)); Text("Partager", color = Nflix.Text)
+        if (onCustomize != null || onShare != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onCustomize != null) PillButton("Personnaliser", onCustomize, Modifier.weight(1f), Icons.Rounded.Palette, PillStyle.Tonal)
+                if (onShare != null) PillButton("Partager", onShare, Modifier.weight(1f), Icons.Rounded.Share, PillStyle.Tonal)
             }
         }
     }
 }
 
 @Composable
-private fun HeaderStat(icon: ImageVector, color: Color, value: String, caption: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
+private fun HeaderStat(value: String, caption: String, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(color.copy(alpha = 0.10f)).border(1.dp, color.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 10.dp, horizontal = 8.dp),
+        modifier.clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.07f))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(vertical = 9.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
         Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(caption, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1)
     }
@@ -914,16 +748,3 @@ private fun ErrorCard(message: String, loading: Boolean, onRetry: () -> Unit) {
         }
     }
 }
-
-@Composable
-private fun ShortcutCard(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp)).background(Nflix.Surface).clickable(onClick = onClick).padding(14.dp),
-    ) {
-        Icon(icon, null, tint = Nflix.Red)
-        Spacer(Modifier.height(8.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
-    }
-}
-

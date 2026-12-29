@@ -1,5 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.layout.fillMaxHeight
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.Ds
 import android.content.Context
 import android.content.Intent
 import android.hardware.Sensor
@@ -39,8 +46,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -183,8 +188,6 @@ private fun badgeComparator(sort: String): Comparator<AchievementBadge> = when (
         .thenByDescending { it.unlocked }.thenByDescending { it.progress }.thenBy { it.title }
 }
 
-private fun filterLabel(filter: String): String = if (filter == "Presque") "Presque (≥75 %)" else filter
-
 // ---------------------------------------------------------------------------------------------
 // Category grid: one flat LazyColumn section list, rows of three tiles (no nested vertical scroll)
 // ---------------------------------------------------------------------------------------------
@@ -252,12 +255,11 @@ private fun BadgeBrowserControls(state: BadgeBrowserState, all: List<Achievement
         },
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
     )
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(BadgeFilters, key = { "f-$it" }) { filter ->
-            val count = all.count { matchesBadgeFilter(it, filter, now) }
-            NChip("${filterLabel(filter)} · $count", state.filter == filter) { state.filter = filter }
-        }
-    }
+    FillChips(
+        BadgeFilters, state.filter,
+        { filter -> "$filter · ${all.count { matchesBadgeFilter(it, filter, now) }}" },
+        { state.filter = it }, Modifier.padding(vertical = 4.dp), perRow = 3,
+    )
     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         var rarityOpen by remember { mutableStateOf(false) }
         Box {
@@ -309,32 +311,14 @@ private fun CategoryHeader(label: String, unlocked: Int, total: Int, shown: Int,
 
 @Composable
 private fun BrowserBadgeTile(badge: AchievementBadge, members: Double?, equipped: Boolean, fresh: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val color = rarityColor(badge.rarity)
-    val shape = RoundedCornerShape(16.dp)
+    val caption = when {
+        badge.unlocked -> members?.let { String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %% l'ont", it) } ?: rarityName(badge.rarity)
+        badge.targetValue > 0 -> "${badge.currentValue} / ${badge.targetValue}"
+        else -> "Verrouillé"
+    }
     Box(modifier) {
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(Nflix.Surface)
-                .then(if (equipped) Modifier.border(1.5.dp, color, shape) else Modifier)
-                .clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            HoloMedal(badge, 54.dp)
-            Spacer(Modifier.height(6.dp))
-            Text(
-                badge.title, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
-                maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(4.dp))
-            if (badge.unlocked) {
-                Text(members?.let { String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.0f %% l'ont", it) } ?: rarityName(badge.rarity), style = MaterialTheme.typography.labelSmall, color = color, maxLines = 1)
-            } else if (badge.targetValue > 0) {
-                AchievementProgressBar(badge.progress, color, Modifier.fillMaxWidth().padding(horizontal = 6.dp), height = 4.dp)
-                Spacer(Modifier.height(2.dp))
-                Text("${(badge.progress * 100).toInt()} %", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-            } else {
-                Text("Verrouillé", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-            }
-        }
+        HexBadgeCell(badge, caption = caption, medal = { HoloMedal(badge, 68.dp) }, onClick = onClick)
+        if (equipped) Icon(Icons.Rounded.PushPin, "Dans votre vitrine", tint = Nflix.Red, modifier = Modifier.padding(4.dp).size(16.dp).align(Alignment.TopStart))
         if (fresh) NewBadgeTag(Modifier.align(Alignment.TopEnd).padding(4.dp))
     }
 }
@@ -387,7 +371,7 @@ internal fun Modifier.holoSheen(enabled: Boolean, tint: Color): Modifier {
     val time = rememberInfiniteTransition(label = "holo").animateFloat(
         0f, 1f, infiniteRepeatable(tween(5600, easing = LinearEasing), RepeatMode.Restart), label = "holo-t",
     )
-    return drawWithContent {
+    return clip(HexShape).drawWithContent {
         drawContent()
         val t = tilt.value
         val phase = t?.let { (it.x + 1f) / 2f } ?: time.value
@@ -406,7 +390,7 @@ internal fun Modifier.holoSheen(enabled: Boolean, tint: Color): Modifier {
             start = Offset(center - 0.5f * w, -0.2f * h * slant),
             end = Offset(center + 0.5f * w, h * (1f + 0.4f * slant)),
         )
-        drawCircle(brush, radius = size.minDimension / 2f * 0.94f, blendMode = BlendMode.Screen)
+        drawRect(brush, blendMode = BlendMode.Screen)
     }
 }
 
@@ -414,7 +398,7 @@ internal fun Modifier.holoSheen(enabled: Boolean, tint: Color): Modifier {
 @Composable
 internal fun HoloMedal(badge: AchievementBadge, size: Dp, showLocked: Boolean = true) {
     val holo = (badge.unlocked || !showLocked) && rarityRank(badge.rarity) >= 4
-    Box(Modifier.size(size).holoSheen(holo, rarityColor(badge.rarity)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size, size * 1.1f).holoSheen(holo, rarityColor(badge.rarity)), contentAlignment = Alignment.Center) {
         Medallion(badge, size, showLocked)
     }
 }
@@ -423,6 +407,7 @@ internal fun HoloMedal(badge: AchievementBadge, size: Dp, showLocked: Boolean = 
 // Full-screen badge sheet, swipe between the badges of the current list
 // ---------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AchievementBadgeSheet(
     badges: List<AchievementBadge>,
@@ -441,30 +426,23 @@ internal fun AchievementBadgeSheet(
         var first = true
         snapshotFlow { pager.currentPage }.collect { if (!first) onPageChange(); first = false }
     }
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Ds.Card, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f)) {
             HorizontalPager(pager, Modifier.fillMaxSize(), key = { badges[it].id }) { page ->
                 BadgePage(badges[page], rarityStats[badges[page].id], recommendations.firstOrNull { it.badgeId == badges[page].id }, onOpenItem, actions)
             }
-            Row(
-                Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, "Fermer") }
-                Spacer(Modifier.weight(1f))
-                if (badges.size > 1) {
-                    Text(
-                        "${pager.currentPage + 1} / ${badges.size}", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                }
+            if (badges.size > 1) {
+                Text(
+                    "${pager.currentPage + 1} / ${badges.size}", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(end = 20.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BadgePage(
+internal fun BadgePage(
     badge: AchievementBadge,
     members: Double?,
     recommendation: BadgeRecommendation?,
@@ -485,11 +463,11 @@ private fun BadgePage(
         0.65f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "glow-a",
     )
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().navigationBarsPadding()
-            .padding(horizontal = 24.dp).padding(top = 48.dp, bottom = 24.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()
+            .padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(270.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(230.dp), contentAlignment = Alignment.Center) {
             Box(
                 Modifier.matchParentSize().graphicsLayer { alpha = glow?.value ?: 1f }.background(
                     Brush.radialGradient(listOf(color.copy(alpha = if (badge.unlocked) 0.55f else 0.22f), color.copy(alpha = 0.10f), Color.Transparent)),
@@ -551,10 +529,10 @@ private fun BadgePage(
             Spacer(Modifier.height(16.dp))
             Text("Titres conseillés", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(items, key = { "rec-${it.id}" }) { item ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { item ->
                     Column(
-                        Modifier.width(150.dp).clip(RoundedCornerShape(12.dp)).background(Nflix.Surface)
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.06f))
                             .clickable { onOpenItem(item.id) }.padding(12.dp),
                     ) {
                         Text(item.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

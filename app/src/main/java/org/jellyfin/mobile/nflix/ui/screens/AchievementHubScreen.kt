@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.FillChips
 import org.jellyfin.mobile.nflix.family.ProfileNames
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -44,13 +44,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
@@ -131,12 +127,7 @@ fun AchievementHubScreen(start: String) {
                 }
                 MyStatsPill { navigator.open(org.jellyfin.mobile.nflix.ui.Route.AchievementStats) }
             }
-            ScrollableTabRow(
-                selectedTabIndex = index, edgePadding = 12.dp, containerColor = Color.Transparent, contentColor = Nflix.Text, divider = {},
-                indicator = { positions -> if (index < positions.size) TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[index]), color = Nflix.Red) },
-            ) {
-                tabs.forEach { t -> Tab(selected = t == tab, onClick = { current = t.name }, text = { Text(t.label) }) }
-            }
+            FillChips(tabs, tab, { it.label }, { current = it.name }, Modifier.padding(vertical = 6.dp), perRow = 3)
             AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "hub-tab", modifier = Modifier.weight(1f)) { shown ->
                 when (shown) {
                     HubTab.Quests -> QuestsTab(hub)
@@ -241,21 +232,21 @@ internal fun QuestCard(quest: Quest, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(46.dp).then(if (quest.completed) Modifier.rarityGlow(Nflix.Success, 2, animated = false) else Modifier).clip(CircleShape)
-                .background(if (quest.completed) Nflix.Success.copy(alpha = 0.2f) else Nflix.Red.copy(alpha = 0.16f))
+            Modifier.size(46.dp).then(if (quest.completed) Modifier.rarityGlow(Color.White, 2, animated = false) else Modifier).clip(CircleShape)
+                .background(if (quest.completed) Color.White.copy(alpha = 0.2f) else Nflix.Red.copy(alpha = 0.16f))
                 .achievementShine(enabled = quest.completed && !reduced, seed = quest.id.hashCode()),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(if (quest.completed) Icons.Rounded.CheckCircle else achievementIcon(quest.icon), null, tint = if (quest.completed) Nflix.Success else Nflix.Red)
+            Icon(if (quest.completed) Icons.Rounded.CheckCircle else achievementIcon(quest.icon), null, tint = if (quest.completed) Color.White else Nflix.Red)
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(quest.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             if (quest.description.isNotBlank()) Text(quest.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
             Spacer(Modifier.height(8.dp))
-            AchievementProgressBar(quest.progress, if (quest.completed) Nflix.Success else Nflix.Red)
+            AchievementProgressBar(quest.progress, if (quest.completed) Color.White else Nflix.Red)
             Text("${quest.current} / ${quest.target}", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(top = 4.dp))
         }
-        Text("+${quest.reward}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = Nflix.Warning)
+        Text("+${quest.reward}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = Color.White)
     }
 }
 
@@ -310,7 +301,7 @@ internal fun HubChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 @Composable
 internal fun LeaderRow(position: Int, row: LeaderboardRow, mine: Boolean, prestige: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val medal = when (position) { 1 -> Color(0xFFFFC94D); 2 -> Color(0xFFC8CDD6); 3 -> Color(0xFFD08A4E); else -> Nflix.Muted }
+    val medal = when (position) { 1 -> Nflix.Red; 2 -> Color(0xFFC8CDD6); 3 -> Color(0xFF8D909C); else -> Nflix.Muted }
     Row(
         modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
             .background(if (mine) Nflix.Red.copy(alpha = 0.18f) else Nflix.Surface).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
@@ -350,8 +341,8 @@ internal fun ComparePicker(hub: AchievementHub, onPick: (String) -> Unit) {
             Spacer(Modifier.width(8.dp))
             Text("Se comparer à un membre", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(members, key = { it.id }) { member -> HubChip(member.name, false) { onPick(member.id) } }
+        WrapRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            members.forEach { member -> HubChip(member.name, false) { onPick(member.id) } }
         }
     }
 }
@@ -406,12 +397,8 @@ internal fun ActivityTab(hub: AchievementHub) {
                     Modifier.achievementAppear(i).padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(40.dp).rarityGlow(rarityColor(entry.rarity ?: "Common"), rarityRank(entry.rarity ?: "Common"), animated = false)
-                            .clip(CircleShape).background(rarityColor(entry.rarity ?: "Common").copy(alpha = 0.2f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(achievementIcon(entry.icon), null, tint = rarityColor(entry.rarity ?: "Common"))
+                    HexFrame(entry.rarity ?: "Common", 38.dp, locked = false) {
+                        Icon(achievementIcon(entry.icon), null, tint = Color.White, modifier = Modifier.size(20.dp))
                     }
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text("${ProfileNames.pretty(entry.userName)} a débloqué « ${entry.title} »", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
@@ -452,31 +439,13 @@ private fun ShopTab(hub: AchievementHub, config: AchievementPublicConfig) {
         }
         item("msg") { Banner(message) }
         power?.inventory?.takeIf { it.isNotEmpty() }?.let { inventory ->
-            item("inventory") {
-                Text("Vos bonus", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 6.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(inventory, key = { "inv-${it.type}" }) { p ->
-                        Column(
-                            Modifier.width(170.dp).clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
-                                .achievementShine(enabled = p.active && !rememberAchievementReducedMotion(), seed = p.type.hashCode(), periodMs = 5200).padding(12.dp),
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.Bolt, null, tint = if (p.active) Nflix.Success else Nflix.Warning)
-                                Spacer(Modifier.width(6.dp))
-                                Text(p.name.ifBlank { p.type }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Text(if (p.active) "Actif" else "× ${p.count}", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
-                            TextButton(onClick = { run { hub.usePowerUp(p.type) } }, enabled = p.count > 0 && !p.active && !busy) { Text("Utiliser", color = Nflix.Red) }
-                        }
-                    }
-                }
-            }
+            item("inventory") { PowerUpInventory(inventory, busy) { type -> run { hub.usePowerUp(type) } } }
         }
         catalog.value?.let { shop ->
             val kinds = listOf("PowerUp") + shop.cosmetics.map { it.kind }.distinct()
             item("kinds") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(kinds, key = { "k-$it" }) { k -> HubChip(AchievementHub.cosmeticKindName(k), k == kind) { kind = k } }
+                WrapRow(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    kinds.forEach { k -> HubChip(AchievementHub.cosmeticKindName(k), k == kind) { kind = k } }
                 }
             }
             val list = if (kind == "PowerUp") shop.powerUps else shop.cosmetics.filter { it.kind == kind }
@@ -489,17 +458,7 @@ private fun ShopTab(hub: AchievementHub, config: AchievementPublicConfig) {
             }
         }
         loadingState(catalog) { reloader.reload() }
-        if (config.prestige) item("prestige") {
-            Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.WorkspacePremium, null, tint = Nflix.Warning)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Prestige", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-                Text("Repartez de zéro pour gagner un niveau de prestige et un bonus de score permanent.", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-                TextButton(onClick = { prestigeAsk = true }, enabled = !busy) { Text("Passer au prestige suivant", color = Nflix.Red) }
-            }
-        }
+        if (config.prestige) item("prestige") { PrestigeCard(busy) { prestigeAsk = true } }
     }
     confirm?.let { item ->
         AlertDialog(
@@ -521,6 +480,41 @@ private fun ShopTab(hub: AchievementHub, config: AchievementPublicConfig) {
     }
 }
 
+/** Power-ups owned by the member, two per line, with their "use" action. */
+@Composable
+internal fun PowerUpInventory(inventory: List<org.jellyfin.mobile.nflix.data.PowerUp>, busy: Boolean, onUse: (String) -> Unit) {
+    Column {
+        Text("Vos bonus", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 6.dp))
+        ChunkedGrid(inventory, 2) { p ->
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+                    .achievementShine(enabled = p.active && !rememberAchievementReducedMotion(), seed = p.type.hashCode(), periodMs = 5200).padding(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, null, tint = if (p.active) Color.White else Nflix.Red)
+                    Spacer(Modifier.width(6.dp))
+                    Text(p.name.ifBlank { p.type }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(if (p.active) "Actif" else "× ${p.count}", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+                TextButton(onClick = { onUse(p.type) }, enabled = p.count > 0 && !p.active && !busy) { Text("Utiliser", color = Nflix.Red) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PrestigeCard(busy: Boolean, onAsk: () -> Unit) {
+    Column(Modifier.padding(16.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nflix.Surface).padding(16.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.WorkspacePremium, null, tint = Nflix.Red)
+            Spacer(Modifier.width(8.dp))
+            Text("Prestige", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        }
+        Text("Repartez de zéro pour gagner un niveau de prestige et un bonus de score permanent.", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
+        TextButton(onClick = onAsk, enabled = !busy) { Text("Passer au prestige suivant", color = Nflix.Red) }
+    }
+}
+
 @Composable
 private fun ShopRow(item: ShopItem, owned: Boolean, equipped: Boolean, busy: Boolean, modifier: Modifier, onBuy: () -> Unit, onEquip: () -> Unit) {
     val swatch = item.color?.let { runCatching { Color(android.graphics.Color.parseColor(it)) }.getOrNull() } ?: Nflix.Red
@@ -534,7 +528,7 @@ private fun ShopRow(item: ShopItem, owned: Boolean, equipped: Boolean, busy: Boo
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(item.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (item.description.isNotBlank()) Text(item.description, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 2)
-            item.milestone?.let { Text("Offert à $it points à vie", style = MaterialTheme.typography.labelSmall, color = Nflix.Warning) }
+            item.milestone?.let { Text("Offert à $it points à vie", style = MaterialTheme.typography.labelSmall, color = Color.White) }
         }
         when {
             !item.isPowerUp && owned -> Button(
@@ -551,8 +545,8 @@ private fun ShopRow(item: ShopItem, owned: Boolean, equipped: Boolean, busy: Boo
 private fun AchievementAdminTab(hub: AchievementHub) {
     var section by rememberSaveable { mutableStateOf("features") }
     Column(Modifier.fillMaxSize()) {
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(listOf("features" to "Fonctions", "catalog" to "Catalogue", "quests" to "Quêtes", "challenges" to "Défis", "custom" to "Badges perso", "members" to "Membres", "webhook" to "Webhook", "audit" to "Journal"), key = { it.first }) { (id, label) ->
+        WrapRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            listOf("features" to "Fonctions", "catalog" to "Catalogue", "quests" to "Quêtes", "challenges" to "Défis", "custom" to "Badges perso", "members" to "Membres", "webhook" to "Webhook", "audit" to "Journal").forEach { (id, label) ->
                 HubChip(label, section == id) { section = id }
             }
         }
@@ -715,7 +709,7 @@ private fun AdminChallenges(hub: AchievementHub) {
             itemsIndexed(list, key = { i, c -> "ch-$i-" + (c["Id"]?.toString() ?: "") }) { _, challenge ->
                 val name = (challenge["Title"] as? JsonPrimitive)?.content ?: "Défi"
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.EmojiEvents, null, tint = Nflix.Warning)
+                    Icon(Icons.Rounded.EmojiEvents, null, tint = Color.White)
                     Text(name, Modifier.weight(1f).padding(horizontal = 10.dp))
                     TextButton(onClick = { removing = challenge }, enabled = !busy) { Text("Retirer", color = Nflix.Red) }
                 }
@@ -783,8 +777,8 @@ private fun AdminCustomBadges(hub: AchievementHub) {
                 Text("Nouveau badge personnalisé", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 OutlinedTextField(name, { name = it.take(80) }, label = { Text("Nom") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(description, { description = it.take(200) }, label = { Text("Description") }, modifier = Modifier.fillMaxWidth())
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(AchievementHub.METRICS, key = { it.first }) { (id, label) -> HubChip(label, metric == id) { metric = id } } }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { items(AchievementHub.RARITIES, key = { it }) { r -> HubChip(rarityName(r), rarity == r) { rarity = r } } }
+                WrapRow(gap = 6.dp) { AchievementHub.METRICS.forEach { (id, label) -> HubChip(label, metric == id) { metric = id } } }
+                WrapRow(gap = 6.dp) { AchievementHub.RARITIES.forEach { r -> HubChip(rarityName(r), rarity == r) { rarity = r } } }
                 OutlinedTextField(threshold, { threshold = it.filter(Char::isDigit).take(6) }, label = { Text("Seuil") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 TextButton(enabled = !busy && name.isNotBlank() && (threshold.toIntOrNull() ?: 0) > 0, onClick = {
                     run { hub.createCustomBadge(name, description, rarity, metric, threshold.toInt()) }

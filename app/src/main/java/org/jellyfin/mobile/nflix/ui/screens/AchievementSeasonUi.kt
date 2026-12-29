@@ -16,9 +16,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,8 +58,8 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.Locale
 
-private val HintGold = Color(0xFFFFC35A)
-private val DoneGreen = Color(0xFF4CD964)
+private val HintGold = Color(0xFFFF5A62)
+private val DoneGreen = Color.White
 
 // ---------------------------------------------------------------------------------------------
 // Secret badge hints
@@ -239,12 +236,18 @@ private fun seasonPalette(kind: SeasonKind): List<Color> = when (kind) {
     SeasonKind.Summer -> listOf(Color(0xFFFFB627), Color(0xFF4FD1C5), Color(0xFFFF7A3D))
 }
 
-internal fun seasonAccent(id: String): Color = seasonKind(id)?.let { seasonPalette(it)[1] } ?: Nflix.Red
+internal fun seasonAccent(id: String): Color = if (seasonKind(id) == null) Nflix.Red else Color(0xFFFF5A62)
 
 @Composable
 internal fun SeasonPassSection(hub: AchievementHub, revision: Int, onOpen: () -> Unit) {
     val pass by produceState<SeasonPass?>(null, hub, revision) { value = runCatching { hub.seasonPass() }.getOrNull() }
-    pass?.let { SeasonPassCard(it, onOpen) }
+    pass?.let {
+        SeasonPassCard(it, onOpen)
+        if (it.maxTier > 0) {
+            val start = (it.currentTier - 1).coerceIn(1, maxOf(1, it.maxTier - 4))
+            SeasonTrack(it, start..minOf(it.maxTier, start + 4))
+        }
+    }
 }
 
 @Composable
@@ -342,19 +345,7 @@ private fun SeasonPassContent(pass: SeasonPass) {
         if (rewards > 0) {
             Text("$unlocked/$rewards débloquées", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 16.dp))
         }
-        val state = rememberLazyListState(initialFirstVisibleItemIndex = (reached - 2).coerceAtLeast(0))
-        LazyRow(state = state, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)) {
-            items((1..pass.maxTier).toList(), key = { it }) { tier ->
-                val entry = byTier[tier]
-                TierNode(
-                    tier = tier, reward = entry?.reward,
-                    unlocked = tier <= reached || entry?.unlocked == true,
-                    current = tier == reached.coerceAtLeast(1),
-                    nextLit = tier + 1 <= reached,
-                    first = tier == 1, last = tier == pass.maxTier, color = color,
-                )
-            }
-        }
+        SeasonTrack(pass, 1..pass.maxTier)
         Text(
             "Chaque succès, quête et défi du jour rapporte de l'XP de saison. Les cadres et titres gagnés se trouvent dans « Personnaliser mon profil ».",
             style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 16.dp),
@@ -362,45 +353,63 @@ private fun SeasonPassContent(pass: SeasonPass) {
     }
 }
 
+/** Vertical track: one line per tier of [range], reached ones in red. */
 @Composable
-private fun TierNode(tier: Int, reward: SeasonReward?, unlocked: Boolean, current: Boolean, nextLit: Boolean, first: Boolean, last: Boolean, color: Color) {
-    val reduced = rememberAchievementReducedMotion()
-    val pulse = if (current && !reduced) {
-        rememberInfiniteTransition(label = "tier").animateFloat(1f, 1.09f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "tier-pulse")
-    } else null
+internal fun SeasonTrack(pass: SeasonPass, range: IntRange) {
+    val byTier = remember(pass) { pass.tiers.associateBy { it.tier } }
+    val reached = pass.currentTier.coerceIn(0, pass.maxTier)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        range.forEach { tier ->
+            val entry = byTier[tier]
+            TierRow(
+                tier = tier, reward = entry?.reward,
+                unlocked = tier <= reached || entry?.unlocked == true,
+                current = tier == reached.coerceAtLeast(1),
+                nextLit = tier + 1 <= reached,
+                first = tier == range.first, last = tier == range.last,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TierRow(tier: Int, reward: SeasonReward?, unlocked: Boolean, current: Boolean, nextLit: Boolean, first: Boolean, last: Boolean) {
+    val color = Nflix.Red
     val dim = Color.White.copy(alpha = 0.12f)
-    Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().height(52.dp), contentAlignment = Alignment.Center) {
+    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(44.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
-                val y = this.size.height / 2
-                val w = 4.dp.toPx()
-                if (!first) drawLine(if (unlocked) color else dim, Offset(0f, y), Offset(this.size.width / 2, y), strokeWidth = w)
-                if (!last) drawLine(if (nextLit) color else dim, Offset(this.size.width / 2, y), Offset(this.size.width, y), strokeWidth = w)
+                val x = this.size.width / 2
+                val w = 3.dp.toPx()
+                if (!first) drawLine(if (unlocked) color else dim, Offset(x, 0f), Offset(x, this.size.height / 2), strokeWidth = w)
+                if (!last) drawLine(if (nextLit) color else dim, Offset(x, this.size.height / 2), Offset(x, this.size.height), strokeWidth = w)
             }
             Box(
-                Modifier.graphicsLayer { val s = pulse?.value ?: 1f; scaleX = s; scaleY = s }
-                    .size(if (current) 44.dp else 34.dp)
-                    .then(if (current) Modifier.border(3.dp, Color.White, CircleShape) else Modifier)
-                    .clip(CircleShape).background(if (unlocked) color else Nflix.SurfaceHigh),
+                Modifier.size(if (current) 38.dp else 30.dp)
+                    .then(if (current) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
+                    .clip(CircleShape).background(if (unlocked) color else Color(0xFF222226)),
                 contentAlignment = Alignment.Center,
-            ) {
-                Text("$tier", fontWeight = FontWeight.Bold, fontSize = if (current) 16.sp else 13.sp, color = if (unlocked) Color.Black else Nflix.Muted)
-            }
+            ) { Text("$tier", fontWeight = FontWeight.Black, fontSize = 13.sp, color = if (unlocked) Color.White else Nflix.Muted) }
         }
-        Spacer(Modifier.height(6.dp))
-        if (reward != null) {
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier.width(84.dp).clip(shape).background(if (unlocked) color.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.04f))
-                    .border(1.dp, if (unlocked) color.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.08f), shape)
-                    .alpha(if (unlocked) 1f else 0.6f).padding(6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (reward.type == "frame") FrameSwatch(reward.id, 28.dp)
-                else Icon(Icons.Rounded.Star, null, tint = if (unlocked) color else Nflix.Muted, modifier = Modifier.size(24.dp))
-                Text(if (reward.type == "frame") "Cadre" else "Titre", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-                Text(reward.label, fontSize = 10.sp, lineHeight = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, color = if (unlocked) Nflix.Text else Nflix.Muted)
-                if (!unlocked) Icon(Icons.Rounded.Lock, "Verrouillé", tint = Nflix.Muted, modifier = Modifier.padding(top = 2.dp).size(12.dp))
+        Row(
+            Modifier.weight(1f).padding(start = 10.dp, top = 4.dp, bottom = 4.dp).fillMaxHeight().clip(RoundedCornerShape(14.dp))
+                .background(if (current) color.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
+                .alpha(if (unlocked || reward == null) 1f else 0.6f).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (reward != null) {
+                if (reward.type == "frame") FrameSwatch(reward.id, 32.dp)
+                else Icon(Icons.Rounded.Star, null, tint = if (unlocked) Color.White else Nflix.Muted, modifier = Modifier.size(24.dp))
+                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                    Text(reward.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (reward.type == "frame") "Cadre" else "Titre", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+                }
+                Icon(
+                    if (unlocked) Icons.Rounded.Check else Icons.Rounded.Lock, if (unlocked) "Débloqué" else "Verrouillé",
+                    tint = if (unlocked) Color.White else Nflix.Muted, modifier = Modifier.size(16.dp),
+                )
+            } else {
+                Text("Palier $tier", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
             }
         }
     }
@@ -411,25 +420,11 @@ private fun TierNode(tier: Int, reward: SeasonReward?, unlocked: Boolean, curren
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-internal fun CollectionsSection(hub: AchievementHub, revision: Int, onOpen: (String) -> Unit) {
-    val list by produceState(emptyList<CollectionProgress>(), hub, revision) {
-        value = runCatching { hub.collections() }.getOrDefault(value).sortedWith(compareBy({ it.completed }, { -it.progress }))
-    }
-    if (list.isEmpty()) return
-    Column(Modifier.padding(top = 12.dp)) {
-        SectionTitle("Collections", "${list.count { it.completed }}/${list.size} complétées")
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(list, key = { it.id }) { c -> CollectionCard(c) { onOpen(c.id) } }
-        }
-    }
-}
-
-@Composable
-private fun CollectionCard(collection: CollectionProgress, onClick: () -> Unit) {
+internal fun CollectionCard(collection: CollectionProgress, onClick: () -> Unit) {
     val deps = LocalDeps.current
     val color = if (collection.completed) DoneGreen else Nflix.Red
     val shape = RoundedCornerShape(14.dp)
-    Column(Modifier.width(124.dp).clickable(onClick = onClick)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
         Box(
             Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape).background(Nflix.SurfaceHigh)
                 .then(if (collection.completed) Modifier.border(2.dp, DoneGreen, shape) else Modifier),
@@ -703,9 +698,9 @@ private fun CustomizeProfileSheet(
             if (message != null) Text(message, style = MaterialTheme.typography.bodySmall, color = Nflix.Red, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(16.dp))
             Text("Cadres", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            LazyRow(contentPadding = PaddingValues(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                item("none") { FrameOption(null, "Aucun", null, true, state.equippedFrame == null, busy) { onEquip(null, state.equippedTitle) } }
-                items(state.frames, key = { it.id }) { f ->
+            WrapRow(Modifier.padding(vertical = 10.dp), gap = 10.dp) {
+                FrameOption(null, "Aucun", null, true, state.equippedFrame == null, busy) { onEquip(null, state.equippedTitle) }
+                state.frames.forEach { f ->
                     val selected = state.equippedFrame == f.id
                     FrameOption(f.id, f.label, f.source, f.unlocked, selected, busy) { onEquip(if (selected) null else f.id, state.equippedTitle) }
                 }
@@ -726,7 +721,7 @@ private fun CustomizeProfileSheet(
 private fun FrameOption(id: String?, label: String, source: String?, unlocked: Boolean, selected: Boolean, busy: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     Column(
-        Modifier.width(100.dp).clip(shape).background(if (selected) HintGold.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
+        Modifier.width(96.dp).clip(shape).background(if (selected) HintGold.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f))
             .border(if (selected) 2.dp else 1.dp, if (selected) HintGold else Color.White.copy(alpha = 0.08f), shape)
             .clickable(enabled = unlocked && !busy, onClick = onClick).alpha(if (unlocked) 1f else 0.4f).padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

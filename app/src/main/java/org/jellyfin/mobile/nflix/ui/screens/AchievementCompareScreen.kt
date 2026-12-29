@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -161,15 +160,11 @@ internal fun DuelBar(label: String, me: Long, them: Long, unit: String) {
 private fun BadgeStrip(title: String, badges: List<MiniBadge>) {
     Column(Modifier.padding(top = 10.dp)) {
         SectionTitle(title, "${badges.size} badge${if (badges.size > 1) "s" else ""}")
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            itemsIndexed(badges, key = { i, b -> "b-$i-${b.id}" }) { _, b ->
-                Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(Modifier.size(58.dp).clip(CircleShape).background(rarityColor(b.rarity).copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
-                        Icon(achievementIcon(b.icon), null, tint = rarityColor(b.rarity))
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    Text(b.title, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-                }
+        ChunkedGrid(badges, 3) { b ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                HexFrame(b.rarity, 62.dp, locked = false) { Icon(achievementIcon(b.icon), null, tint = Color.White) }
+                Spacer(Modifier.height(4.dp))
+                Text(b.title, style = MaterialTheme.typography.labelSmall, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
             }
         }
     }

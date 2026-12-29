@@ -1,5 +1,10 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.PillButton
+import org.jellyfin.mobile.nflix.ui.design.FillChips
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -10,7 +15,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,7 +32,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
@@ -66,11 +69,7 @@ import androidx.compose.material.icons.rounded.Weekend
 import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -138,42 +137,43 @@ private enum class StatsTab(val label: String) {
 fun AchievementStatsScreen() {
     val deps = LocalDeps.current
     val hub = remember(deps.api) { AchievementHub(deps.api) }
+    Box(Modifier.fillMaxSize().background(Nflix.Night).redGlow()) {
+        Column(Modifier.fillMaxSize()) {
+            Column(Modifier.statusBarsPadding().padding(start = 60.dp, top = 10.dp, end = 16.dp, bottom = 8.dp)) {
+                Text("Mes stats", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                Text("Votre activité, vos records et vos prochains succès", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            AchievementStatsContent(hub)
+        }
+        BackButton()
+    }
+}
+
+/** The stats sections with their chips: the Stats tab of Succès and the "Mes stats" page. */
+@Composable
+internal fun AchievementStatsContent(hub: AchievementHub, onRecap: (() -> Unit)? = null) {
     val reduced = rememberAchievementReducedMotion()
     var current by rememberSaveable { mutableStateOf(StatsTab.Activity.name) }
     val tabs = StatsTab.entries
     val tab = tabs.firstOrNull { it.name == current } ?: StatsTab.Activity
-    val index = tabs.indexOf(tab)
-    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
-        Box(Modifier.fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.26f), Nflix.RedDeep.copy(alpha = 0.12f), Nflix.Night))))
-        Column(Modifier.fillMaxSize()) {
-            Column(Modifier.statusBarsPadding().padding(start = 60.dp, top = 10.dp, end = 16.dp)) {
-                Text("Mes stats", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                Text("Votre activité, vos records et vos prochains succès", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            ScrollableTabRow(
-                selectedTabIndex = index, edgePadding = 12.dp, containerColor = Color.Transparent, contentColor = Nflix.Text, divider = {},
-                indicator = { positions -> if (index < positions.size) TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[index]), color = Nflix.Red) },
-            ) {
-                tabs.forEach { t -> Tab(selected = t == tab, onClick = { current = t.name }, text = { Text(t.label) }) }
-            }
-            AnimatedContent(
-                tab,
-                transitionSpec = { if (reduced) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
-                label = "stats-tab",
-                modifier = Modifier.weight(1f),
-            ) { shown ->
-                when (shown) {
-                    StatsTab.Activity -> ActivityStatsTab(hub)
-                    StatsTab.Records -> RecordsTab(hub)
-                    StatsTab.Recap -> RecapTab(hub)
-                    StatsTab.Goals -> GoalsTab(hub)
-                    StatsTab.Categories -> CategoriesTab(hub)
-                    StatsTab.Watch -> WatchTab(hub)
-                    StatsTab.Compare -> CompareHistoryTab(hub)
-                }
+    Column(Modifier.fillMaxSize()) {
+        FillChips(tabs, tab, { it.label }, { current = it.name }, perRow = 4)
+        AnimatedContent(
+            tab,
+            transitionSpec = { if (reduced) EnterTransition.None togetherWith ExitTransition.None else fadeIn(tween(220)) togetherWith fadeOut(tween(120)) },
+            label = "stats-tab",
+            modifier = Modifier.weight(1f).padding(top = 6.dp),
+        ) { shown ->
+            when (shown) {
+                StatsTab.Activity -> ActivityStatsTab(hub)
+                StatsTab.Records -> RecordsTab(hub)
+                StatsTab.Recap -> RecapTab(hub, onRecap)
+                StatsTab.Goals -> GoalsTab(hub)
+                StatsTab.Categories -> CategoriesTab(hub)
+                StatsTab.Watch -> WatchTab(hub)
+                StatsTab.Compare -> CompareHistoryTab(hub)
             }
         }
-        BackButton()
     }
 }
 
@@ -364,40 +364,49 @@ private fun ActivityContent(cal: StreakCalendar) {
     var selected by remember { mutableStateOf<HeatCell?>(null) }
     Column {
         Row(CardModifier, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigNumber("Série actuelle", "${fr(grid.current)} j", Icons.Rounded.LocalFireDepartment, Modifier.weight(1f), accent = Nflix.Warning)
+            BigNumber("Série actuelle", "${fr(grid.current)} j", Icons.Rounded.LocalFireDepartment, Modifier.weight(1f), accent = Color.White)
             BigNumber("Meilleure série", "${fr(grid.best)} j", Icons.Rounded.EmojiEvents, Modifier.weight(1f))
             BigNumber("Jours actifs", fr(grid.activeDays), Icons.Rounded.CalendarMonth, Modifier.weight(1f), caption = "sur ${grid.columns.size} sem.")
         }
         StatsSection("Calendrier de visionnage", "${grid.columns.size} semaines")
         Column(CardModifier.statCard()) {
-            val cell = 12.dp
             val gap = 3.dp
-            Row(Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE))) {
-                Column(Modifier.padding(end = 6.dp)) {
-                    Spacer(Modifier.height(16.dp))
-                    DaysFr.forEachIndexed { i, d ->
-                        Box(Modifier.height(cell + gap), contentAlignment = Alignment.CenterStart) {
-                            if (i % 2 == 0) Text(d, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-                        }
-                    }
-                }
-                grid.columns.forEachIndexed { w, column ->
-                    Column(Modifier.width(cell + gap)) {
-                        Box(Modifier.height(16.dp)) {
-                            grid.months[w]?.let {
-                                Text(it, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, softWrap = false, maxLines = 1, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val label = 30.dp
+                val pitch = minOf((maxWidth - label) / HEAT_WEEKS, 18.dp)
+                val side = pitch - gap
+                val blocks = grid.columns.indices.reversed().chunked(HEAT_WEEKS).map { it.reversed() }
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    blocks.forEach { weeks ->
+                        Row {
+                            Column(Modifier.width(label)) {
+                                Spacer(Modifier.height(16.dp))
+                                DaysFr.forEachIndexed { i, d ->
+                                    Box(Modifier.height(pitch), contentAlignment = Alignment.CenterStart) {
+                                        if (i % 2 == 0) Text(d, fontSize = 9.sp, color = Nflix.Muted)
+                                    }
+                                }
                             }
-                        }
-                        column.forEach { c ->
-                            Box(Modifier.size(cell + gap), contentAlignment = Alignment.TopStart) {
-                                if (c.date != null) {
-                                    val isToday = c.date == grid.today
-                                    val isSelected = selected?.date == c.date
-                                    Box(
-                                        Modifier.size(cell).clip(RoundedCornerShape(3.dp)).background(heatColor(c.level))
-                                            .then(if (isToday || isSelected) Modifier.border(1.dp, Color.White.copy(alpha = if (isSelected) 0.9f else 0.5f), RoundedCornerShape(3.dp)) else Modifier)
-                                            .clickable { selected = c },
-                                    )
+                            weeks.forEach { w ->
+                                Column(Modifier.width(pitch)) {
+                                    Box(Modifier.height(16.dp)) {
+                                        grid.months[w]?.let {
+                                            Text(it, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, softWrap = false, maxLines = 1, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+                                        }
+                                    }
+                                    grid.columns[w].forEach { c ->
+                                        Box(Modifier.size(pitch), contentAlignment = Alignment.TopStart) {
+                                            if (c.date != null) {
+                                                val isToday = c.date == grid.today
+                                                val isSelected = selected?.date == c.date
+                                                Box(
+                                                    Modifier.size(side).clip(RoundedCornerShape(3.dp)).background(heatColor(c.level))
+                                                        .then(if (isToday || isSelected) Modifier.border(1.dp, Color.White.copy(alpha = if (isSelected) 0.9f else 0.5f), RoundedCornerShape(3.dp)) else Modifier)
+                                                        .clickable { selected = c },
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -427,6 +436,8 @@ private fun ActivityContent(cal: StreakCalendar) {
 }
 
 // ---------------------------------------------------------------- 2. Records
+
+private const val HEAT_WEEKS = 18
 
 private class RecordTile(val label: String, val value: String, val icon: ImageVector, val caption: String? = null)
 
@@ -501,13 +512,16 @@ private fun RecordsTab(hub: AchievementHub) {
 private val Periods = listOf("week" to "Semaine", "month" to "Mois", "year" to "Année")
 
 @Composable
-private fun RecapTab(hub: AchievementHub) {
+private fun RecapTab(hub: AchievementHub, onRecap: (() -> Unit)?) {
     val reloader = rememberReloader()
     var period by rememberSaveable { mutableStateOf("week") }
     val load = rememberLoad("st-recap", period, reloader = reloader) { hub.recap(period) }
     StatsList(
         load, reloader, "Rien à récapituler sur cette période.", { it.isEmpty },
         header = {
+            if (onRecap != null) item("year") {
+                PillButton("Voir le bilan de l'année", onRecap, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+            }
             item("periods") {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Periods.forEach { (id, label) -> HubChip(label, period == id) { period = id } }
@@ -535,10 +549,9 @@ private fun LazyListScope.recapContent(recap: StatRecap) {
         Text("Aucun badge débloqué sur cette période.", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     }
     itemsIndexed(recap.badges, key = { i, b -> "badge-$i-${b.id}" }) { i, badge ->
-        val color = rarityColor(badge.rarity ?: "Common")
         Row(CardModifier.achievementAppear(i).statCard(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(color.copy(alpha = 0.2f)).border(1.5.dp, color, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.EmojiEvents, null, tint = color, modifier = Modifier.size(18.dp))
+            HexFrame(badge.rarity ?: "Common", 34.dp, locked = false) {
+                Icon(Icons.Rounded.EmojiEvents, null, tint = Color.White, modifier = Modifier.size(18.dp))
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(badge.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -619,7 +632,7 @@ private fun GoalsTab(hub: AchievementHub) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
                         if (days != null) "≈ ${fr(days.coerceAtLeast(1))} ${if (days <= 1) "jour" else "jours"}" else "${(eta.progress * 100).toInt()} %",
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = if (days != null) Nflix.Warning else Nflix.Text,
+                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black, color = if (days != null) Color.White else Nflix.Text,
                     )
                     if (days != null) Text("estimé", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
                 }
@@ -642,15 +655,13 @@ private fun CategoriesTab(hub: AchievementHub) {
         if (data.libraries.isNotEmpty()) {
             item("lib-title") { StatsSection("Bibliothèques regardées") }
             item("libs") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(data.libraries, key = { it.name }) { lib ->
-                        Column(Modifier.width(112.dp).statCard(), horizontalAlignment = Alignment.CenterHorizontally) {
-                            AchievementProgressRing(lib.percent / 100f, Nflix.Red, 76.dp, 7.dp) {
-                                Text("${lib.percent} %", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Text(lib.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                ChunkedGrid(data.libraries, 3) { lib ->
+                    Column(Modifier.fillMaxWidth().statCard(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        AchievementProgressRing(lib.percent / 100f, Nflix.Red, 68.dp, 7.dp) {
+                            Text("${lib.percent} %", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(lib.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
             }
@@ -666,10 +677,10 @@ private fun CategoriesTab(hub: AchievementHub) {
                     Text(cat.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text("${cat.unlocked}/${cat.total}", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
                     Spacer(Modifier.width(10.dp))
-                    Text("${cat.percent} %", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = if (complete) Nflix.Success else Nflix.Text)
+                    Text("${cat.percent} %", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = if (complete) Color.White else Nflix.Text)
                 }
                 Spacer(Modifier.height(8.dp))
-                AchievementProgressBar(cat.percent / 100f, if (complete) Nflix.Success else Nflix.Red)
+                AchievementProgressBar(cat.percent / 100f, if (complete) Color.White else Nflix.Red)
             }
         }
     }
@@ -703,14 +714,12 @@ private fun RecommendationRow(reco: BadgeRecommendation, modifier: Modifier) {
                 AchievementProgressBar(reco.progress, Nflix.Red, height = 4.dp)
             }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(reco.items, key = { it.id }) { item ->
-                Column(Modifier.width(112.dp).clip(RoundedCornerShape(10.dp)).clickable { navigator.open(Route.Item(item.id)) }) {
-                    NImage(deps.api.imageUrl(item.id, maxWidth = 300), Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), description = item.name)
-                    Text(item.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                    val meta = listOfNotNull(item.year.takeIf { it > 0 }?.toString(), item.runTimeMinutes.takeIf { it > 0 }?.let { minutesFr(it.toLong()) })
-                    if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1)
-                }
+        ChunkedGrid(reco.items, 3, Modifier.padding(vertical = 10.dp)) { item ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { navigator.open(Route.Item(item.id)) }) {
+                NImage(deps.api.imageUrl(item.id, maxWidth = 300), Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)), description = item.name)
+                Text(item.name, style = MaterialTheme.typography.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                val meta = listOfNotNull(item.year.takeIf { it > 0 }?.toString(), item.runTimeMinutes.takeIf { it > 0 }?.let { minutesFr(it.toLong()) })
+                if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1)
             }
         }
     }

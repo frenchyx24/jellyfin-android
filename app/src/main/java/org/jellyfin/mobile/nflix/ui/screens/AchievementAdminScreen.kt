@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -117,8 +116,8 @@ fun AchievementAdminScreen() {
             } else if (!allowed) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) { Text("Cette page est réservée aux administrateurs.", color = Nflix.Muted) }
             } else {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(AdminSections, key = { it.first }) { (id, label) -> HubChip(label, section == id) { section = id } }
+                WrapRow(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    AdminSections.forEach { (id, label) -> HubChip(label, section == id) { section = id } }
                 }
                 Box(Modifier.weight(1f)) {
                     when (section) {
@@ -444,8 +443,8 @@ private fun ConditionCard(
                 Text("Aucune formule Mira lue pour l'instant : saisissez le nom du groupe (ex. plan_premium).", style = MaterialTheme.typography.bodySmall, color = Nflix.Warning)
             }
             if (choices.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(choices, key = { "p-" + it.first }) { (value, label) -> HubChip(label, condition.parameter == value) { onChange(condition.copy(parameter = value)) } }
+                WrapRow(gap = 6.dp) {
+                    choices.forEach { (value, label) -> HubChip(label, condition.parameter == value) { onChange(condition.copy(parameter = value)) } }
                 }
             }
             if (kind != "day") {
@@ -653,8 +652,8 @@ private fun ChallengeEditorSheet(start: ChallengeDraft, catalog: MetricCatalogue
             metric?.parameter?.let { kind ->
                 val choices = catalog.choices(kind)
                 if (choices.isNotEmpty()) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(choices, key = { "p-" + it.first }) { (value, label) -> HubChip(label, draft.parameter == value) { draft = draft.copy(parameter = value) } }
+                    WrapRow(gap = 6.dp) {
+                        choices.forEach { (value, label) -> HubChip(label, draft.parameter == value) { draft = draft.copy(parameter = value) } }
                     }
                 }
                 if (kind != "day") OutlinedTextField(draft.parameter.orEmpty(), { draft = draft.copy(parameter = it.take(120)) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text(metric.parameterLabel ?: "Valeur") })
