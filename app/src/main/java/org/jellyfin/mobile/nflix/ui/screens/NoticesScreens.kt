@@ -1,5 +1,11 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.OverlayTitle
+import org.jellyfin.mobile.nflix.ui.design.PillButton
+import org.jellyfin.mobile.nflix.ui.design.PillStyle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -90,30 +96,19 @@ fun NoticesScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         PullToRefreshBox(isRefreshing = refreshing, onRefresh = ::refresh, modifier = Modifier.fillMaxSize()) {
             LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
                 item {
-                    Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 14.dp, bottom = 12.dp)) {
-                        Text("Annonces", style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            when {
-                                unread > 0 -> if (unread == 1) "1 nouvelle annonce" else "$unread nouvelles annonces"
-                                else -> "Les nouvelles de Nflix"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Nflix.Muted,
+                    OverlayTitle(
+                        "Annonces",
+                        subtitle = if (unread > 0) (if (unread == 1) "1 nouvelle annonce" else "$unread nouvelles annonces") else "Les nouvelles de Nflix",
+                    )
+                    if (unread > 0) {
+                        PillButton(
+                            "Tout marquer comme lu", { deps.plugins.markRead(notices.map { it.id }) },
+                            Modifier.padding(horizontal = Ds.Gutter, vertical = 4.dp), Icons.Rounded.DoneAll, PillStyle.Tonal,
                         )
-                        if (unread > 0) {
-                            TextButton(
-                                onClick = { deps.plugins.markRead(notices.map { it.id }) },
-                                contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                            ) {
-                                Icon(Icons.Rounded.DoneAll, null, tint = Nflix.Red, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Tout marquer comme lu", color = Nflix.Red, style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
                     }
                 }
                 when {
@@ -138,8 +133,8 @@ fun NoticesScreen() {
 private fun NoticeCard(notice: Notice, unread: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val category = NoticeFormat.category(notice)
     Surface(
-        color = Nflix.Surface,
-        shape = RoundedCornerShape(18.dp),
+        color = Ds.Card,
+        shape = Ds.CardShape,
         modifier = modifier.clickable { onClick() },
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,7 +188,7 @@ fun NoticeDetailScreen(id: String) {
     val notice = notices.firstOrNull { it.id == id }
     LaunchedEffect(id) { notice?.let { deps.plugins.markRead(it) } }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(start = 64.dp, end = 20.dp, top = 14.dp, bottom = ContentBottomPadding)) {
             if (notice == null) {
                 EmptyState(Icons.Rounded.Campaign, "Annonce introuvable", "Elle a peut-être été retirée. Revenez à la liste des annonces.")
@@ -201,7 +196,7 @@ fun NoticeDetailScreen(id: String) {
                 val category = NoticeFormat.category(notice)
                 CategoryBadge(category)
                 Spacer(Modifier.height(12.dp))
-                Text(notice.title, style = MaterialTheme.typography.headlineSmall)
+                Text(notice.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                 val date = NoticeFormat.full(notice.createdAt)
                 if (date.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))

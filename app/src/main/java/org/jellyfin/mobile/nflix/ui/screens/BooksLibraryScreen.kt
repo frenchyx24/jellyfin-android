@@ -1,5 +1,13 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.cardListSection
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -24,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -125,16 +132,16 @@ fun BooksScreen() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     var audio by rememberSaveable { mutableStateOf(false) }
+    val expansion = rememberSectionExpansion()
     val load = rememberLoad("book-shelves") { force -> loadBookShelves(deps, force) }
     val shelves = load.value
     val suggestions = rememberLoad("horus-books") { runCatching { deps.horus.trending(HorusType.Book).results.take(15) }.getOrDefault(emptyList()) }.value.orEmpty()
 
-    LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+    LazyColumn(Modifier.fillMaxSize().redGlow(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
         item(key = "title") {
-            Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Livres", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            PageHeader("Livres", Modifier.statusBarsPadding(), onBack = { navigator.back() }) {
                 ProfileAvatarButton()
-                IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+                RoundIconButton(Icons.Rounded.Search, "Rechercher", { navigator.open(Route.Search) })
             }
         }
         item(key = "switch") {
@@ -162,18 +169,8 @@ fun BooksScreen() {
                 val continueAudio = shelves.audiobooks.filter { it.started && !it.finished }.sortedByDescending { it.progress }
                 val recent = ReadingProgress.recent(context)
                 val continueBooks = recent.mapNotNull { id -> shelves.ebooks.firstOrNull { it.item.id == id } }
-                if (audio && continueAudio.isNotEmpty()) item(key = "continue-audio") {
-                    SectionHeader("Reprendre l'écoute")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(continueAudio, key = { "ca-${it.id}" }) { book -> ContinueAudioCard(book) }
-                    }
-                }
-                if (!audio && continueBooks.isNotEmpty()) item(key = "continue-books") {
-                    SectionHeader("Continuer la lecture")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(continueBooks, key = { "cb-${it.item.id}" }) { book -> ContinueBookCard(book) }
-                    }
-                }
+                if (audio) cardListSection("continue-audio", "Reprendre l'écoute", continueAudio, { "ca-${it.id}" }, expansion) { book, _ -> ContinueAudioCard(book) }
+                else cardListSection("continue-books", "Continuer la lecture", continueBooks, { "cb-${it.item.id}" }, expansion) { book, _ -> ContinueBookCard(book) }
                 if (sagas.isNotEmpty()) item(key = "sagas-title") {
                     Text(
                         "Sagas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
@@ -188,13 +185,8 @@ fun BooksScreen() {
                     )
                 }
                 authors.forEach { shelf -> item(key = "author-${shelf.name}-$audio") { Shelf(shelf, audio) } }
-                if (!audio && suggestions.isNotEmpty()) item(key = "horus") {
-                    SectionHeader("À demander sur Horus", action = "Horus", onAction = { navigator.selectTab(Route.Horus) })
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(suggestions.distinctBy { it.id }, key = { "s-${it.id}" }) { media ->
-                            HorusCard(media, { navigator.open(Route.HorusDetail(media.type, media.id)) }, width = 110.dp)
-                        }
-                    }
+                if (!audio) posterGridSection("horus", "À demander sur Horus", suggestions, { "s-${it.id}" }, expansion, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
+                    HorusCard(media, { navigator.open(Route.HorusDetail(media.type, media.id)) }, Modifier.fillMaxWidth(), width = Dp.Unspecified)
                 }
             }
         }
@@ -242,20 +234,24 @@ private fun Shelf(saga: Saga, audio: Boolean) {
             }
             Text("Tout voir", style = MaterialTheme.typography.labelMedium, color = Nflix.Red)
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (audio) items(saga.audiobooks, key = { it.id }) { AudiobookCover(it, showVolume = !saga.authorShelf) }
-            else items(saga.ebooks, key = { it.item.id }) { EbookCover(it, showVolume = !saga.authorShelf) }
+        // Three covers here; the whole shelf is on its own page.
+        Row(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
+            val audiobooks = if (audio) saga.audiobooks.take(3) else emptyList()
+            val ebooks = if (audio) emptyList() else saga.ebooks.take(3)
+            audiobooks.forEach { Box(Modifier.weight(1f)) { AudiobookCover(it, showVolume = !saga.authorShelf) } }
+            ebooks.forEach { Box(Modifier.weight(1f)) { EbookCover(it, showVolume = !saga.authorShelf) } }
+            repeat(3 - audiobooks.size - ebooks.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
 
 @Composable
-private fun EbookCover(book: Ebook, showVolume: Boolean, width: androidx.compose.ui.unit.Dp = 112.dp) {
+private fun EbookCover(book: Ebook, showVolume: Boolean) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val fraction = remember(book.item.id) { ReadingProgress.fraction(context, book.item.id) }
-    Column(Modifier.width(width).pressable({ navigator.open(Route.Item(book.item.id, "book/${book.item.id}")) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(book.item) })) {
+    Column(Modifier.fillMaxWidth().pressable({ navigator.open(Route.Item(book.item.id, "book/${book.item.id}")) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(book.item) })) {
         Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(6.dp))) {
             NImage(deps.jellyfin.primary(book.item, 300), Modifier.fillMaxSize(), description = book.item.name, placeholderIcon = Icons.AutoMirrored.Rounded.MenuBook)
             if (showVolume && book.volume != null) VolumeBadge("T${book.volume}", Modifier.align(Alignment.TopStart))
@@ -267,10 +263,10 @@ private fun EbookCover(book: Ebook, showVolume: Boolean, width: androidx.compose
 }
 
 @Composable
-private fun AudiobookCover(book: Audiobook, showVolume: Boolean, width: androidx.compose.ui.unit.Dp = 132.dp) {
+private fun AudiobookCover(book: Audiobook, showVolume: Boolean) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    Column(Modifier.width(width).pressable({ navigator.open(Route.Audiobook(book.id)) })) {
+    Column(Modifier.fillMaxWidth().pressable({ navigator.open(Route.Audiobook(book.id)) })) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(10.dp))) {
             NImage(deps.jellyfin.primary(book.cover, 400), Modifier.fillMaxSize(), description = book.title, placeholderIcon = Icons.Rounded.Headphones)
             if (showVolume && book.volume != null) VolumeBadge("T${book.volume}", Modifier.align(Alignment.TopStart))
@@ -309,7 +305,7 @@ private fun ContinueAudioCard(book: Audiobook) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     Row(
-        Modifier.width(300.dp).clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).pressable({ navigator.open(Route.Audiobook(book.id)) }).padding(10.dp),
+        Modifier.fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface).pressable({ navigator.open(Route.Audiobook(book.id)) }).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NImage(deps.jellyfin.primary(book.cover, 200), Modifier.size(72.dp).clip(RoundedCornerShape(8.dp)), placeholderIcon = Icons.Rounded.Headphones)
@@ -333,7 +329,7 @@ private fun ContinueBookCard(book: Ebook) {
     val context = LocalContext.current
     val fraction = remember(book.item.id) { ReadingProgress.fraction(context, book.item.id) }
     Row(
-        Modifier.width(280.dp).clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).pressable({ navigator.open(Route.Reader(book.item.id)) }).padding(10.dp),
+        Modifier.fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface).pressable({ navigator.open(Route.Reader(book.item.id)) }).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NImage(deps.jellyfin.primary(book.item, 200), Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)))
@@ -383,10 +379,10 @@ fun SagaScreen(name: String, audio: Boolean) {
     val load = rememberLoad("book-shelves") { force -> loadBookShelves(deps, force) }
     val shelves = load.value
     val saga = shelves?.let { s -> (s.sagas + s.authors).firstOrNull { it.name == name } }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item(key = "head") {
-                Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 60.dp, bottom = 12.dp)) {
+                Column(Modifier.statusBarsPadding().padding(start = Ds.Gutter, end = Ds.Gutter, top = 60.dp, bottom = 12.dp)) {
                     Text(if (saga?.authorShelf == true) "AUTEUR" else "SAGA", style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Bold)
                     Text(name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                     saga?.let {
@@ -436,7 +432,7 @@ private fun VolumeRowEbook(book: Ebook, showVolume: Boolean) {
     val context = LocalContext.current
     val fraction = remember(book.item.id) { ReadingProgress.fraction(context, book.item.id) }
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface)
             .clickable { navigator.open(Route.Item(book.item.id, "book/${book.item.id}")) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -456,7 +452,7 @@ private fun VolumeRowAudio(book: Audiobook, showVolume: Boolean) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Nflix.Surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface)
             .clickable { navigator.open(Route.Audiobook(book.id)) }.padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -491,7 +487,7 @@ fun AudiobookScreen(id: String) {
                         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             NImage(
                                 deps.jellyfin.primary(book.cover, 600),
-                                Modifier.size(210.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(14.dp)),
+                                Modifier.size(210.dp).clip(Ds.CardShape).border(1.dp, Nflix.Outline, Ds.CardShape),
                                 placeholderIcon = Icons.Rounded.Headphones,
                             )
                             Spacer(Modifier.height(16.dp))

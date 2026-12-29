@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,8 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -225,12 +224,13 @@ fun CastRemoteSheet(manager: CastManager, onDismiss: () -> Unit) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun StreamRow(label: String, options: List<Pair<Int, String>>, selected: Int?, onPick: (Int) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge, color = Nflix.Muted)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(options, key = { it.first }) { (index, name) ->
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (index, name) ->
                 Surface(color = if (index == selected) Nflix.Red else Nflix.Surface, shape = CircleShape, modifier = Modifier.clip(CircleShape).clickable { onPick(index) }) {
                     Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp))
                 }

@@ -1,5 +1,13 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.SectionTitle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.cardListSection
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -28,7 +36,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -127,7 +134,7 @@ fun HorusScreen() {
     var tab by rememberSaveable { mutableStateOf(HorusTab.All) }
     var query by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().redGlow()) {
         ScreenTitle("Horus") {
             ProfileAvatarButton()
             IconButton(onClick = { navigator.open(Route.HorusRequests) }) { Icon(Icons.Rounded.Inbox, "Mes demandes") }
@@ -139,15 +146,13 @@ fun HorusScreen() {
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Effacer") } },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = CircleShape,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Nflix.Red, unfocusedBorderColor = Nflix.Outline, focusedContainerColor = Nflix.Surface, unfocusedContainerColor = Nflix.Surface),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(HorusTab.entries, key = { it.name }) { t -> NChip(t.label, t == tab) { tab = t } }
-        }
+        FillChips(HorusTab.entries, tab, { it.label }, { tab = it }, Modifier.padding(vertical = 10.dp))
         AnimatedContent(query.isBlank() to tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "horus") { (discover, current) ->
             if (discover) HorusDiscover(current) else HorusSearchResults(query, current.type)
         }
@@ -161,6 +166,10 @@ private fun HorusDiscover(tab: HorusTab) {
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val expansion = rememberSectionExpansion()
+    // Width of one cell of the 3 column grids, to size the decoded posters.
+    val wideWidth = LocalConfiguration.current.screenWidthDp.dp - Ds.Gutter * 2
+    val cellWidth = (wideWidth - Ds.GridGap * 2) / 3
     val pageReloader = rememberReloader()
     val requestsReloader = rememberReloader()
     var refreshing by remember { mutableStateOf(false) }
@@ -245,56 +254,33 @@ private fun HorusDiscover(tab: HorusTab) {
                     if (requests.isNotEmpty()) {
                         val active = requests.filter { it.isInProgress() }
                         val available = requests.filter { it.media.status == HorusStatus.Available }
-                        val shown = active.ifEmpty { requests }.take(20)
-                        item(key = "requests-header", contentType = "header") {
-                            Column(Modifier.horusAppear("$cacheKey/requests-header")) {
-                                HorusSectionHeader(if (active.isNotEmpty()) "Mes demandes en cours" else "Mes demandes", onAction = { navigator.open(Route.HorusRequests) })
-                                HorusRequestSummary(requests)
-                                Spacer(Modifier.height(10.dp))
+                        val openRequests = { navigator.open(Route.HorusRequests) }
+                        item(key = "requests-summary", contentType = "header") {
+                            Box(Modifier.horusAppear("$cacheKey/requests-header").padding(top = 12.dp)) { HorusRequestSummary(requests) }
+                        }
+                        posterGridSection(
+                            "requests", if (active.isNotEmpty()) "Mes demandes en cours" else "Mes demandes",
+                            active.ifEmpty { requests }, { "req-${it.id}" }, expansion, onOpenAll = openRequests,
+                        ) { request, index ->
+                            Box(if (index < 6) Modifier.horusAppear("$cacheKey/req/${request.id}", index * 60) else Modifier) {
+                                HorusRequestTile(request, { openRequest(request) }, width = cellWidth)
                             }
                         }
-                        item(key = "requests-row", contentType = "requests") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                itemsIndexed(shown, key = { _, r -> "req-${r.id}" }) { index, request ->
-                                    Box(if (index < 6) Modifier.horusAppear("$cacheKey/req/${request.id}", index * 60) else Modifier) {
-                                        HorusRequestTile(request, { openRequest(request) })
-                                    }
-                                }
-                                item(key = "req-all") { HorusSeeAllTile(requests.size, { navigator.open(Route.HorusRequests) }) }
-                            }
-                        }
-                        if (active.isNotEmpty() && available.isNotEmpty()) {
-                            item(key = "available-header", contentType = "header") {
-                                HorusSectionHeader("Récemment disponibles", action = "Mes demandes", onAction = { navigator.open(Route.HorusRequests) })
-                            }
-                            item(key = "available-row", contentType = "requests") {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(available.take(12), key = { "avail-${it.id}" }) { request ->
-                                        HorusRequestTile(request, { openRequest(request) })
-                                    }
-                                }
-                            }
-                        }
+                        if (active.isNotEmpty()) posterGridSection(
+                            "available", "Récemment disponibles", available, { "avail-${it.id}" }, expansion, onOpenAll = openRequests,
+                        ) { request, _ -> HorusRequestTile(request, { openRequest(request) }, width = cellWidth) }
                     }
                     home.rows.forEach { row ->
-                        item(key = "header-${row.key}", contentType = "header") {
-                            Box(Modifier.horusAppear("$cacheKey/header/${row.key}")) { HorusSectionHeader(row.title) }
-                        }
-                        item(key = "row-${row.key}", contentType = "row-${row.style.name}") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                itemsIndexed(row.items, key = { _, m -> m.horusKey }) { index, raw ->
-                                    val media = raw.withOverride()
-                                    val shared = "${row.key}/${raw.horusKey}" in home.shared
-                                    Box(if (index < 6) Modifier.horusAppear("$cacheKey/${row.key}/${raw.horusKey}", index * 60) else Modifier) {
-                                        when (row.style) {
-                                            HorusRowStyle.Wide -> HorusUpcomingCard(media, { openDetail(media) })
-                                            HorusRowStyle.Square -> HorusPosterCard(media, shared, { openDetail(media) }, width = 140.dp)
-                                            HorusRowStyle.Poster -> HorusPosterCard(media, shared, { openDetail(media) })
-                                        }
-                                    }
-                                }
+                        val cell: @Composable (HorusMedia, Int) -> Unit = { raw, index ->
+                            val media = raw.withOverride()
+                            val shared = "${row.key}/${raw.horusKey}" in home.shared
+                            Box(if (index < 6) Modifier.horusAppear("$cacheKey/${row.key}/${raw.horusKey}", index * 60) else Modifier) {
+                                if (row.style == HorusRowStyle.Wide) HorusUpcomingCard(media, { openDetail(media) }, width = wideWidth)
+                                else HorusPosterCard(media, shared, { openDetail(media) }, width = cellWidth)
                             }
                         }
+                        if (row.style == HorusRowStyle.Wide) cardListSection(row.key, row.title, row.items, { it.horusKey }, expansion, card = cell)
+                        else posterGridSection(row.key, row.title, row.items, { it.horusKey }, expansion, cell = cell)
                     }
                     if (home.rows.isEmpty() && home.hero.isEmpty()) {
                         item(key = "empty") { EmptyState(Icons.Rounded.TravelExplore, "Rien à découvrir pour l'instant", "Utilisez la recherche pour trouver un titre.") }
@@ -416,7 +402,7 @@ fun HorusDetailScreen(type: HorusType, id: String) {
                                     else -> RequestButton(if (media.type == HorusType.Music) "Demander l'album" else "Demander le film", Icons.Rounded.Send, sending, Modifier.fillMaxWidth()) { send(media) }
                                 }
                             } else if (media.status in setOf(HorusStatus.Pending, HorusStatus.Processing)) {
-                                Surface(color = Nflix.SurfaceHigh, shape = RoundedCornerShape(14.dp)) {
+                                Surface(color = Nflix.SurfaceHigh, shape = Ds.CardShape) {
                                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Rounded.CheckCircle, null, tint = Nflix.Warning)
                                         Spacer(Modifier.width(10.dp))
@@ -425,7 +411,7 @@ fun HorusDetailScreen(type: HorusType, id: String) {
                                 }
                             }
                             AnimatedVisibility(message != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                                Surface(color = Nflix.SurfaceHigh, shape = RoundedCornerShape(14.dp)) {
+                                Surface(color = Nflix.SurfaceHigh, shape = Ds.CardShape) {
                                     Text(message.orEmpty(), Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
@@ -446,7 +432,7 @@ fun HorusDetailScreen(type: HorusType, id: String) {
                         }
                     }
                     if (media.seasons.isNotEmpty()) {
-                        item(key = "seasons-title") { org.jellyfin.mobile.nflix.ui.SectionHeader("Saisons") }
+                        item(key = "seasons-title") { SectionTitle("Saisons") }
                         items(media.seasons.distinctBy { it.number }, key = { "s-${it.number}" }) { season ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(season.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
@@ -457,7 +443,7 @@ fun HorusDetailScreen(type: HorusType, id: String) {
                         }
                     }
                     if (media.tracks.isNotEmpty()) {
-                        item(key = "tracks-title") { org.jellyfin.mobile.nflix.ui.SectionHeader("Titres") }
+                        item(key = "tracks-title") { SectionTitle("Titres") }
                         itemsIndexed(media.tracks, key = { i, t -> "t-$i-${t.title}" }) { _, track ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
                                 Text("${track.position}", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, modifier = Modifier.width(30.dp))

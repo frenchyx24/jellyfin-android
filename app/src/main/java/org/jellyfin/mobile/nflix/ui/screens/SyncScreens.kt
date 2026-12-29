@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -220,7 +222,7 @@ fun SyncAccountsScreen() {
     }
 
     LazyColumn(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize().redGlow(),
         contentPadding = PaddingValues(bottom = ContentBottomPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -228,14 +230,14 @@ fun SyncAccountsScreen() {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 BackButton()
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text("Comptes liés", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    Text("Comptes liés", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
                     Text("Playlists importées et envoyées", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
                 }
             }
         }
         item {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(14.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(Ds.CardShape).background(Ds.Card).padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Importer depuis un lien", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)

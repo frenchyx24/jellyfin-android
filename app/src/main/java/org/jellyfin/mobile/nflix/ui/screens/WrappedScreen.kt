@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
 import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -89,13 +90,13 @@ fun WrappedScreen() {
             CircularProgressIndicator(Modifier.padding(80.dp), color = Nflix.Red)
         } else if (r.titles == 0) {
             Column(Modifier.fillMaxSize().statusBarsPadding().padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Nflix Wrapped $year", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(start = 40.dp))
+                Text("Nflix Wrapped $year", fontSize = 30.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(start = 40.dp))
                 Text("Rien encore cette année", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 40.dp))
                 Text("Regardez quelques films ou épisodes : vos stats apparaîtront ici.", color = Color.White.copy(alpha = .8f), fontSize = 14.sp)
             }
         } else {
             Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Nflix Wrapped $year", fontSize = 30.sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(start = 40.dp))
+                Text("Nflix Wrapped $year", fontSize = 30.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(start = 40.dp))
                 WrappedCard("Temps passé", "${r.hours} h", "${r.titles} titres · ${r.movies} films · ${r.episodes} épisodes")
                 WrappedCard("Série de jours", "${r.longestStreak} j", "Votre plus longue série de jours avec Nflix")
                 if (r.topSeries.isNotEmpty()) WrappedCard("Séries préférées", r.topSeries.first(), r.topSeries.drop(1).joinToString(" · "))
@@ -111,7 +112,7 @@ fun WrappedScreen() {
 
 @Composable
 private fun WrappedCard(label: String, big: String, sub: String) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .08f)).padding(20.dp)) {
+    Column(Modifier.fillMaxWidth().clip(Ds.CardShape).background(Color.White.copy(alpha = .08f)).padding(20.dp)) {
         Text(label, color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
         Text(big, color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
         if (sub.isNotBlank()) Text(sub, color = Color.White.copy(alpha = .8f), fontSize = 13.sp)

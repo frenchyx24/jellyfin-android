@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
 import android.annotation.SuppressLint
 import android.content.Context
 import android.view.GestureDetector
@@ -28,9 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -317,7 +316,7 @@ private fun turnPage(view: WebView, forward: Boolean, atEdge: () -> Unit) {
     view.evaluateJavascript(js) { result -> if (result?.contains("edge") == true) atEdge() }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderSettingsSheet(prefs: ReaderPrefs, onPrefs: (ReaderPrefs) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -334,8 +333,8 @@ internal fun ReaderSettingsSheet(prefs: ReaderPrefs, onPrefs: (ReaderPrefs) -> U
                 )
             }
             Label("Fond")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ReaderTheme.entries) { theme ->
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ReaderTheme.entries.forEach { theme ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(
                             Modifier.size(52.dp).clip(CircleShape).background(theme.background)
@@ -349,8 +348,8 @@ internal fun ReaderSettingsSheet(prefs: ReaderPrefs, onPrefs: (ReaderPrefs) -> U
                 }
             }
             Label("Couleur du texte")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(ReaderTextColors) { color ->
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ReaderTextColors.forEach { color ->
                     val selected = color == prefs.textColor
                     Box(
                         Modifier.size(38.dp).clip(CircleShape).background(color ?: prefs.theme.background)
@@ -361,11 +360,11 @@ internal fun ReaderSettingsSheet(prefs: ReaderPrefs, onPrefs: (ReaderPrefs) -> U
                 }
             }
             Label("Police")
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ReaderFont.entries) { font ->
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReaderFont.entries.forEach { font ->
                     val selected = font == prefs.font
                     Box(
-                        Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected) Nflix.Red else Nflix.Surface).clickable { update(prefs.copy(font = font)) }
+                        Modifier.clip(CircleShape).background(if (selected) Nflix.Red else Nflix.Surface).clickable { update(prefs.copy(font = font)) }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                     ) { Text(font.label, fontFamily = font.compose, color = Color.White) }
                 }

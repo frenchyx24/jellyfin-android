@@ -1,6 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -28,7 +34,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Sort
@@ -108,11 +113,8 @@ const val MY_LIST = "mylist"
 @Composable
 fun BrowseScreen(route: Route.Browse) {
     val navigator = LocalNavigator.current
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
-            Text(route.genre ?: route.title, style = MaterialTheme.typography.headlineSmall)
-        }
+    Column(Modifier.fillMaxSize().redGlow()) {
+        PageHeader(route.genre ?: route.title, Modifier.statusBarsPadding(), onBack = { navigator.back() })
         if (route.viewId == MY_LIST) MyListGrid()
         else BrowseGrid(viewId = route.viewId.takeIf { it != "all" }, types = route.types, key = route.key, genre = route.genre, studioId = route.studioId)
     }
@@ -165,10 +167,9 @@ private fun MyListGrid() {
 @Composable
 fun ScreenTitle(title: String, trailing: @Composable () -> Unit = {}) {
     val navigator = LocalNavigator.current
-    Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+    PageHeader(title, Modifier.statusBarsPadding()) {
         trailing()
-        IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+        RoundIconButton(Icons.Rounded.Search, "Rechercher", { navigator.open(Route.Search) })
     }
 }
 
@@ -177,16 +178,17 @@ fun NChip(label: String, selected: Boolean, icon: androidx.compose.ui.graphics.v
     FilterChip(
         selected = selected,
         onClick = onClick,
-        label = { Text(label) },
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier.heightIn(min = 48.dp),
-        leadingIcon = if (selected) { { Icon(Icons.Rounded.Check, null, Modifier.size(16.dp)) } } else icon?.let { { Icon(it, null, Modifier.size(16.dp)) } },
+        label = { Text(label, fontWeight = FontWeight.Bold) },
+        shape = CircleShape,
+        modifier = Modifier.heightIn(min = 40.dp),
+        leadingIcon = icon?.let { { Icon(it, null, Modifier.size(16.dp)) } },
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = Nflix.Red.copy(alpha = 0.2f),
-            selectedLabelColor = Nflix.Text,
-            selectedLeadingIconColor = Nflix.Red,
-            containerColor = Nflix.SurfaceHigh,
-            labelColor = Nflix.Muted,
+            selectedContainerColor = Color.White,
+            selectedLabelColor = Color.Black,
+            selectedLeadingIconColor = Color.Black,
+            containerColor = Color.White.copy(alpha = 0.13f),
+            labelColor = Color.White,
+            iconColor = Color.White,
         ),
         border = null,
     )

@@ -1,5 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -21,7 +28,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,10 +46,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -159,11 +161,9 @@ fun TitleBreadcrumb(item: Item, accent: Color, solid: Boolean) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Trail(crumbs: List<Crumb>, accent: Color, motion: Boolean, pickerOpen: Boolean, modifier: Modifier = Modifier) {
-    val scroll = rememberScrollState()
-    // The current step is always the one in view.
-    LaunchedEffect(crumbs.size, scroll.maxValue) { scroll.animateScrollTo(scroll.maxValue) }
     // The "thread": a thin line that draws itself under the trail, from the root to the current step.
     val thread = remember { Animatable(if (motion) 0f else 1f) }
     LaunchedEffect(crumbs.last().key, motion) { if (motion) thread.animateTo(1f, tween(900, 150, FastOutSlowInEasing)) else thread.snapTo(1f) }
@@ -172,9 +172,10 @@ private fun Trail(crumbs: List<Crumb>, accent: Color, motion: Boolean, pickerOpe
             .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.35f))))
             .border(1.dp, Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.06f), accent.copy(alpha = 0.55f))), RoundedCornerShape(22.dp)),
     ) {
-        Row(
-            Modifier.horizontalScroll(scroll).padding(horizontal = 6.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             crumbs.forEachIndexed { index, crumb ->
                 if (index > 0) Separator(index, motion, accent)
@@ -306,10 +307,10 @@ private fun SiblingPicker(item: Item, accent: Color, onPicked: () -> Unit) {
         if (episodeMode) item.seasonId?.let { deps.jellyfin.episodes(seriesId, it) }.orEmpty() else deps.jellyfin.seasons(seriesId)
     }.value
     val motion = rememberMotionEnabled()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     LaunchedEffect(siblings) {
         val index = siblings?.indexOfFirst { it.id == item.id } ?: -1
-        if (index > 0) listState.animateScrollToItem((index - 1).coerceAtLeast(0))
+        if (index > 0) listState.animateScrollToItem(index)
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Text(
@@ -319,17 +320,26 @@ private fun SiblingPicker(item: Item, accent: Color, onPicked: () -> Unit) {
         )
         if (siblings == null) {
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                repeat(4) { org.jellyfin.mobile.nflix.ui.Skeleton(Modifier.width(if (episodeMode) 150.dp else 86.dp).height(if (episodeMode) 84.dp else 129.dp)) }
+                repeat(if (episodeMode) 2 else 3) {
+                    org.jellyfin.mobile.nflix.ui.Skeleton(Modifier.weight(1f).aspectRatio(if (episodeMode) 16f / 9f else 2f / 3f))
+                }
             }
             return@Column
         }
-        LazyRow(state = listState, contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(if (episodeMode) 2 else 3),
+            state = listState,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
             itemsIndexed(siblings, key = { _, it -> it.id }) { index, sibling ->
                 val selected = sibling.id == item.id
                 val p = rememberEntrance(index.coerceAtMost(8), motion)
                 val played = sibling.userData?.played == true
                 Column(
-                    Modifier.width(if (episodeMode) 150.dp else 86.dp)
+                    Modifier.fillMaxWidth()
                         .graphicsLayer { alpha = p.coerceIn(0f, 1f); translationY = (1f - p) * 30f }
                         .clip(RoundedCornerShape(12.dp))
                         .clickable {

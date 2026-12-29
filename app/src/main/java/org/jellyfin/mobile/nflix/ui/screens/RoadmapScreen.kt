@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -158,10 +160,10 @@ internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
     val progress = if (plan.total > 0) plan.doneCount.toFloat() / plan.total else 0f
     Column(
         Modifier.fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.28f), Nflix.Night)))
+            .redGlow()
             .statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 4.dp),
     ) {
-        Text("Plan d'évolution", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+        Text("Plan d'évolution", style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-1).sp), fontWeight = FontWeight.Black)
         Spacer(Modifier.height(4.dp))
         Text("Ce qui est arrivé dans Nflix et ce qui arrive ensuite.", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted)
         Spacer(Modifier.height(16.dp))
@@ -190,7 +192,7 @@ internal fun RoadmapHeader(plan: Roadmap, source: RoadmapRepository.Source) {
 
 @Composable
 private fun Counter(value: String, label: String, color: Color, modifier: Modifier = Modifier) {
-    Column(modifier.clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.clip(Ds.CardShape).background(Ds.Card).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, color = color)
         Text(label, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
     }
@@ -225,7 +227,7 @@ internal fun PhaseHeader(phase: RoadmapPhase, color: Color, current: Boolean) {
 internal fun RoadmapRow(item: RoadmapItem, color: Color) {
     val status = roadmapStatusLabel(item)
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().clip(Ds.CardShape).background(Ds.Card)
             .padding(horizontal = 14.dp, vertical = 14.dp)
             .semantics(mergeDescendants = true) { contentDescription = "${item.title}, $status" },
         verticalAlignment = Alignment.Top,
