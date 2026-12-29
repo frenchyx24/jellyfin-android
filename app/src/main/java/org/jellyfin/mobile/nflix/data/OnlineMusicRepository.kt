@@ -123,22 +123,40 @@ data class OnlineLyrics(
 private data class PicturesResponse(@SerialName("pictures") val pictures: Map<String, String> = emptyMap())
 
 /** Online music catalogue through the Nflix Butler plugin (music routes). */
-class OnlineMusicRepository(private val api: NflixApi) {
-    suspend fun search(query: String, limit: Int = 20): OnlineSearch =
+class OnlineMusicRepository(private val api: NflixApi, clock: () -> Long = System::currentTimeMillis) {
+    // Answers already received are shown at once; the server keeps the same lists for hours.
+    private val searches = TimedCache<OnlineSearch>(10 * 60_000L, 60, clock)
+    private val artists = TimedCache<OnlineArtistPage>(30 * 60_000L, 40, clock)
+    private val albums = TimedCache<OnlineAlbumPage>(30 * 60_000L, 60, clock)
+    private val feeds = TimedCache<List<OnlineFeedSection>>(10 * 60_000L, 4, clock)
+
+    private fun key(value: String) = "${api.userId}/${value.trim().lowercase()}"
+
+    fun cachedSearch(query: String, limit: Int = 20): OnlineSearch? = searches.get(key("$limit:$query"))
+    fun cachedArtist(id: String?, name: String): OnlineArtistPage? = artists.get(key(id?.takeIf { it.isNotBlank() } ?: "name:$name"))
+    fun cachedAlbum(id: String): OnlineAlbumPage? = albums.get(key(id))
+    fun cachedFeed(): List<OnlineFeedSection>? = feeds.get(key("feed"))
+
+    suspend fun search(query: String, limit: Int = 20): OnlineSearch = searches.getOrLoad(key("$limit:$query")) {
         api.get("Plugins/NflixButler/music/search", OnlineSearch.serializer(), mapOf("q" to query, "limit" to limit))
+    }
 
-    suspend fun artist(id: String): OnlineArtistPage =
+    suspend fun artist(id: String): OnlineArtistPage = artists.getOrLoad(key(id)) {
         api.get("Plugins/NflixButler/music/artist", OnlineArtistPage.serializer(), mapOf("id" to id))
+    }
 
-    suspend fun artistByName(name: String): OnlineArtistPage =
+    suspend fun artistByName(name: String): OnlineArtistPage = artists.getOrLoad(key("name:$name")) {
         api.get("Plugins/NflixButler/music/artist", OnlineArtistPage.serializer(), mapOf("name" to name))
+    }
 
-    suspend fun album(id: String): OnlineAlbumPage =
+    suspend fun album(id: String): OnlineAlbumPage = albums.getOrLoad(key(id)) {
         api.get("Plugins/NflixButler/music/album", OnlineAlbumPage.serializer(), mapOf("id" to id))
+    }
 
     /** Online suggestions (for you, mixes, releases, similar artists, trends). */
-    suspend fun feed(refresh: Boolean = false): List<OnlineFeedSection> =
+    suspend fun feed(refresh: Boolean = false): List<OnlineFeedSection> = feeds.getOrLoad(key("feed"), refresh) {
         api.get("Plugins/NflixButler/music/feed", OnlineFeed.serializer(), if (refresh) mapOf("refresh" to true) else emptyMap()).sections
+    }
 
     /** Lyrics by artist + title (synced when available); works for library and online tracks. */
     suspend fun lyrics(artist: String, title: String, album: String?, durationSeconds: Int): OnlineLyrics =

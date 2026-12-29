@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
@@ -103,6 +104,14 @@ object ItemMenu {
     fun report(item: Item, kind: String = "incident") { target = null; reporting = item to kind }
     fun endReport() { reporting = null }
 
+    internal var pickRequest by mutableStateOf<List<Item>?>(null)
+    internal var newPlaylistRequest by mutableStateOf(false)
+    internal var sleepRequest by mutableStateOf(false)
+
+    fun addToPlaylist(items: List<Item>) { if (items.isNotEmpty()) pickRequest = items }
+    fun newPlaylist() { newPlaylistRequest = true }
+    fun sleepTimer() { sleepRequest = true }
+
     fun show(item: Item, playlistId: String? = null) { target = MenuTarget.Media(item, playlistId) }
     fun showPlayer() { target = MenuTarget.Player }
     fun dismiss() { target = null }
@@ -126,7 +135,20 @@ fun ItemMenuHost() {
         LaunchedEffect(text) { Toasts.show(text, ToastKind.Success); ItemMenu.message = null }
     }
 
+    LaunchedEffect(ItemMenu.pickRequest) {
+        ItemMenu.pickRequest?.let { playlistPicker = it; ItemMenu.pickRequest = null }
+    }
+
     val target = ItemMenu.target ?: run {
+        if (ItemMenu.sleepRequest) org.jellyfin.mobile.nflix.ui.screens.SleepTimerSheet { ItemMenu.sleepRequest = false }
+        if (ItemMenu.newPlaylistRequest) NameDialog("Nouvelle playlist", "", onDismiss = { ItemMenu.newPlaylistRequest = false }) { name ->
+            ItemMenu.newPlaylistRequest = false
+            scope.launch {
+                runCatching { deps.jellyfin.createPlaylist(name, emptyList()) }
+                    .onSuccess { id -> ItemMenu.changed("Playlist « $name » créée"); id?.let { navigator.open(Route.Playlist(it)) } }
+                    .onFailure { ItemMenu.message = "Création refusée par le serveur." }
+            }
+        }
         ItemMenu.reporting?.let { (item, kind) -> ReportDialog(item, kind) { ItemMenu.endReport() } }
         playlistPicker?.let { items -> PlaylistPicker(items) { playlistPicker = null } }
         rename?.let { playlist -> RenameDialog(playlist) { rename = null } }
@@ -164,6 +186,15 @@ fun ItemMenuHost() {
             image = state.current?.artwork
             actions = buildList {
                 add(MenuAction(Icons.Rounded.PlaylistPlay, "Ouvrir le lecteur") { navigator.open(Route.NowPlaying) })
+                state.current?.takeIf { !it.id.contains(':') && !it.id.contains('/') }?.let { track ->
+                    val favorite = (userData[track.id] ?: deps.jellyfin.cachedItem(track.id)?.userData)?.favorite == true
+                    add(MenuAction(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (favorite) "Retirer des titres likés" else "Aimer") {
+                        deps.jellyfin.setFavorite(deps.jellyfin.item(track.id), !favorite)
+                    })
+                    add(MenuAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist…") { playlistPicker = listOf(deps.jellyfin.item(track.id)) })
+                    add(MenuAction(Icons.Rounded.Download, "Télécharger") { deps.downloadComplete(deps.jellyfin.item(track.id)) })
+                }
+                add(MenuAction(Icons.Rounded.Bedtime, "Minuteur de veille") { ItemMenu.sleepTimer() })
                 state.current?.albumId?.let { id -> add(MenuAction(Icons.Rounded.Album, "Aller à l'album") { navigator.open(Route.Album(id)) }) }
                 add(MenuAction(Icons.Rounded.Shuffle, if (state.shuffle) "Désactiver l'aléatoire" else "Activer l'aléatoire") { deps.music.toggleShuffle() })
                 add(MenuAction(Icons.Rounded.Stop, "Arrêter la musique", destructive = true) { deps.music.stop() })
@@ -248,7 +279,7 @@ fun ItemMenuHost() {
                         deps.jellyfin.removeFromResume(item); ItemMenu.changed("Retiré de « Reprendre »")
                     })
                 }
-                if (item.isPlayableVideo || item.type in setOf("Season", "Series", "MusicAlbum", "MusicArtist", "Playlist")) {
+                if (item.isPlayableVideo || item.type in setOf("Season", "Series", "Audio", "MusicAlbum", "MusicArtist", "Playlist")) {
                     add(MenuAction(Icons.Rounded.Download, "Télécharger") { deps.downloadComplete(item) })
                 }
                 if (item.type == "Playlist") {

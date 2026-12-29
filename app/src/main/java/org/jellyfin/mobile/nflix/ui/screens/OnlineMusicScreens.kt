@@ -1,5 +1,14 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,12 +23,10 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,7 +34,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Movie
@@ -35,12 +41,9 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import org.jellyfin.mobile.nflix.i18n.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -173,9 +176,34 @@ internal fun OnlineAddButton(track: OnlineTrack, modifier: Modifier = Modifier) 
     }
 }
 
+/** "Ajouter au serveur" as a labelled pill, then the state of the request. */
+@Composable
+private fun ServerPill(track: OnlineTrack) {
+    val deps = LocalDeps.current
+    val scope = rememberCoroutineScope()
+    val state = OnlineLibrary.state(track.id)
+    val free = state == "idle" || state == "failed"
+    Box(
+        Modifier.clip(CircleShape).background(if (free) Nflix.SurfaceHigh else Color.Transparent)
+            .clickable(enabled = free) { scope.launch { OnlineLibrary.add(deps, listOf(track)) } }.padding(horizontal = 10.dp, vertical = 7.dp),
+    ) {
+        Text(
+            when (state) {
+                "queued" -> "En attente"
+                "running" -> "Ajout…"
+                "done" -> "Sur le serveur"
+                else -> "Ajouter au serveur"
+            },
+            style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (free) Nflix.Text else Nflix.Muted, maxLines = 1,
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun OnlineTrackRow(track: OnlineTrack, number: Int?, showCover: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, status: String? = null, progress: Int = -1) {
+internal fun OnlineTrackRow(track: OnlineTrack, number: Int?, showCover: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, status: String? = null, progress: Int = -1, serverPill: Boolean = false) {
+    val playingId = rememberPlayingId()
+    val playing = playingId != null && (playingId == "dz:" + track.id || playingId == OnlineLibrary.itemId(track.id))
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -189,7 +217,7 @@ internal fun OnlineTrackRow(track: OnlineTrack, number: Int?, showCover: Boolean
             Text("$number", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted, modifier = Modifier.width(26.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Nflix.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = if (playing) Nflix.Red else Nflix.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             val sub = listOf(track.artist, if (showCover) track.album else "").filter { it.isNotBlank() }.joinToString(" · ")
             Text(sub, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (status != null) {
@@ -208,8 +236,11 @@ internal fun OnlineTrackRow(track: OnlineTrack, number: Int?, showCover: Boolean
                 }
             }
         }
-        Text(formatDuration(track.duration), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-        if (status == null) OnlineAddButton(track)
+        if (!serverPill) Text(formatDuration(track.duration), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+        if (status == null) {
+            if (serverPill) ServerPill(track) else OnlineAddButton(track)
+            Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Nflix.Muted, modifier = Modifier.clip(CircleShape).clickable(onClick = onLongClick).padding(6.dp).size(20.dp))
+        }
     }
 }
 
@@ -235,43 +266,64 @@ internal fun OnlineArtistBubble(artist: OnlineArtist, size: androidx.compose.ui.
     }
 }
 
-/** Long-press sheet of an online track: artist, album, library. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Outlives the screen: the server download goes on when the user leaves the page. */
+private val playlistScope = kotlinx.coroutines.MainScope()
+
+/** Puts the track on the server, waits for it, then adds it to the chosen playlist. */
+private fun addToServerThenPlaylist(deps: AppDeps, track: OnlineTrack, playlistId: String, name: String) {
+    playlistScope.launch {
+        if (OnlineLibrary.itemId(track.id) == null) {
+            if (OnlineLibrary.state(track.id) == "done") OnlineLibrary.refresh(deps, listOf(track.id))
+            else OnlineLibrary.add(deps, listOf(track))
+        }
+        val itemId = OnlineLibrary.itemId(track.id) ?: return@launch
+        runCatching { deps.jellyfin.addToPlaylist(playlistId, listOf(itemId)) }
+            .onSuccess { ItemMenu.changed("Ajouté à « $name »") }
+            .onFailure { ItemMenu.message = "Ajout refusé par le serveur." }
+    }
+}
+
+/** Menu of an online track: play, queue, server, playlist, artist, album. */
 @Composable
 internal fun OnlineTrackMenu(track: OnlineTrack?, onDismiss: () -> Unit) {
-    if (track == null) return
+    var choosing by remember { mutableStateOf<OnlineTrack?>(null) }
     val deps = LocalDeps.current
+    choosing?.let { picked ->
+        PlaylistChooser("Ajouter à une playlist", onDismiss = { choosing = null }) { playlistId, name ->
+            choosing = null
+            ItemMenu.message = "Ajout à « $name » en cours…"
+            addToServerThenPlaylist(deps, picked, playlistId, name)
+        }
+    }
+    if (track == null) return
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Nflix.SurfaceHigh, contentColor = Nflix.Text) {
-        Column(Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                NImage(track.cover.ifBlank { null }, Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)), placeholderIcon = Icons.Rounded.MusicNote)
-                Column(Modifier.weight(1f)) {
-                    Text(track.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (track.artistId.isNotBlank()) MenuRow(Icons.Rounded.Person, "Voir l'artiste") { onDismiss(); navigator.open(Route.OnlineArtist(track.artistId, track.artist)) }
-            if (track.albumId.isNotBlank()) MenuRow(Icons.Rounded.Album, "Voir l'album") { onDismiss(); navigator.open(Route.OnlineAlbum(track.albumId)) }
-            val state = OnlineLibrary.state(track.id)
-            if (state == "idle" || state == "failed") {
-                MenuRow(Icons.Rounded.LibraryAdd, "Ajouter à la bibliothèque") { onDismiss(); scope.launch { OnlineLibrary.add(deps, listOf(track)) } }
-            }
-            if (track.albumId.isNotBlank()) {
-                MenuRow(Icons.Rounded.LibraryMusic, "Ajouter tout l'album") { onDismiss(); scope.launch { OnlineLibrary.add(deps, listOf(track), albumId = track.albumId) } }
-            }
-            Spacer(Modifier.height(12.dp))
+    fun single() = listOf(track).withLibrary()
+    MusicSheet(onDismiss) {
+        LibraryRow(
+            track.title, listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString(" · "), onDismiss,
+            imageUrl = track.cover.ifBlank { null }, icon = Icons.Rounded.MusicNote,
+        )
+        MenuRow(Icons.Rounded.PlayArrow, "Lire") { onDismiss(); deps.playOnline(single(), 0) }
+        MenuRow(Icons.Rounded.PlaylistPlay, "Lire ensuite") { onDismiss(); deps.music.enqueueOnline(single(), true) { deps.online.streamUrl(it) }; ItemMenu.message = "Lu après le titre en cours" }
+        MenuRow(Icons.Rounded.QueueMusic, "Ajouter à la file d'attente") { onDismiss(); deps.music.enqueueOnline(single(), false) { deps.online.streamUrl(it) }; ItemMenu.message = "Ajouté à la file d'attente" }
+        val state = OnlineLibrary.state(track.id)
+        if (state == "idle" || state == "failed") {
+            MenuRow(Icons.Rounded.LibraryAdd, "Ajouter au serveur") { onDismiss(); scope.launch { OnlineLibrary.add(deps, listOf(track)) } }
         }
+        MenuRow(Icons.Rounded.PlaylistAdd, if (state == "done") "Ajouter à une playlist…" else "Ajouter au serveur puis à une playlist…") { choosing = track; onDismiss() }
+        if (track.albumId.isNotBlank()) {
+            MenuRow(Icons.Rounded.LibraryMusic, "Ajouter tout l'album au serveur") { onDismiss(); scope.launch { OnlineLibrary.add(deps, listOf(track), albumId = track.albumId) } }
+        }
+        if (track.artistId.isNotBlank()) MenuRow(Icons.Rounded.Person, "Voir l'artiste") { onDismiss(); navigator.open(Route.OnlineArtist(track.artistId, track.artist)) }
+        if (track.albumId.isNotBlank()) MenuRow(Icons.Rounded.Album, "Voir l'album") { onDismiss(); navigator.open(Route.OnlineAlbum(track.albumId)) }
     }
 }
 
 @Composable
 private fun MenuRow(icon: ImageVector, label: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -311,6 +363,7 @@ internal suspend fun findNameMatches(deps: AppDeps, name: String): NameMatches {
 }
 
 /** "Aussi acteur" / "Aussi sur Nflix" links between the music artist and the person pages. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun CrossLinks(name: String, showArtist: Boolean, showPerson: Boolean) {
     val deps = LocalDeps.current
@@ -319,7 +372,7 @@ internal fun CrossLinks(name: String, showArtist: Boolean, showPerson: Boolean) 
     val artistId = matches.artistId.takeIf { showArtist }
     val personId = matches.personId.takeIf { showPerson }
     if (artistId == null && personId == null) return
-    Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (artistId != null) PillButton(Icons.Rounded.LibraryMusic, "Ses titres sur Nflix") { navigator.open(Route.Artist(artistId)) }
         if (personId != null) PillButton(Icons.Rounded.Movie, "Aussi acteur · films et séries") { navigator.open(Route.Person(personId, name)) }
     }
@@ -354,9 +407,10 @@ fun OnlineArtistScreen(id: String?, name: String) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val load = rememberLoad("online-artist", id, name) { if (!id.isNullOrBlank()) deps.online.artist(id) else deps.online.artistByName(name) }
+    val load = rememberLoad("online-artist", id, name, initial = deps.online.cachedArtist(id, name)) { if (!id.isNullOrBlank()) deps.online.artist(id) else deps.online.artistByName(name) }
     val page = load.value
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
+    val expansion = rememberSectionExpansion()
     LaunchedEffect(page) {
         page ?: return@LaunchedEffect
         OnlineLibrary.seed(page.top)
@@ -398,30 +452,18 @@ fun OnlineArtistScreen(id: String?, name: String) {
                         }
                         if (page.top.size > 1) item(key = "add-top") {
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                                PillButton(Icons.Rounded.LibraryAdd, "Ajouter ces titres à la bibliothèque") { scope.launch { OnlineLibrary.add(deps, page.top) } }
+                                PillButton(Icons.Rounded.LibraryAdd, "Ajouter ces titres au serveur") { scope.launch { OnlineLibrary.add(deps, page.top) } }
                             }
                         }
                     }
                     val groups = page.albums.groupBy { if (it.type == "album") "Albums" else if (it.type == "single") "Singles" else "EP et compilations" }
                     listOf("Albums", "EP et compilations", "Singles").forEach { label ->
-                        val list = groups[label].orEmpty()
-                        if (list.isEmpty()) return@forEach
-                        item(key = "albums-$label") {
-                            Column {
-                                SectionHeader(label)
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(list, key = { it.id }) { album -> OnlineAlbumCard(album) }
-                                }
-                            }
+                        posterGridSection("albums-$label", label, groups[label].orEmpty(), { it.id }, expansion) { album, _ ->
+                            OnlineAlbumCard(album, width = Dp.Unspecified)
                         }
                     }
-                    if (page.related.isNotEmpty()) item(key = "related") {
-                        Column {
-                            SectionHeader("Artistes similaires")
-                            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(page.related, key = { it.id }) { OnlineArtistBubble(it) }
-                            }
-                        }
+                    posterGridSection("related", "Artistes similaires", page.related, { it.id }, expansion, visible = 3) { artist, _ ->
+                        SquareTile(artist.name, null, artist.picture.ifBlank { null }, { navigator.open(Route.OnlineArtist(artist.id, artist.name)) }, round = true, placeholder = Icons.Rounded.Person)
                     }
                 }
             }
@@ -437,7 +479,7 @@ fun OnlineAlbumScreen(id: String) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val load = rememberLoad("online-album", id) { deps.online.album(id) }
+    val load = rememberLoad("online-album", id, initial = deps.online.cachedAlbum(id)) { deps.online.album(id) }
     val page = load.value
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
     LaunchedEffect(page) {
@@ -470,8 +512,8 @@ fun OnlineAlbumScreen(id: String) {
             if (page != null && page.tracks.isNotEmpty()) item(key = "add") {
                 val missing = page.tracks.count { OnlineLibrary.state(it.id) != "done" }
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    if (missing == 0) PillButton(Icons.Rounded.CheckCircle, "Album dans la bibliothèque", enabled = false) {}
-                    else PillButton(Icons.Rounded.Download, "Ajouter l'album à la bibliothèque", primary = true) {
+                    if (missing == 0) PillButton(Icons.Rounded.CheckCircle, "Album sur le serveur", enabled = false) {}
+                    else PillButton(Icons.Rounded.LibraryAdd, "Ajouter l'album au serveur", primary = true) {
                         scope.launch { OnlineLibrary.add(deps, page.tracks, albumId = page.album.id) }
                     }
                 }
@@ -514,8 +556,14 @@ internal fun OnlineArtistSection(name: String, localTitles: Set<String>) {
         }
         if (page.albums.isNotEmpty()) {
             SectionHeader("Discographie complète", action = "Tout voir", onAction = { navigator.open(Route.OnlineArtist(page.artist.id, page.artist.name)) })
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(page.albums.take(20), key = { it.id }) { OnlineAlbumCard(it, width = 130.dp) }
+            // This section is one cell of the artist grid: two rows of three, the rest on the full page.
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                page.albums.take(6).chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { OnlineAlbumCard(it, width = Dp.Unspecified, modifier = Modifier.weight(1f)) }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { DiscographyRequestButton(page.artist.name) }

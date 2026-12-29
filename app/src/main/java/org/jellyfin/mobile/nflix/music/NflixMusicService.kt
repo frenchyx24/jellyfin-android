@@ -6,6 +6,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -17,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.jellyfin.mobile.MainActivity
@@ -44,7 +46,13 @@ class NflixMusicService : MediaSessionService(), KoinComponent {
             .setAudioAttributes(AudioAttributes.Builder().setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).setUsage(C.USAGE_MEDIA).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            // Start as soon as a little audio is there (audio is small); keep the usual read-ahead.
+            .setLoadControl(
+                DefaultLoadControl.Builder().setBufferDurationsMs(50_000, 50_000, START_BUFFER_MS, REBUFFER_MS).build(),
+            )
             .build()
+        org.jellyfin.mobile.nflix.playback.PlaybackPrefs.ensure(this)
+        player.addListener(warmer)
         player.addListener(reporter)
         player.addListener(failoverRecovery)
         val activity = PendingIntent.getActivity(
@@ -107,6 +115,39 @@ class NflixMusicService : MediaSessionService(), KoinComponent {
         }
     }
 
+    private var warmJob: Job? = null
+    private val warmed = HashMap<String, Long>()
+    private val warmer = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
+                warmNext()
+            }
+        }
+    }
+
+    /** Prepares the next online track of the queue; nothing is added to the server library. */
+    private fun warmNext() {
+        warmJob?.cancel()
+        if (!player.isPlaying) return
+        val next = player.nextMediaItemIndex
+        if (next == C.INDEX_UNSET || next >= player.mediaItemCount) return
+        val url = player.getMediaItemAt(next).localConfiguration?.uri?.toString() ?: return
+        warmJob = scope.launch {
+            // Skipping quickly through a queue must not ask the server for every track passed.
+            delay(WARM_DELAY_MS)
+            val now = android.os.SystemClock.elapsedRealtime()
+            val dataSaver = org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dataSaver
+            if (!StreamWarmup.shouldWarm(url, warmed[url], now, dataSaver)) return@launch
+            warmed[url] = now
+            val ok = withContext(Dispatchers.IO) { runCatching { StreamWarmup.warm(url) }.getOrDefault(false) }
+            if (!ok) warmed.remove(url)
+        }
+    }
+
     private fun ticks() = player.currentPosition.coerceAtLeast(0) * 10_000
 
     private fun report(path: String, itemId: String, positionTicks: Long, paused: Boolean) {
@@ -154,5 +195,8 @@ class NflixMusicService : MediaSessionService(), KoinComponent {
         const val EXTRA_OPEN_PLAYER = "fr.miracloud.nflix.extra.OPEN_PLAYER"
         const val EXTRA_OFFLINE_LOCAL = "fr.miracloud.nflix.extra.OFFLINE_LOCAL"
         private const val PROGRESS_INTERVAL = 10_000L
+        private const val WARM_DELAY_MS = 2_000L
+        private const val START_BUFFER_MS = 700
+        private const val REBUFFER_MS = 1_500
     }
 }

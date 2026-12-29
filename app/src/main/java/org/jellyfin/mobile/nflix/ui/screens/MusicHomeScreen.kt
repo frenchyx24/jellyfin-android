@@ -1,19 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,24 +16,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,7 +50,6 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.async
@@ -64,42 +58,50 @@ import kotlinx.coroutines.launch
 import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.data.LibraryFilter
 import org.jellyfin.mobile.nflix.data.LibrarySort
+import org.jellyfin.mobile.nflix.data.OnlineTrack
+import org.jellyfin.mobile.nflix.i18n.Text
 import org.jellyfin.mobile.nflix.ui.AppDeps
 import org.jellyfin.mobile.nflix.ui.ContentBottomPadding
 import org.jellyfin.mobile.nflix.ui.EmptyState
+import org.jellyfin.mobile.nflix.ui.ItemMenu
 import org.jellyfin.mobile.nflix.ui.Load
 import org.jellyfin.mobile.nflix.ui.LocalDeps
 import org.jellyfin.mobile.nflix.ui.LocalNavigator
 import org.jellyfin.mobile.nflix.ui.NImage
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.Route
-import org.jellyfin.mobile.nflix.ui.SectionHeader
 import org.jellyfin.mobile.nflix.ui.Skeleton
 import org.jellyfin.mobile.nflix.ui.SkeletonRow
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.SectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.SectionTitle
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
 import java.time.LocalTime
 
-private enum class MusicTab(val label: String) { Home("Tout"), PourToi("Pour toi"), Albums("Albums"), Artists("Artistes"), Playlists("Playlists") }
+private enum class MusicTab(val label: String) { Home("Accueil"), ForYou("Pour toi"), Search("Recherche"), Library("Bibliothèque") }
+
+private enum class LibraryTab(val label: String) { Playlists("Playlists"), Albums("Albums"), Artists("Artistes") }
 
 private data class MusicHomeData(
-    val quick: List<Item>,
+    val playlists: List<Item>,
     val recentAlbums: List<Item>,
     val latest: List<Item>,
     val mixArtists: List<Item>,
     val artists: List<Item>,
     val discover: List<Item>,
     val genres: List<String>,
-    val likedCount: Int,
 )
 
-/** Mix tile colours, cycled: each mix gets its own identity like a streaming service's daily mixes. */
-private val mixColors = listOf(Color(0xFFE50914), Color(0xFF1E88E5), Color(0xFF8E24AA), Color(0xFF00897B), Color(0xFFF4511E), Color(0xFF3949AB))
-private val genreColors = listOf(
-    Color(0xFFDC148C), Color(0xFF006450), Color(0xFF8400E7), Color(0xFF1E3264), Color(0xFFE8115B), Color(0xFF477D95),
-    Color(0xFFBA5D07), Color(0xFF148A08), Color(0xFF503750), Color(0xFFE13300), Color(0xFF27856A), Color(0xFF7358FF),
-)
+/** Last home shown per account and library: the page is there at once when it is opened again. */
+private val homeCache = org.jellyfin.mobile.nflix.data.TimedCache<MusicHomeData>(30 * 60_000L, 4)
 
 private suspend fun loadMusicHome(deps: AppDeps, viewId: String, playlistsId: String?, force: Boolean): MusicHomeData = coroutineScope {
     val jellyfin = deps.jellyfin
@@ -110,9 +112,8 @@ private suspend fun loadMusicHome(deps: AppDeps, viewId: String, playlistsId: St
     val playlists = async {
         runCatching { if (playlistsId == null) emptyList() else jellyfin.items(parentId = playlistsId, includeTypes = "Playlist", limit = 12, force = force).items }.getOrDefault(emptyList())
     }
-    val liked = async { runCatching { jellyfin.items(parentId = viewId, includeTypes = "Audio", filter = LibraryFilter.Favorites, limit = 1, force = force).total }.getOrDefault(0) }
     val artists = async { runCatching { jellyfin.artists(viewId, 0, 40).items }.getOrDefault(emptyList()) }
-    val discover = async { runCatching { jellyfin.items(parentId = viewId, includeTypes = "MusicAlbum", sort = LibrarySort.Random, limit = 16, force = force).items }.getOrDefault(emptyList()) }
+    val discover = async { runCatching { jellyfin.items(parentId = viewId, includeTypes = "MusicAlbum", sort = LibrarySort.Random, limit = 18, force = force).items }.getOrDefault(emptyList()) }
     val genres = async { runCatching { jellyfin.genres(viewId) }.getOrDefault(emptyList()) }
 
     val tracks = recentTracks.await()
@@ -125,301 +126,275 @@ private suspend fun loadMusicHome(deps: AppDeps, viewId: String, playlistsId: St
     // Mix seeds: the artists the user actually listens to, else the library's artists.
     val heardArtistIds = tracks.flatMap { t -> t.albumArtists.map { it.id } + t.artistItems.map { it.id } }.distinct()
     val heardArtists = heardArtistIds.mapNotNull { id -> allArtists.firstOrNull { it.id == id } }
-    val mixArtists = (heardArtists + allArtists).distinctBy { it.id }.take(6)
-    val playlistItems = playlists.await()
     MusicHomeData(
-        quick = (recentAlbums.take(4) + playlistItems.take(3)).distinctBy { it.id }.take(5),
+        playlists = playlists.await(),
         recentAlbums = recentAlbums,
         latest = latest.await(),
-        mixArtists = mixArtists,
+        mixArtists = (heardArtists + allArtists).distinctBy { it.id }.take(6),
         artists = (heardArtists + allArtists).distinctBy { it.id }.take(20),
         discover = discover.await(),
         genres = genres.await().take(12),
-        likedCount = liked.await(),
     )
 }
 
 @Composable
 fun MusicScreen() {
     val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
     val viewsLoad = rememberLoad("views") { deps.jellyfin.views(it) }
     val views = viewsLoad.value.orEmpty()
     val music = views.firstOrNull { it.collectionType == "music" }
     val playlists = views.firstOrNull { it.collectionType == "playlists" }
     var tab by rememberSaveable { mutableStateOf(MusicTab.Home) }
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(greeting(deps), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxSize().redGlow(260.dp)) {
+        PageHeader(if (tab == MusicTab.Home) greeting(deps) else tab.label, Modifier.statusBarsPadding()) {
             ProfileAvatarButton()
-            IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
+            RoundIconButton(Icons.Rounded.Search, "Rechercher de la musique", { tab = MusicTab.Search })
+            RoundIconButton(Icons.Rounded.Add, "Nouvelle playlist", { ItemMenu.newPlaylist() })
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(MusicTab.entries, key = { it.name }) { t ->
-                val selected = t == tab
-                Box(
-                    Modifier.height(34.dp).clip(CircleShape).background(if (selected) Nflix.Red else Nflix.SurfaceHigh).clickable { tab = t }.padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(t.label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else Nflix.Text) }
-            }
-        }
-        AnimatedContent(tab, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) }, label = "music-tab") { current ->
+        FillChips(MusicTab.entries, tab, { it.label }, { tab = it })
+        Box(Modifier.weight(1f).padding(top = 6.dp)) {
             when {
                 viewsLoad is Load.Failed -> EmptyState(Icons.Rounded.MusicNote, "Musique indisponible", viewsLoad.message)
                 music == null && views.isNotEmpty() -> EmptyState(Icons.Rounded.MusicNote, "Pas de bibliothèque musicale", null)
                 music == null -> Box(Modifier.fillMaxSize())
-                current == MusicTab.Home -> MusicHome(music.id, playlists?.id)
-                current == MusicTab.PourToi -> OnlineForYouScreen()
-                current == MusicTab.Albums -> BrowseGrid(viewId = music.id, types = "MusicAlbum", key = "albums-${music.id}", square = true)
-                current == MusicTab.Artists -> ArtistsGrid(music.id)
-                else -> BrowseGrid(viewId = playlists?.id, types = "Playlist", key = "playlists", square = true)
+                tab == MusicTab.Home -> MusicHome(music.id, playlists?.id) { tab = MusicTab.Library }
+                tab == MusicTab.ForYou -> OnlineForYouScreen()
+                tab == MusicTab.Search -> MusicSearch(music.id)
+                else -> MusicLibrary(music.id, playlists?.id)
             }
         }
     }
 }
 
 private fun greeting(deps: AppDeps): String {
-    val hour = LocalTime.now().hour
-    val hello = when (hour) {
-        in 5..11 -> "Bonjour"
-        in 12..17 -> "Bon après-midi"
+    val hello = when (LocalTime.now().hour) {
+        in 5..17 -> "Bonjour"
         else -> "Bonsoir"
     }
     val name = (deps.session.miraName ?: deps.session.userName)?.trim()?.substringBefore(' ')?.takeIf { it.isNotBlank() }
     return if (name != null) "$hello, $name" else hello
 }
 
+private fun openCollection(navigator: org.jellyfin.mobile.nflix.ui.Navigator, item: Item) =
+    navigator.open(if (item.type == "Playlist") Route.Playlist(item.id) else Route.Album(item.id))
+
 @Composable
-private fun MusicHome(viewId: String, playlistsId: String?) {
+private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Unit) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val load = rememberLoad("music-home", viewId) { force -> loadMusicHome(deps, viewId, playlistsId, force) }
+    val cacheKey = "${deps.api.userId}/$viewId"
+    val load = rememberLoad("music-home", viewId, ItemMenu.revision, initial = homeCache.get(cacheKey)) { force ->
+        loadMusicHome(deps, viewId, playlistsId, force).also { homeCache.put(cacheKey, it) }
+    }
     val data = load.value
-    // Online suggestions mixed into the library rows (never blocks the library part).
-    val online = rememberLoad("music-online-feed") { force -> runCatching { deps.online.feed(refresh = force) }.getOrDefault(emptyList()) }.value.orEmpty()
-    var menu by remember { mutableStateOf<org.jellyfin.mobile.nflix.data.OnlineTrack?>(null) }
+    // Online suggestions never block the library part.
+    val online = rememberLoad("music-online-feed", initial = deps.online.cachedFeed()) { force ->
+        runCatching { deps.online.feed(refresh = force) }.getOrDefault(emptyList())
+    }.value.orEmpty()
+    val expansion = rememberSectionExpansion()
+    var menu by remember { mutableStateOf<OnlineTrack?>(null) }
     TrackFeedStates(online)
     fun pick(vararg keys: String) = online.filter { it.key in keys }
     Box(Modifier.fillMaxSize()) {
-    LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-        when {
-            load is Load.Failed -> item(key = "error") { EmptyState(Icons.Rounded.MusicNote, "Musique indisponible", load.message) }
-            data == null -> {
-                item(key = "sk-quick") { Skeleton(Modifier.padding(16.dp).fillMaxWidth().height(180.dp)) }
-                items(3, key = { "sk$it" }) { SkeletonRow(4, 140.dp, 1f) }
-            }
-            else -> {
-                item(key = "quick") {
-                    // Two-column quick access, liked songs first.
-                    val tiles = listOf<Item?>(null) + data.quick
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        tiles.chunked(2).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                row.forEach { item -> QuickTile(item, data.likedCount, Modifier.weight(1f)) }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-                item(key = "shuffle") {
-                    Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                            .background(Brush.horizontalGradient(listOf(Nflix.RedDeep, Nflix.Red)))
-                            .clickable {
-                                scope.launch { deps.music.play(deps.jellyfin.items(parentId = viewId, includeTypes = "Audio", sort = LibrarySort.Random, limit = 100).items) }
-                            }.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Rounded.Shuffle, null, tint = Color.White)
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Lecture aléatoire", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text("100 titres pris au hasard dans votre bibliothèque", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
-                        }
-                        Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
-                    }
-                }
-                if (data.mixArtists.isNotEmpty()) item(key = "mixes") {
-                    SectionHeader("Vos mix")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        itemsIndexed(data.mixArtists, key = { _, a -> "mix-${a.id}" }) { index, artist -> MixCard(artist, index) }
-                    }
-                }
-                onlineFeedSections(pick("for-you", "mixes"), deps, "home") { menu = it }
-                if (data.recentAlbums.isNotEmpty()) item(key = "recent") {
-                    SectionHeader("Écoutés récemment")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(data.recentAlbums, key = { "r-${it.id}" }) { AlbumTile(it, "music-recent") }
-                    }
-                }
-                if (data.latest.isNotEmpty()) item(key = "latest") {
-                    SectionHeader("Ajouts récents", action = "Tout voir", onAction = { navigator.open(Route.Browse(viewId, "Albums", "MusicAlbum")) })
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(data.latest, key = { "l-${it.id}" }) { AlbumTile(it, "music-latest") }
-                    }
-                }
-                onlineFeedSections(pick("releases"), deps, "home") { menu = it }
-                if (data.artists.isNotEmpty()) item(key = "artists") {
-                    SectionHeader("Vos artistes")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(data.artists, key = { "a-${it.id}" }) { artist ->
-                            Column(Modifier.width(112.dp).pressable({ navigator.open(Route.Artist(artist.id)) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(artist) }), horizontalAlignment = Alignment.CenterHorizontally) {
-                                NImage(deps.jellyfin.primary(artist, 300), Modifier.size(112.dp).clip(CircleShape), placeholderIcon = Icons.Rounded.Person)
-                                Spacer(Modifier.height(8.dp))
-                                Text(artist.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                                Text("Artiste", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-                            }
-                        }
-                    }
-                }
-                if (data.genres.isNotEmpty()) item(key = "genres") {
-                    SectionHeader("Parcourir par genre")
-                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        data.genres.chunked(2).forEachIndexed { rowIndex, row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                row.forEachIndexed { i, genre -> GenreTile(genre, genreColors[(rowIndex * 2 + i) % genreColors.size], viewId, Modifier.weight(1f)) }
-                                if (row.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-                if (data.discover.isNotEmpty()) item(key = "discover") {
-                    SectionHeader("À découvrir")
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(data.discover, key = { "d-${it.id}" }) { AlbumTile(it, "music-discover") }
-                    }
-                }
-                onlineFeedSections(pick("similar", "trends"), deps, "home") { menu = it }
-            }
-        }
-    }
-    OnlineTrackMenu(menu) { menu = null }
-    }
-}
-
-/** Compact tile of the quick-access grid; null is the "Titres likés" tile. */
-@Composable
-private fun QuickTile(item: Item?, likedCount: Int, modifier: Modifier) {
-    val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    Row(
-        modifier.height(56.dp).clip(RoundedCornerShape(6.dp)).background(Nflix.SurfaceHigh).pressable({
+        LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             when {
-                item == null -> navigator.open(Route.LikedSongs)
-                item.type == "Playlist" -> navigator.open(Route.Playlist(item.id))
-                else -> navigator.open(Route.Album(item.id))
+                data == null && load is Load.Failed -> item(key = "error") { EmptyState(Icons.Rounded.MusicNote, "Musique indisponible", load.message) }
+                data == null -> {
+                    item(key = "sk-quick") { Skeleton(Modifier.padding(16.dp).fillMaxWidth().height(180.dp)) }
+                    items(3, key = { "sk$it" }) { SkeletonRow(3, 110.dp, 1f) }
+                }
+                else -> {
+                    item(key = "quick") {
+                        val quick = (data.playlists.take(2) + data.recentAlbums.take(4)).distinctBy { it.id }.take(4)
+                        val tiles = listOf<@Composable (Modifier) -> Unit>(
+                            { QuickTile("Titres likés", null, Icons.Rounded.Favorite, Nflix.Red, { navigator.open(Route.LikedSongs) }, it) },
+                            { QuickTile("Téléchargés", null, Icons.Rounded.Download, Color(0xFF26262B), { deps.openDownloads() }, it) },
+                        ) + quick.map { item ->
+                            @Composable { modifier: Modifier ->
+                                QuickTile(
+                                    item.name, deps.jellyfin.primary(item, 160), if (item.type == "Playlist") Icons.AutoMirrored.Rounded.QueueMusic else Icons.Rounded.Album,
+                                    null, { openCollection(navigator, item) }, modifier, onLongClick = { ItemMenu.show(item) },
+                                )
+                            }
+                        }
+                        Column(Modifier.padding(horizontal = Ds.Gutter, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            tiles.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { it(Modifier.weight(1f)) }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                    item(key = "shuffle") {
+                        Row(
+                            Modifier.padding(horizontal = Ds.Gutter, vertical = 8.dp).fillMaxWidth().clip(Ds.CardShape).background(Ds.redBrush)
+                                .pressable({
+                                    scope.launch {
+                                        runCatching { deps.music.play(deps.jellyfin.items(parentId = viewId, includeTypes = "Audio", sort = LibrarySort.Random, limit = 100, force = true).items) }
+                                            .onFailure { ItemMenu.message = "Lecture impossible" }
+                                    }
+                                }).padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, null, tint = Color.White)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Lecture aléatoire", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Color.White)
+                                Text("100 titres pris au hasard dans votre bibliothèque", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.8f))
+                            }
+                            Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
+                        }
+                    }
+                    posterGridSection("mixes", "Conçu pour toi", data.mixArtists, { it.id }, expansion, visible = 3) { artist, index ->
+                        SquareTile("Mix ${index + 1}", "${artist.name} et plus", deps.jellyfin.primary(artist, 300), {
+                            scope.launch { runCatching { deps.music.play(deps.jellyfin.instantMix(artist.id)) } }
+                        }, placeholder = Icons.Rounded.Person) { PlayBadge() }
+                    }
+                    onlineFeedSections(pick("for-you", "mixes"), deps, "home", expansion) { menu = it }
+                    albumSection("recent", "Écoutés récemment", data.recentAlbums, expansion, deps, navigator)
+                    albumSection("latest", "Nouveautés sur le serveur", data.latest, expansion, deps, navigator) {
+                        navigator.open(Route.Browse(viewId, "Albums", "MusicAlbum"))
+                    }
+                    albumSection("playlists", "Vos playlists", data.playlists, expansion, deps, navigator, onLibrary)
+                    onlineFeedSections(pick("releases"), deps, "home", expansion) { menu = it }
+                    posterGridSection("artists", "Vos artistes", data.artists, { it.id }, expansion, visible = 3) { artist, _ ->
+                        SquareTile(artist.name, null, deps.jellyfin.primary(artist, 300), { navigator.open(Route.Artist(artist.id)) }, round = true, placeholder = Icons.Rounded.Person, onLongClick = { ItemMenu.show(artist) })
+                    }
+                    if (data.genres.isNotEmpty()) item(key = "genres") { GenreGrid("Parcourir par genre", data.genres, viewId) }
+                    albumSection("discover", "À découvrir", data.discover, expansion, deps, navigator)
+                    onlineFeedSections(pick("similar", "trends"), deps, "home", expansion) { menu = it }
+                }
             }
-        }, item?.let { { org.jellyfin.mobile.nflix.ui.ItemMenu.show(it) } }),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (item == null) {
-            Box(
-                Modifier.size(56.dp).background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)))),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.Favorite, null, tint = Color.White) }
-        } else {
-            NImage(deps.jellyfin.primary(item, 160), Modifier.size(56.dp), placeholderIcon = if (item.type == "Playlist") Icons.Rounded.QueueMusic else Icons.Rounded.Album)
         }
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(item?.name ?: "Titres likés", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (item == null) Text("$likedCount titre(s)", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-        }
+        OnlineTrackMenu(menu) { menu = null }
     }
 }
 
-@Composable
-private fun AlbumTile(album: Item, origin: String) {
-    val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    Column(Modifier.width(150.dp).pressable({ navigator.open(Route.Album(album.id)) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(album) })) {
-        NImage(deps.jellyfin.primary(album, 300), Modifier.size(150.dp).clip(RoundedCornerShape(6.dp)), description = album.name, placeholderIcon = Icons.Rounded.Album)
-        Spacer(Modifier.height(8.dp))
-        Text(album.name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(listOfNotNull(album.albumArtist, album.year?.toString()).joinToString(" · "), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-/** Instant mix seeded by an artist (Jellyfin InstantMix): plays similar tracks from the library. */
-@Composable
-private fun MixCard(artist: Item, index: Int) {
-    val deps = LocalDeps.current
-    val scope = rememberCoroutineScope()
-    val color = mixColors[index % mixColors.size]
-    Column(Modifier.width(150.dp).pressable({ scope.launch { deps.music.play(deps.jellyfin.instantMix(artist.id)) } })) {
-        Box(Modifier.size(150.dp).clip(RoundedCornerShape(6.dp)).background(color)) {
-            NImage(deps.jellyfin.primary(artist, 300), Modifier.fillMaxSize(), placeholderIcon = Icons.Rounded.Person, background = color)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, color.copy(alpha = 0.9f)), startY = 120f)))
-            Box(Modifier.fillMaxWidth().height(5.dp).background(color))
-            Text(
-                "Mix ${index + 1}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White,
-                modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
-            )
-            Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)),
-                contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Rounded.PlayArrow, "Lancer le mix", tint = Color.White, modifier = Modifier.size(20.dp)) }
-        }
-        Spacer(Modifier.height(8.dp))
-        Text("${artist.name} et plus", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun GenreTile(genre: String, color: Color, viewId: String, modifier: Modifier) {
-    val navigator = LocalNavigator.current
-    Box(
-        modifier.height(92.dp).clip(RoundedCornerShape(8.dp)).background(color).pressable({ navigator.open(Route.Browse(viewId, genre, "MusicAlbum", genre)) }),
-    ) {
-        Text(genre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Icon(
-            Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.35f),
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = 10.dp, y = 8.dp).size(64.dp).rotate(25f),
+private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
+    key: String,
+    title: String,
+    albums: List<Item>,
+    expansion: SectionExpansion,
+    deps: AppDeps,
+    navigator: org.jellyfin.mobile.nflix.ui.Navigator,
+    onOpenAll: (() -> Unit)? = null,
+) {
+    posterGridSection(key, title, albums, { it.id }, expansion, onOpenAll = onOpenAll) { album, _ ->
+        SquareTile(
+            album.name, listOfNotNull(album.albumArtist, album.year?.toString()).joinToString(" · "), deps.jellyfin.primary(album, 300),
+            { openCollection(navigator, album) }, placeholder = Icons.Rounded.Album, onLongClick = { ItemMenu.show(album) },
         )
     }
 }
 
 @Composable
-fun LikedSongsScreen() {
-    val deps = LocalDeps.current
-    val views = rememberLoad("views") { deps.jellyfin.views(it) }.value.orEmpty()
-    val music = views.firstOrNull { it.collectionType == "music" }
-    val tracks = rememberLoad("liked-songs", music?.id) {
-        if (music == null) emptyList() else deps.jellyfin.items(parentId = music.id, includeTypes = "Audio", filter = LibraryFilter.Favorites, sort = LibrarySort.Added, limit = 500, force = it).items
-    }.value
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-            item(key = "header") {
-                Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF450AF5), Nflix.Night)))) {
-                    Column(Modifier.statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 64.dp, bottom = 12.dp)) {
+internal fun androidx.compose.foundation.layout.BoxScope.PlayBadge() {
+    Box(
+        Modifier.align(Alignment.BottomEnd).padding(6.dp).size(32.dp).clip(CircleShape).background(Ds.redBrush),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Rounded.PlayArrow, "Lancer le mix", tint = Color.White, modifier = Modifier.size(20.dp)) }
+}
+
+/** Compact tile of the quick-access grid. */
+@Composable
+private fun QuickTile(
+    title: String,
+    image: String?,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconBackground: Color?,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onLongClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier.height(56.dp).clip(RoundedCornerShape(10.dp)).background(Ds.Card).pressable(onClick, onLongClick),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (iconBackground != null) {
+            Box(Modifier.size(56.dp).background(iconBackground), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color.White) }
+        } else {
+            NImage(image, Modifier.size(56.dp), placeholderIcon = icon)
+        }
+        Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+    }
+}
+
+@Composable
+private fun GenreGrid(title: String, genres: List<String>, viewId: String) {
+    val navigator = LocalNavigator.current
+    Column {
+        SectionTitle(title)
+        Column(Modifier.padding(horizontal = Ds.Gutter), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            genres.chunked(2).forEachIndexed { rowIndex, row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEachIndexed { i, genre ->
+                        // Two reds in a checker pattern.
+                        val dark = (rowIndex + i) % 2 == 1
                         Box(
-                            Modifier.size(150.dp).clip(RoundedCornerShape(6.dp)).background(Brush.linearGradient(listOf(Color(0xFF450AF5), Color(0xFFC4EFD9)))),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(64.dp)) }
-                        Spacer(Modifier.height(16.dp))
-                        Text("PLAYLIST", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, fontWeight = FontWeight.Bold)
-                        Text("Titres likés", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
-                        Text("${tracks?.size ?: 0} titre(s)", style = MaterialTheme.typography.bodyMedium, color = Nflix.Text.copy(alpha = 0.75f))
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            IconButton(onClick = { tracks?.takeIf { it.isNotEmpty() }?.let { deps.music.play(it, shuffle = true) } }, modifier = Modifier.size(52.dp)) {
-                                Icon(Icons.Rounded.Shuffle, "Lecture aléatoire", Modifier.size(28.dp))
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Box(
-                                Modifier.size(60.dp).clip(CircleShape).background(Nflix.Red).pressable({ tracks?.takeIf { it.isNotEmpty() }?.let { deps.music.play(it) } }),
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(Icons.Rounded.PlayArrow, "Lecture", Modifier.size(36.dp), tint = Color.White) }
+                            Modifier.weight(1f).height(88.dp).clip(Ds.CardShape)
+                                .background(Brush.linearGradient(if (dark) listOf(Color(0xFF8F050D), Color(0xFF3A0206)) else listOf(Nflix.Red, Color(0xFF8F050D))))
+                                .pressable({ navigator.open(Route.Browse(viewId, genre, "MusicAlbum", genre)) }),
+                        ) {
+                            Text(genre, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = Color.White, modifier = Modifier.padding(12.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.25f), modifier = Modifier.align(Alignment.BottomEnd).offset(x = 10.dp, y = 8.dp).size(60.dp).rotate(25f))
                         }
                     }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-            when {
-                tracks == null -> items(6, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).fillMaxWidth().height(52.dp)) }
-                tracks.isEmpty() -> item(key = "empty") { EmptyState(Icons.Rounded.Favorite, "Aucun titre liké", "Touchez le cœur d'un titre pour le retrouver ici.") }
-                else -> itemsIndexed(tracks, key = { _, t -> t.id }) { index, track -> TrackRow(track, index + 1, showArt = true) { deps.music.play(tracks, index) } }
+        }
+    }
+}
+
+/** Genre tiles of the empty search page. */
+@Composable
+internal fun MusicGenres(viewId: String) {
+    val deps = LocalDeps.current
+    val genres = rememberLoad("music-genres", viewId) { deps.jellyfin.genres(viewId) }.value.orEmpty().take(20)
+    if (genres.isNotEmpty()) GenreGrid("Parcourir", genres, viewId)
+}
+
+@Composable
+private fun MusicLibrary(viewId: String, playlistsId: String?) {
+    var tab by rememberSaveable { mutableStateOf(LibraryTab.Playlists) }
+    Column(Modifier.fillMaxSize()) {
+        FillChips(LibraryTab.entries, tab, { it.label }, { tab = it })
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                LibraryTab.Playlists -> PlaylistLibrary(playlistsId)
+                LibraryTab.Albums -> BrowseGrid(viewId = viewId, types = "MusicAlbum", key = "albums-$viewId", square = true)
+                LibraryTab.Artists -> ArtistsGrid(viewId)
             }
         }
-        BackButton()
+    }
+}
+
+@Composable
+private fun PlaylistLibrary(playlistsId: String?) {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    val playlists = rememberLoad("library-playlists", playlistsId, ItemMenu.revision) { force ->
+        if (playlistsId == null) emptyList() else deps.jellyfin.items(parentId = playlistsId, includeTypes = "Playlist", limit = 500, sort = LibrarySort.Added, force = force || ItemMenu.revision > 0).items
+    }
+    val list = playlists.value
+    LazyColumn(contentPadding = PaddingValues(top = 6.dp, bottom = ContentBottomPadding)) {
+        item(key = "new") { LibraryRow("Créer une playlist", null, { ItemMenu.newPlaylist() }, icon = Icons.Rounded.Add, iconBackground = Color(0xFF26262B)) }
+        item(key = "liked") { LibraryRow("Titres likés", "Playlist", { navigator.open(Route.LikedSongs) }, icon = Icons.Rounded.Favorite, iconBackground = Nflix.Red) }
+        item(key = "downloads") { LibraryRow("Téléchargés", "Hors connexion", { deps.openDownloads() }, icon = Icons.Rounded.Download, iconBackground = Color(0xFF26262B)) }
+        item(key = "sync") { LibraryRow("Importer une playlist", "Comptes synchronisés et liens de partage", { navigator.open(Route.SyncAccounts) }, icon = Icons.Rounded.Sync, iconBackground = Color(0xFF26262B)) }
+        when {
+            list == null && playlists is Load.Failed -> item(key = "error") { EmptyState(Icons.Rounded.MusicNote, "Playlists indisponibles", playlists.message) }
+            list == null -> items(5, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().height(52.dp)) }
+            else -> itemsIndexed(list, key = { _, it -> it.id }) { _, playlist ->
+                LibraryRow(
+                    playlist.name, playlist.childCount?.let { "Playlist · $it titres" } ?: "Playlist", { navigator.open(Route.Playlist(playlist.id)) },
+                    imageUrl = deps.jellyfin.primary(playlist, 160), onLongClick = { ItemMenu.show(playlist) },
+                ) {
+                    IconButton(onClick = { ItemMenu.show(playlist) }) { Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Ds.Secondary) }
+                }
+            }
+        }
     }
 }

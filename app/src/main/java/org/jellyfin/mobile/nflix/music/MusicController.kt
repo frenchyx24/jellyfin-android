@@ -50,6 +50,9 @@ data class MusicState(
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
 )
 
+@Immutable
+data class SleepTimer(val endsAt: Long = 0L, val endOfTrack: Boolean = false)
+
 /** UI side of the music player: a MediaController bound to [NflixMusicService]. */
 class MusicController(
     private val context: Context,
@@ -87,6 +90,46 @@ class MusicController(
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = publish()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val ended = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (ended && _sleep.value?.endOfTrack == true) {
+                _sleep.value = null
+                controller?.pause()
+            }
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_ENDED && _sleep.value?.endOfTrack == true) _sleep.value = null
+        }
+    }
+
+    private val mainScope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main) }
+    private var sleepJob: kotlinx.coroutines.Job? = null
+    private val _sleep = MutableStateFlow<SleepTimer?>(null)
+
+    /** Sleep timer of the music player, null when off. */
+    val sleep: StateFlow<SleepTimer?> = _sleep.asStateFlow()
+
+    /** Pauses after [minutes]; 0 or less cancels. */
+    fun sleepIn(minutes: Int) {
+        sleepJob?.cancel()
+        if (minutes <= 0) {
+            _sleep.value = null
+            return
+        }
+        val delayMs = minutes * 60_000L
+        _sleep.value = SleepTimer(endsAt = System.currentTimeMillis() + delayMs)
+        sleepJob = mainScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            _sleep.value = null
+            controller?.pause()
+        }
+    }
+
+    fun sleepAtEndOfTrack() {
+        sleepJob?.cancel()
+        _sleep.value = SleepTimer(endOfTrack = true)
     }
 
     private fun MediaItem.toTrack(): Track = Track(
@@ -164,33 +207,50 @@ class MusicController(
         }
     }
 
-    /** Plays YouTube Music results through the butler stream proxy. */
+    private fun onlineItem(track: org.jellyfin.mobile.nflix.data.OnlineTrack, streamUrl: (String) -> String): MediaItem {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(track.title.ifBlank { "Musique en ligne" })
+            .setArtist(track.artist)
+            .setAlbumTitle(track.album.takeIf { it.isNotBlank() })
+            .setArtworkUri(track.cover.takeIf { it.isNotBlank() }?.let(Uri::parse))
+            .apply { if (track.duration > 0) setDurationMs(track.duration.toLong() * 1000L) }
+            .setIsPlayable(true)
+            .build()
+        val local = track.itemId
+        return MediaItem.Builder()
+            .setMediaId(local ?: "dz:" + track.id)
+            .setUri(Uri.parse(if (local != null) repository.audioStreamUrl(local) else streamUrl(track.id)))
+            .setMediaMetadata(metadata)
+            .build()
+    }
+
     /**
      * Plays online catalogue tracks; a track already in the library plays from Jellyfin, the
      * others through the server audio proxy. Album covers come with the catalogue.
      */
     fun playOnline(tracks: List<org.jellyfin.mobile.nflix.data.OnlineTrack>, startIndex: Int = 0, streamUrl: (String) -> String) {
         if (tracks.isEmpty()) return
-        val items = tracks.map { track ->
-            val metadata = MediaMetadata.Builder()
-                .setTitle(track.title.ifBlank { "Musique en ligne" })
-                .setArtist(track.artist)
-                .setAlbumTitle(track.album.takeIf { it.isNotBlank() })
-                .setArtworkUri(track.cover.takeIf { it.isNotBlank() }?.let(Uri::parse))
-                .apply { if (track.duration > 0) setDurationMs(track.duration.toLong() * 1000L) }
-                .setIsPlayable(true)
-                .build()
-            val local = track.itemId
-            MediaItem.Builder()
-                .setMediaId(local ?: "dz:" + track.id)
-                .setUri(Uri.parse(if (local != null) repository.audioStreamUrl(local) else streamUrl(track.id)))
-                .setMediaMetadata(metadata)
-                .build()
-        }
+        val items = tracks.map { onlineItem(it, streamUrl) }
         withController { player ->
             player.setMediaItems(items, startIndex.coerceIn(0, items.lastIndex), 0L)
             player.prepare()
             player.play()
+        }
+    }
+
+    fun enqueueOnline(tracks: List<org.jellyfin.mobile.nflix.data.OnlineTrack>, next: Boolean, streamUrl: (String) -> String) =
+        append(tracks.map { onlineItem(it, streamUrl) }, next)
+
+    private fun append(mediaItems: List<MediaItem>, next: Boolean) = withController { player ->
+        if (mediaItems.isEmpty()) return@withController
+        if (player.mediaItemCount == 0) {
+            player.setMediaItems(mediaItems)
+            player.prepare()
+            player.play()
+        } else if (next) {
+            player.addMediaItems(player.currentMediaItemIndex + 1, mediaItems)
+        } else {
+            player.addMediaItems(mediaItems)
         }
     }
 
@@ -233,18 +293,17 @@ class MusicController(
         player.play()
     }
 
-    fun enqueue(items: List<Item>, next: Boolean = false) = withController { player ->
-        val mediaItems = items.filter { it.type == "Audio" }.map { it.toMediaItem() }
-        if (player.mediaItemCount == 0) {
-            player.setMediaItems(mediaItems)
-            player.prepare()
-            player.play()
-        } else if (next) {
-            player.addMediaItems(player.currentMediaItemIndex + 1, mediaItems)
-        } else {
-            player.addMediaItems(mediaItems)
-        }
+    fun enqueue(items: List<Item>, next: Boolean = false) = append(items.filter { it.type == "Audio" }.map { it.toMediaItem() }, next)
+
+    fun moveInQueue(from: Int, to: Int) = withController { player ->
+        if (from in 0 until player.mediaItemCount && to in 0 until player.mediaItemCount) player.moveMediaItem(from, to)
     }
+
+    fun removeFromQueue(index: Int) = withController { player ->
+        if (index in 0 until player.mediaItemCount) player.removeMediaItem(index)
+    }
+
+    fun pause() = withController { it.pause() }
 
     fun toggle() = withController { if (it.isPlaying) it.pause() else it.play() }
     fun next() = withController { it.seekToNext() }
@@ -260,6 +319,7 @@ class MusicController(
         }
     }
     fun stop() = withController {
+        sleepIn(0)
         it.stop()
         it.clearMediaItems()
     }

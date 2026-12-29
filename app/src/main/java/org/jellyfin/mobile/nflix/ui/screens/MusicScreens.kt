@@ -1,14 +1,20 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.foundation.layout.RowScope
+import org.jellyfin.mobile.downloads.DownloadStatus
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.data.LibrarySort
+import org.jellyfin.mobile.nflix.data.LibraryFilter
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -22,7 +28,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,45 +38,26 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlaylistAdd
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
-import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,16 +65,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.nflix.data.Item
@@ -105,7 +88,6 @@ import org.jellyfin.mobile.nflix.ui.appear
 import org.jellyfin.mobile.nflix.ui.formatTicks
 import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
-import org.jellyfin.mobile.nflix.ui.rowSection
 import org.jellyfin.mobile.nflix.ui.sharedPoster
 import org.jellyfin.mobile.nflix.ui.value
 
@@ -156,16 +138,7 @@ internal fun ArtistsGrid(viewId: String) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(ArtistSort.entries.size, key = { ArtistSort.entries[it].name }) { index ->
-                    val option = ArtistSort.entries[index]
-                    val selected = option == sort
-                    Box(
-                        Modifier.height(30.dp).clip(CircleShape).background(if (selected) Nflix.Text else Nflix.SurfaceHigh).clickable { sort = option }.padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(option.label, style = MaterialTheme.typography.labelMedium, color = if (selected) Nflix.Night else Nflix.Text) }
-                }
-            }
+            FillChips(ArtistSort.entries, sort, { it.label }, { sort = it }, perRow = 2)
         }
         val list = tiles
         if (list == null) items(12, key = { "sk$it" }) { Skeleton(Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(100.dp)) }
@@ -194,76 +167,145 @@ internal fun ArtistsGrid(viewId: String) {
 fun TrackRow(track: Item, number: Int, showArt: Boolean = false, playlistId: String? = null, onClick: () -> Unit) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
-    val state by deps.music.state.collectAsState()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val favorite = (userData[track.id] ?: track.userData)?.favorite == true
-    val playing = state.current?.id == track.id
+    val playing = rememberPlayingId() == track.id
+    val downloads by rememberDownloadStates()
+    val download = downloads[track.id.replace("-", "")]
     Row(
         Modifier.fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(track, playlistId) })
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showArt) {
-            NImage(deps.jellyfin.primary(track, 120), Modifier.size(46.dp).clip(RoundedCornerShape(8.dp)), placeholderIcon = Icons.Rounded.MusicNote)
+            NImage(deps.jellyfin.primary(track, 120), Modifier.size(50.dp).clip(RoundedCornerShape(8.dp)), placeholderIcon = Icons.Rounded.MusicNote)
         } else {
             Box(Modifier.width(30.dp), contentAlignment = Alignment.Center) {
                 if (playing) Icon(Icons.Rounded.GraphicEq, null, tint = Nflix.Red, modifier = Modifier.size(18.dp))
-                else Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+                else Text(number.toString(), style = MaterialTheme.typography.labelMedium, color = Ds.Secondary)
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(track.name, style = MaterialTheme.typography.titleSmall, color = if (playing) Nflix.Red else Nflix.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(track.artistItems.joinToString { it.name }.ifBlank { track.albumArtist }, track.runTimeTicks?.let { formatTicks(it) }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (download != null) {
+                    Icon(
+                        Icons.Rounded.Download, if (download == DownloadStatus.DOWNLOADED) "Disponible hors connexion" else "Téléchargement en cours",
+                        tint = if (download == DownloadStatus.DOWNLOADED) Nflix.Red else Ds.Secondary, modifier = Modifier.padding(end = 4.dp).size(13.dp),
+                    )
+                }
+                Text(
+                    listOfNotNull(track.artistItems.joinToString { it.name }.ifBlank { track.albumArtist }, track.runTimeTicks?.let { formatTicks(it) }).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = Ds.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        IconButton(onClick = { scope.launch { deps.jellyfin.setFavorite(track, !favorite) } }) {
-            Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favori", tint = if (favorite) Nflix.Red else Nflix.Muted, modifier = Modifier.size(20.dp))
+        IconButton(onClick = { scope.launch { runCatching { deps.jellyfin.setFavorite(track, !favorite) } } }, modifier = Modifier.size(40.dp)) {
+            Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favori", tint = if (favorite) Nflix.Red else Ds.Secondary, modifier = Modifier.size(20.dp))
         }
-        IconButton(onClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(track, playlistId) }) {
-            Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Nflix.Muted, modifier = Modifier.size(20.dp))
+        IconButton(onClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(track, playlistId) }, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Ds.Secondary, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Header of a playlist, album or artist: artwork, title, then the actions with shuffle and play. */
+@Composable
+internal fun CollectionHeader(
+    title: String,
+    subtitle: String?,
+    image: String?,
+    origin: String,
+    round: Boolean = false,
+    kind: String? = null,
+    onMore: (() -> Unit)? = null,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    art: (@Composable (Modifier) -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    extra: @Composable () -> Unit = {},
+) {
+    Column(Modifier.fillMaxWidth().redGlow(420.dp).statusBarsPadding().padding(top = 56.dp)) {
+        val artModifier = Modifier.align(Alignment.CenterHorizontally).size(210.dp).clip(if (round) CircleShape else Ds.CardShape).sharedPoster(origin)
+        if (art != null) art(artModifier) else NImage(image, artModifier, placeholderIcon = if (round) Icons.Rounded.Person else Icons.Rounded.Album)
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineMedium.copy(letterSpacing = (-1).sp), fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            kind?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Bold) }
+            subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Ds.Secondary) }
+            extra()
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            actions()
+            if (onMore != null) IconButton(onClick = onMore, modifier = Modifier.size(44.dp)) { Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Ds.Secondary) }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onShuffle, modifier = Modifier.size(48.dp)) { Icon(Icons.Rounded.Shuffle, "Lecture aléatoire", Modifier.size(26.dp), tint = Nflix.Text) }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.size(56.dp).clip(CircleShape).background(Ds.redBrush).pressable(onPlay), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.PlayArrow, "Lecture", Modifier.size(34.dp), tint = Color.White)
+            }
         }
     }
 }
 
 @Composable
-internal fun CollectionHeader(title: String, subtitle: String?, image: String?, origin: String, round: Boolean = false, kind: String? = null, onMore: (() -> Unit)? = null, onPlay: () -> Unit, onShuffle: () -> Unit, extra: @Composable () -> Unit = {}) {
-    Box(Modifier.fillMaxWidth()) {
-        // Colour wash from the artwork itself, fading into the page.
-        NImage(image, Modifier.fillMaxWidth().height(420.dp).blur(60.dp).graphicsLayer { alpha = 0.7f }, placeholderIcon = null)
-        Box(Modifier.fillMaxWidth().height(420.dp).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.2f), Nflix.Night))))
-        Column(Modifier.statusBarsPadding().padding(top = 56.dp).fillMaxWidth()) {
-            NImage(
-                image,
-                Modifier.align(Alignment.CenterHorizontally).size(230.dp).clip(if (round) CircleShape else RoundedCornerShape(6.dp)).sharedPoster(origin),
-                placeholderIcon = if (round) Icons.Rounded.Person else Icons.Rounded.Album,
-            )
-            Spacer(Modifier.height(20.dp))
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                kind?.let { Text(it.uppercase(), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, fontWeight = FontWeight.Bold) }
-                Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                subtitle?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Nflix.Text.copy(alpha = 0.75f)) }
-                extra()
-            }
-            Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (onMore != null) IconButton(onClick = onMore) { Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Nflix.Text) }
-                Spacer(Modifier.weight(1f))
-                IconButton(onClick = onShuffle, modifier = Modifier.size(52.dp)) { Icon(Icons.Rounded.Shuffle, "Lecture aléatoire", Modifier.size(28.dp), tint = Nflix.Text) }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier.size(60.dp).clip(CircleShape).background(Nflix.Red).pressable(onPlay),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Rounded.PlayArrow, "Lecture", Modifier.size(36.dp), tint = Color.White) }
+internal fun HeaderAction(icon: ImageVector, description: String, active: Boolean = false, onClick: () -> Unit) {
+    IconButton(onClick = onClick, modifier = Modifier.size(44.dp)) { Icon(icon, description, tint = if (active) Nflix.Red else Ds.Secondary) }
+}
+
+/** Downloads every library track of a collection; turns into a check once they are all on the phone. */
+@Composable
+internal fun DownloadAllAction(ids: List<String>) {
+    val deps = LocalDeps.current
+    val downloads by rememberDownloadStates()
+    val summary = downloadSummary(ids, downloads)
+    val complete = summary != null && summary.first == summary.second
+    HeaderAction(
+        if (complete) Icons.Rounded.CheckCircle else Icons.Rounded.Download,
+        if (complete) "Disponible hors connexion" else "Tout télécharger", active = summary != null,
+    ) {
+        when {
+            ids.isEmpty() -> Unit
+            complete -> deps.openDownloads()
+            else -> {
+                deps.downloadItems(ids.filter { downloads[it.replace("-", "")] != DownloadStatus.DOWNLOADED })
+                org.jellyfin.mobile.nflix.ui.ItemMenu.message = "Téléchargement lancé"
             }
         }
     }
+}
+
+@Composable
+internal fun DownloadProgressLine(ids: List<String>) {
+    val downloads by rememberDownloadStates()
+    val (done, total) = downloadSummary(ids, downloads) ?: return
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Text(
+            if (done == total) "Disponible hors connexion" else "Téléchargement : $done sur $total",
+            style = MaterialTheme.typography.labelSmall, color = Ds.Secondary,
+        )
+        if (done < total) {
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { done.toFloat() / total }, color = Nflix.Red, trackColor = Ds.Divider,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp).height(3.dp),
+            )
+        }
+    }
+}
+
+private fun shareCollection(context: android.content.Context, item: Item) {
+    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, org.jellyfin.mobile.nflix.ShareLink.forItem(item.id, item.name))
+    }
+    runCatching { context.startActivity(android.content.Intent.createChooser(intent, "Partager « ${item.name} »")) }
 }
 
 @Composable
 fun AlbumScreen(id: String) {
     val deps = LocalDeps.current
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val navigator = LocalNavigator.current
     val album = rememberLoad("album", id, initial = deps.jellyfin.cachedItem(id)) { deps.jellyfin.item(id, it) }.value
     val tracks = rememberLoad("tracks", id) { deps.jellyfin.albumTracks(id) }.value
@@ -272,13 +314,22 @@ fun AlbumScreen(id: String) {
             item(key = "header") {
                 CollectionHeader(
                     title = album?.name ?: "",
-                    subtitle = listOfNotNull(album?.albumArtist, album?.year?.toString()).joinToString(" · "),
+                    subtitle = listOfNotNull(album?.albumArtist, album?.year?.toString(), tracks?.let { "${it.size} titres" }).joinToString(" · "),
                     image = album?.let { deps.jellyfin.primary(it, 600) },
                     origin = "grid-albums/$id",
                     kind = "Album",
                     onMore = album?.let { a -> { org.jellyfin.mobile.nflix.ui.ItemMenu.show(a) } },
                     onPlay = { tracks?.let { deps.music.play(it) } },
                     onShuffle = { tracks?.let { deps.music.play(it, shuffle = true) } },
+                    actions = {
+                        DownloadAllAction(tracks.orEmpty().map { it.id })
+                        album?.let { a ->
+                            val favorite = isFavorite(a)
+                            HeaderAction(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "Favori", favorite) { scope.launch { runCatching { deps.jellyfin.setFavorite(a, !favorite) } } }
+                        }
+                        HeaderAction(Icons.AutoMirrored.Rounded.PlaylistAdd, "Ajouter à une playlist") { org.jellyfin.mobile.nflix.ui.ItemMenu.addToPlaylist(tracks.orEmpty()) }
+                        album?.let { a -> HeaderAction(Icons.Rounded.Share, "Partager") { shareCollection(context, a) } }
+                    },
                     extra = {
                         album?.albumArtists?.firstOrNull()?.let { artist ->
                             Text("Voir l'artiste", color = Nflix.Red, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(6.dp)).clickable { navigator.open(Route.Artist(artist.id)) }.padding(vertical = 4.dp))
@@ -289,9 +340,10 @@ fun AlbumScreen(id: String) {
                     },
                 )
             }
+            item(key = "download-line") { DownloadProgressLine(tracks.orEmpty().map { it.id }) }
             if (tracks == null) item { Skeleton(Modifier.padding(20.dp).fillMaxWidth().height(200.dp)) }
             else itemsIndexed(tracks, key = { _, t -> t.id }) { index, track ->
-                Box(Modifier.appear(index * 25)) { TrackRow(track, track.indexNumber ?: (index + 1)) { deps.music.play(tracks, index) } }
+                Box(Modifier.appear(index.coerceAtMost(8) * 25)) { TrackRow(track, track.indexNumber ?: (index + 1)) { deps.music.play(tracks, index) } }
             }
         }
         BackButton()
@@ -313,7 +365,7 @@ fun ArtistScreen(id: String) {
     }.value
     Box(Modifier.fillMaxSize()) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(140.dp),
+            columns = GridCells.Fixed(3),
             contentPadding = PaddingValues(bottom = ContentBottomPadding),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -350,7 +402,7 @@ fun ArtistScreen(id: String) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "albums-title") { org.jellyfin.mobile.nflix.ui.SectionHeader("Sur Nflix") }
             }
             items(albums.distinctBy { it.id }, key = { it.id }) { album ->
-                Box(Modifier.padding(horizontal = 8.dp)) {
+                Box(Modifier.padding(horizontal = 5.dp)) {
                     PosterCard(album, deps.jellyfin.primary(album, 300), "artist-$id/${album.id}", { navigator.open(Route.Album(album.id)) },
                         width = androidx.compose.ui.unit.Dp.Unspecified, aspect = 1f, modifier = Modifier.fillMaxWidth())
                 }
@@ -373,6 +425,8 @@ fun ArtistScreen(id: String) {
 fun PlaylistScreen(id: String) {
     val deps = LocalDeps.current
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var adding by remember { mutableStateOf(false) }
     val playlist = rememberLoad("playlist", id, initial = deps.jellyfin.cachedItem(id)) { deps.jellyfin.item(id, it) }.value
     var pendingRevision by remember { mutableStateOf(0) }
     val pending = rememberLoad("playlist-pending", id, org.jellyfin.mobile.nflix.ui.ItemMenu.revision, pendingRevision) { runCatching { deps.sync.pending(id) }.getOrDefault(emptyList()) }.value.orEmpty()
@@ -391,8 +445,18 @@ fun PlaylistScreen(id: String) {
                     onMore = playlist?.let { p -> { org.jellyfin.mobile.nflix.ui.ItemMenu.show(p) } },
                     onPlay = { playlist?.let { deps.play(scope, it) } },
                     onShuffle = { items?.let { list -> if (list.any { it.type == "Audio" }) deps.music.play(list, shuffle = true) else playlist?.let { deps.play(scope, it) } } },
+                    actions = {
+                        DownloadAllAction(items.orEmpty().map { it.id })
+                        HeaderAction(Icons.Rounded.Add, "Ajouter des titres") { adding = true }
+                        playlist?.let { p -> HeaderAction(Icons.Rounded.Share, "Partager") { shareCollection(context, p) } }
+                    },
                 )
             }
+            item(key = "download-line") { DownloadProgressLine(items.orEmpty().map { it.id }) }
+            if (items != null && items.isEmpty() && pending.isEmpty()) item(key = "empty") {
+                EmptyState(Icons.Rounded.MusicNote, "Playlist vide", "Touchez + pour ajouter des titres.")
+            }
+            if (items == null) item(key = "loading") { Skeleton(Modifier.padding(16.dp).fillMaxWidth().height(200.dp)) }
             items?.let { list ->
                 itemsIndexed(list, key = { i, t -> "$i-${t.id}" }) { index, entry ->
                     if (entry.type == "Audio") TrackRow(entry, index + 1, showArt = true, playlistId = id) { deps.music.play(list, index) }
@@ -429,169 +493,39 @@ fun PlaylistScreen(id: String) {
             }
         }
         BackButton()
+        if (adding) AddTracksSheet(id, playlist?.name.orEmpty(), items.orEmpty().map { it.id }.toSet()) { adding = false }
     }
 }
 
-/** Full screen player with synced lyrics (LrcLib plugin through the Jellyfin lyrics API) and queue. */
 @Composable
-fun NowPlayingScreen() {
+fun LikedSongsScreen() {
     val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    val state by deps.music.state.collectAsState()
-    val track = state.current
-    var position by remember { mutableLongStateOf(0L) }
-    var duration by remember { mutableLongStateOf(0L) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragValue by remember { mutableFloatStateOf(0f) }
-    var panel by rememberSaveable { mutableStateOf(0) } // 0 artwork, 1 lyrics, 2 queue
-    LaunchedEffect(track?.id) {
-        while (true) {
-            position = deps.music.position()
-            duration = deps.music.duration()
-            delay(250)
-        }
-    }
-    if (track == null) {
-        LaunchedEffect(Unit) { navigator.back() }
-        return
-    }
-    // Library lyrics first (file or Jellyfin provider), then the server lookup by artist + title,
-    // which also covers online tracks. Synced lines keep their timestamps (ticks).
-    val lyrics = rememberLoad("lyrics", track.id) {
-        val local = if (!track.id.contains(':')) deps.jellyfin.lyrics(track.id) else null
-        if (local != null && local.lines.isNotEmpty()) local
-        else runCatching {
-            val found = deps.online.lyrics(track.artist, track.title, track.album, ((if (track.durationMs > 0) track.durationMs else deps.music.duration()) / 1000).toInt())
-            org.jellyfin.mobile.nflix.data.Lyrics(found.lines.map { org.jellyfin.mobile.nflix.data.LyricLine(it.text, if (found.synced && it.startMs >= 0) it.startMs * 10_000 else null) })
-        }.getOrNull() ?: local ?: org.jellyfin.mobile.nflix.data.Lyrics()
+    val views = rememberLoad("views") { deps.jellyfin.views(it) }.value.orEmpty()
+    val music = views.firstOrNull { it.collectionType == "music" }
+    val userData by deps.jellyfin.userDataChanges.collectAsState()
+    val loaded = rememberLoad("liked-songs", music?.id) {
+        if (music == null) emptyList() else deps.jellyfin.items(parentId = music.id, includeTypes = "Audio", filter = LibraryFilter.Favorites, sort = LibrarySort.Added, limit = 500, force = it).items
     }.value
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val visualPrefs = remember { context.getSharedPreferences("nflix_player", android.content.Context.MODE_PRIVATE) }
-    var vinyl by remember { mutableStateOf(visualPrefs.getBoolean("vinyl", true)) }
-    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
-        AmbientBackground(track.artwork, state.isPlaying)
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = { navigator.back() }) { Icon(Icons.Rounded.ExpandMore, "Réduire", modifier = Modifier.size(30.dp)) }
-                Text(track.album ?: "En lecture", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted, modifier = Modifier.weight(1f), textAlign = TextAlign.Center, maxLines = 1)
-                IconButton(onClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.showPlayer() }) { Icon(Icons.Rounded.MoreVert, "Plus d'options") }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                AnimatedContent(panel, transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) }, label = "np-panel") { p ->
-                    when (p) {
-                        1 -> LyricsPanel(lyrics, position) { deps.music.seekTo(it) }
-                        2 -> QueuePanel()
-                        else -> AnimatedContent(
-                            track.id,
-                            transitionSpec = {
-                                (androidx.compose.animation.slideInHorizontally(spring(dampingRatio = 0.8f, stiffness = 300f)) { it / 3 } + androidx.compose.animation.scaleIn(tween(350), initialScale = 0.85f) + fadeIn(tween(300))) togetherWith
-                                    (androidx.compose.animation.slideOutHorizontally(tween(250)) { -it / 3 } + androidx.compose.animation.scaleOut(tween(250), targetScale = 0.85f) + fadeOut(tween(200)))
-                            },
-                            label = "np-art",
-                        ) { _ ->
-                            // Breathes slightly larger while playing, settles back on pause.
-                            val artScale by animateFloatAsState(if (state.isPlaying) 1f else 0.9f, spring(dampingRatio = 0.6f, stiffness = 200f), label = "np-art-scale")
-                            AnimatedArtwork(track.artwork, state.isPlaying, vinyl, Modifier.sharedPoster("now-playing-art").graphicsLayer { scaleX = artScale; scaleY = artScale })
-                        }
-                    }
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            AnimatedContent(track.id, transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) }, label = "np-title") { _ ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(track.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.basicMarquee())
-                        Text(track.artist, style = MaterialTheme.typography.bodyLarge, color = Nflix.Text.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    EqualizerBars(state.isPlaying)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            val fraction = if (duration > 0) position.toFloat() / duration else 0f
-            AnimatedSeekBar(fraction, state.isPlaying, onSeek = { f -> position = (f * duration).toLong(); deps.music.seekTo((f * duration).toLong()) })
-            Row {
-                Text(formatTicks(position * 10_000), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-                Spacer(Modifier.weight(1f))
-                Text(formatTicks(duration * 10_000), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                BouncyIconButton(Icons.Rounded.Shuffle, "Aléatoire", { deps.music.toggleShuffle() }, tint = if (state.shuffle) Nflix.Red else Nflix.Text, spinOnChange = state.shuffle)
-                BouncyIconButton(Icons.Rounded.SkipPrevious, "Précédent", { deps.music.previous() }, size = 56.dp, iconSize = 36.dp, nudge = -18f)
-                AnimatedPlayButton(state.isPlaying) { deps.music.toggle() }
-                BouncyIconButton(Icons.Rounded.SkipNext, "Suivant", { deps.music.next() }, size = 56.dp, iconSize = 36.dp, nudge = 18f)
-                BouncyIconButton(
-                    if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Répéter", { deps.music.cycleRepeat() },
-                    tint = if (state.repeatMode != Player.REPEAT_MODE_OFF) Nflix.Red else Nflix.Text, spinOnChange = state.repeatMode,
+    // An unliked title leaves the list at once.
+    val tracks = remember(loaded, userData) { loaded?.filter { (userData[it.id] ?: it.userData)?.favorite != false } }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+            item(key = "header") {
+                CollectionHeader(
+                    title = "Titres likés", subtitle = "${tracks?.size ?: 0} titres", image = null, origin = "liked", kind = "Playlist",
+                    onPlay = { tracks?.takeIf { it.isNotEmpty() }?.let { deps.music.play(it) } },
+                    onShuffle = { tracks?.takeIf { it.isNotEmpty() }?.let { deps.music.play(it, shuffle = true) } },
+                    art = { modifier -> Box(modifier.background(Ds.redBrush), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Favorite, null, tint = Color.White, modifier = Modifier.size(80.dp)) } },
+                    actions = { DownloadAllAction(tracks.orEmpty().map { it.id }) },
                 )
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                IconButton(onClick = { vinyl = !vinyl; visualPrefs.edit().putBoolean("vinyl", vinyl).apply(); panel = 0 }) {
-                    Icon(if (vinyl) Icons.Rounded.Album else Icons.Rounded.Image, if (vinyl) "Afficher la pochette" else "Afficher le vinyle", tint = if (panel == 0) Nflix.Red else Nflix.Muted)
-                }
-                IconButton(onClick = { panel = if (panel == 1) 0 else 1 }) { Icon(Icons.Rounded.Lyrics, "Paroles", tint = if (panel == 1) Nflix.Red else Nflix.Muted) }
-                IconButton(onClick = { panel = if (panel == 2) 0 else 2 }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "File d'attente", tint = if (panel == 2) Nflix.Red else Nflix.Muted) }
-                IconButton(onClick = { deps.music.stop() }) { Icon(Icons.Rounded.Stop, "Arrêter la musique", tint = Nflix.Muted) }
+            item(key = "download-line") { DownloadProgressLine(tracks.orEmpty().map { it.id }) }
+            when {
+                tracks == null -> items(6, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().height(52.dp)) }
+                tracks.isEmpty() -> item(key = "empty") { EmptyState(Icons.Rounded.Favorite, "Aucun titre liké", "Touchez le cœur d'un titre pour le retrouver ici.") }
+                else -> itemsIndexed(tracks, key = { _, t -> t.id }) { index, track -> TrackRow(track, index + 1, showArt = true) { deps.music.play(tracks, index) } }
             }
         }
-    }
-}
-
-@Composable
-private fun LyricsPanel(lyrics: org.jellyfin.mobile.nflix.data.Lyrics?, positionMs: Long, onSeek: (Long) -> Unit) {
-    if (lyrics == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator(color = Nflix.Red, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
-        }
-        return
-    }
-    val lines = lyrics.lines
-    if (lines.isEmpty()) {
-        EmptyState(Icons.Rounded.Lyrics, "Pas de paroles", "Aucune parole n'est disponible pour ce titre.")
-        return
-    }
-    val synced = lines.any { it.start != null }
-    val ticks = positionMs * 10_000
-    val current = if (synced) lines.indexOfLast { (it.start ?: Long.MAX_VALUE) <= ticks } else -1
-    val list = rememberLazyListState()
-    // Keep the current line in the upper third, like a karaoke screen.
-    LaunchedEffect(current) { if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        itemsIndexed(lines, key = { index, _ -> index }) { index, line ->
-            val active = index == current
-            val alpha by animateFloatAsState(if (!synced || active) 1f else if (index < current) 0.35f else 0.55f, tween(300), label = "lyric")
-            val scale by animateFloatAsState(if (active) 1.04f else 1f, spring(dampingRatio = 0.7f), label = "lyric-scale")
-            val start = line.start
-            Text(
-                line.text.ifBlank { "♪" },
-                fontSize = 24.sp, lineHeight = 31.sp, fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = alpha),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .then(if (start != null) Modifier.clickable { onSeek(start / 10_000) } else Modifier)
-                    .graphicsLayer { scaleX = scale; scaleY = scale; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun QueuePanel() {
-    val deps = LocalDeps.current
-    val state by deps.music.state.collectAsState()
-    val list = rememberLazyListState(initialFirstVisibleItemIndex = state.index.coerceAtLeast(0))
-    LazyColumn(state = list, modifier = Modifier.fillMaxSize()) {
-        itemsIndexed(state.queue, key = { i, t -> "$i-${t.id}" }) { index, track ->
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (index == state.index) Color.White.copy(alpha = 0.08f) else Color.Transparent)
-                    .clickable { deps.music.skipTo(index) }.padding(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                NImage(track.artwork, Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)), placeholderIcon = Icons.Rounded.MusicNote)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, color = if (index == state.index) Nflix.Red else Nflix.Text)
-                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1)
-                }
-                if (index == state.index) Icon(Icons.Rounded.GraphicEq, null, tint = Nflix.Red)
-            }
-        }
+        BackButton()
     }
 }
