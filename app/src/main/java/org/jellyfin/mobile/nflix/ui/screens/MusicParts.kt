@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.titleCount
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -226,7 +227,7 @@ internal fun PlaylistChooser(title: String, onDismiss: () -> Unit, onChosen: (id
         SheetTitle(title)
         LazyColumn(Modifier.heightIn(max = 420.dp)) {
             items(playlists.orEmpty(), key = { it.id }) { playlist ->
-                LibraryRow(playlist.name, playlist.childCount?.let { "$it titres" }, { onChosen(playlist.id, playlist.name) }, imageUrl = deps.jellyfin.primary(playlist, 120))
+                LibraryRow(playlist.name, playlist.childCount?.let { titleCount(it) }, { onChosen(playlist.id, playlist.name) }, imageUrl = deps.jellyfin.primary(playlist, 120))
             }
         }
         if (playlists?.isEmpty() == true) {

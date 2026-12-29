@@ -187,6 +187,7 @@ private fun TutorialOverlay(
     Box(
         Modifier
             .fillMaxSize()
+            .background(Nflix.Night)
             .background(Brush.verticalGradient(listOf(Nflix.RedDeep.copy(alpha = 0.55f), Nflix.Night.copy(alpha = 0.97f), Nflix.Night)))
             // Swallows taps so nothing underneath reacts while the tutorial is open.
             .pointerInput(Unit) { detectTapGestures { } }

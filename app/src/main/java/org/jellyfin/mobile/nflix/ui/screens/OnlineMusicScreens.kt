@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.titleCount
 import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -492,7 +493,7 @@ fun OnlineAlbumScreen(id: String) {
             item(key = "header") {
                 CollectionHeader(
                     title = page?.album?.title.orEmpty(),
-                    subtitle = page?.album?.let { a -> listOf(a.artist, a.year, "${page.tracks.size} titres").filter { it.isNotBlank() }.joinToString(" · ") },
+                    subtitle = page?.album?.let { a -> listOf(a.artist, a.year, titleCount(page.tracks.size)).filter { it.isNotBlank() }.joinToString(" · ") },
                     image = page?.album?.cover?.ifBlank { null },
                     origin = "online-album/$id",
                     kind = page?.album?.typeLabel ?: "Album",

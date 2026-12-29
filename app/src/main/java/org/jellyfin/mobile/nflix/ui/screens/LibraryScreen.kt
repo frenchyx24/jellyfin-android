@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.titleCount
 import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
 import org.jellyfin.mobile.nflix.ui.design.redGlow
@@ -154,7 +155,7 @@ private fun MyListGrid() {
             modifier = Modifier.fillMaxSize(),
         ) {
             item(key = "count", span = { GridItemSpan(maxLineSpan) }) {
-                Text("${shown.size} titres", style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+                Text(titleCount(shown.size), style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
             }
             items(shown, key = { it.id }, contentType = { "poster" }) { item ->
                 val merged = userData[item.id]?.let { item.copy(userData = it) } ?: item
@@ -275,7 +276,7 @@ fun BrowseGrid(
                 if (last >= contentCount - 18) loadMore()
             }
     }
-    val countLabel by remember { derivedStateOf { if (total > 0) "$total titres" else "" } }
+    val countLabel by remember { derivedStateOf { if (total > 0) titleCount(total) else "" } }
 
     LazyVerticalGrid(
         state = grid,

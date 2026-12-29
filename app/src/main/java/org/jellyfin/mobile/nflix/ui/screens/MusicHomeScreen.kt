@@ -1,5 +1,8 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.i18n.tr
+import android.widget.Toast
+import org.jellyfin.mobile.nflix.ui.titleCount
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -183,6 +186,7 @@ private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Uni
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val cacheKey = "${deps.api.userId}/$viewId"
     val load = rememberLoad("music-home", viewId, ItemMenu.revision, initial = homeCache.get(cacheKey)) { force ->
         loadMusicHome(deps, viewId, playlistsId, force).also { homeCache.put(cacheKey, it) }
@@ -249,7 +253,11 @@ private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Uni
                     }
                     posterGridSection("mixes", "Conçu pour toi", data.mixArtists, { it.id }, expansion, visible = 3) { artist, index ->
                         SquareTile("Mix ${index + 1}", "${artist.name} et plus", deps.jellyfin.primary(artist, 300), {
-                            scope.launch { runCatching { deps.music.play(deps.jellyfin.instantMix(artist.id)) } }
+                            scope.launch {
+                                val tracks = runCatching { deps.jellyfin.instantMix(artist.id) }.getOrDefault(emptyList())
+                                if (tracks.isNotEmpty()) deps.music.play(tracks)
+                                else Toast.makeText(context, tr("Aucun titre dans ce mix pour le moment."), Toast.LENGTH_SHORT).show()
+                            }
                         }, placeholder = Icons.Rounded.Person) { PlayBadge() }
                     }
                     onlineFeedSections(pick("for-you", "mixes"), deps, "home", expansion) { menu = it }
@@ -389,7 +397,7 @@ private fun PlaylistLibrary(playlistsId: String?) {
             list == null -> items(5, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().height(52.dp)) }
             else -> itemsIndexed(list, key = { _, it -> it.id }) { _, playlist ->
                 LibraryRow(
-                    playlist.name, playlist.childCount?.let { "Playlist · $it titres" } ?: "Playlist", { navigator.open(Route.Playlist(playlist.id)) },
+                    playlist.name, playlist.childCount?.let { "Playlist · ${titleCount(it)}" } ?: "Playlist", { navigator.open(Route.Playlist(playlist.id)) },
                     imageUrl = deps.jellyfin.primary(playlist, 160), onLongClick = { ItemMenu.show(playlist) },
                 ) {
                     IconButton(onClick = { ItemMenu.show(playlist) }) { Icon(Icons.Rounded.MoreVert, "Plus d'options", tint = Ds.Secondary) }

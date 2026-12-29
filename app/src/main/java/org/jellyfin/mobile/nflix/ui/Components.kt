@@ -312,3 +312,6 @@ fun formatTicks(ticks: Long): String {
     val s = seconds % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
+
+/** "1 titre", "3 titres". */
+fun titleCount(count: Int): String = if (count == 1) "1 titre" else "$count titres"
