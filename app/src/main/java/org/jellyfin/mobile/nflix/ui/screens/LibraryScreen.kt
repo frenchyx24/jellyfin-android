@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
@@ -196,6 +196,7 @@ fun NChip(label: String, selected: Boolean, icon: androidx.compose.ui.graphics.v
  * Paged poster grid with sort, filter and genre controls.
  * [header] lets callers add content above the grid (e.g. the books "continue reading" row).
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BrowseGrid(
     viewId: String?,
@@ -218,6 +219,7 @@ fun BrowseGrid(
     var decade by rememberSaveable(key) { mutableStateOf<Int?>(null) }
     var minRating by rememberSaveable(key) { mutableStateOf<Int?>(null) }
     var filterMenu by remember { mutableStateOf(false) }
+    var genreMenu by remember { mutableStateOf(false) }
     val advanced = remember(decade, minRating, studioId) { AdvancedFilter(decade, minRating, studioId) }
     val video = !square && types?.contains("Music") != true && types != "Playlist"
     val items = remember(key, sort, filter, selectedGenre, advanced) { mutableStateListOf<Item>() }
@@ -337,9 +339,20 @@ fun BrowseGrid(
                         }
                     }
                 }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
-                    items(LibraryFilter.entries, key = { "f-${it.name}" }) { option -> NChip(option.label, option == filter) { filter = option } }
-                    items(genres.distinct(), key = { "g-$it" }) { name -> NChip(name, name == selectedGenre) { selectedGenre = if (selectedGenre == name) null else name } }
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LibraryFilter.entries.forEach { option -> NChip(option.label, option == filter) { filter = option } }
+                    if (genres.isNotEmpty()) Box {
+                        NChip(selectedGenre ?: "Genre", selectedGenre != null) { genreMenu = true }
+                        DropdownMenu(expanded = genreMenu, onDismissRequest = { genreMenu = false }) {
+                            genres.distinct().forEach { name ->
+                                DropdownMenuItem(
+                                    text = { Text(name) },
+                                    leadingIcon = { if (name == selectedGenre) Icon(Icons.Rounded.Check, null, tint = Nflix.Red) },
+                                    onClick = { selectedGenre = if (selectedGenre == name) null else name; genreMenu = false },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

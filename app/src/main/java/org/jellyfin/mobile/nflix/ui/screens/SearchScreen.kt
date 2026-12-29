@@ -1,5 +1,24 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Dp
+import org.jellyfin.mobile.nflix.data.CatalogCache
+import org.jellyfin.mobile.nflix.i18n.tr
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.NflixCard
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.SectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.SectionTitle
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import android.content.Context
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -26,19 +45,9 @@ import org.jellyfin.mobile.nflix.data.SearchQuery
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,11 +68,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,7 +115,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
@@ -143,7 +146,6 @@ import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.Skeleton
 import org.jellyfin.mobile.nflix.ui.appear
 import org.jellyfin.mobile.nflix.ui.pressable
-import org.jellyfin.mobile.nflix.ui.rowSection
 
 private enum class SearchFilter(val label: String) {
     All("Tout"), Movies("Films"), Series("Séries"), Anime("Animés"), Music("Musique"), Books("Livres"), People("Personnes");
@@ -171,6 +173,15 @@ private enum class SearchFilter(val label: String) {
 private enum class RequestState { Sending, Sent, Failed }
 
 private const val SEARCH_DEBOUNCE_MS = 250L
+/** A stored catalogue younger than this is not fetched again when search opens. */
+private const val CATALOG_MAX_AGE_MS = 60_000L
+/** The server, online and Horus are asked from this length on; the stored catalogue from the first letter. */
+private const val REMOTE_MIN = 2
+
+/** Catalogue hits, with what they were computed for. */
+private class LocalHits(val query: SearchQuery, val index: SearchIndex, val items: List<Item>)
+
+private val durations = listOf(0 to "Toute durée", 30 to "J'ai 30 min", 60 to "J'ai 1 h", 90 to "J'ai 1 h 30", 120 to "J'ai 2 h")
 
 /** Rows shown in "Tout": anime first-class, kept out of Films/Séries. */
 private val sections = listOf(
@@ -254,29 +265,39 @@ fun SearchScreen() {
     var state by remember { mutableStateOf<SearchState>(SearchState.Idle) }
     var horus by remember { mutableStateOf<List<HorusMedia>>(emptyList()) }
     var recent by remember { mutableStateOf(SearchHistory.load(context)) }
-    var local by remember { mutableStateOf<List<Item>>(emptyList()) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // The keyboard opens for a new search only, not when coming back from a title.
+    LaunchedEffect(Unit) { if (query.isEmpty()) runCatching { focus.requestFocus() } }
     val parsed = remember(query) { SearchQuery.parse(query) }
 
-    // The whole video catalog, once: titles answer while typing, before the server does.
-    val index by produceState(SearchIndex.Empty) {
-        val items = withTimeoutOrNull(20_000) { runCatching { deps.jellyfin.searchCatalog() }.getOrNull() }.orEmpty()
-        value = withContext(Dispatchers.Default) { SearchIndex(items) }
+    // The user's stored catalogue answers at once; it is refreshed behind.
+    val userId = deps.session.userId
+    val stored by CatalogCache.state.collectAsState()
+    val mine = stored?.takeIf { it.userId == userId }
+    var synced by remember { mutableStateOf(false) }
+    LaunchedEffect(userId) {
+        if (userId != null) {
+            withTimeoutOrNull(20_000) {
+                CatalogCache.sync(CatalogCache.dir(context), userId, CATALOG_MAX_AGE_MS) { deps.jellyfin.searchCatalog(force = true) }
+            }
+        }
+        synced = true
     }
+    val index = mine?.index ?: SearchIndex.Empty
     val catalog = index.items
+    var local by remember { mutableStateOf(LocalHits(SearchQuery(""), SearchIndex.Empty, emptyList())) }
     LaunchedEffect(index) {
-        snapshotFlow { query }.debounce(60).distinctUntilChanged().collectLatest { q ->
+        snapshotFlow { query }.distinctUntilChanged().collectLatest { q ->
             val p = SearchQuery.parse(q)
-            local = if (p.text.length < 2) emptyList() else withContext(Dispatchers.Default) { SearchEngine.local(p, index) }
+            local = LocalHits(p, index, withContext(Dispatchers.Default) { SearchEngine.local(p, index) })
         }
     }
 
     // Server search (episodes, music, books, people): debounced, the previous request is cancelled on each keystroke.
     LaunchedEffect(Unit) {
         snapshotFlow { SearchQuery.parse(query).text }.distinctUntilChanged().collectLatest { q ->
-            if (q.length < 2) {
+            if (q.length < REMOTE_MIN) {
                 state = SearchState.Idle
                 return@collectLatest
             }
@@ -312,7 +333,7 @@ fun SearchScreen() {
     var ytResult by remember { mutableStateOf<org.jellyfin.mobile.nflix.data.OnlineSearch?>(null) }
     LaunchedEffect(Unit) {
         snapshotFlow { SearchQuery.parse(query).text }.debounce(500).distinctUntilChanged().collectLatest { q ->
-            if (q.length < 2) {
+            if (q.length < REMOTE_MIN) {
                 ytResult = null
                 return@collectLatest
             }
@@ -330,7 +351,7 @@ fun SearchScreen() {
     // Horus runs on its own and never holds back local results.
     LaunchedEffect(Unit) {
         snapshotFlow { SearchQuery.parse(query).text }.debounce(450).distinctUntilChanged().collectLatest { q ->
-            if (q.length < 2) {
+            if (q.length < REMOTE_MIN) {
                 horus = emptyList()
                 return@collectLatest
             }
@@ -358,7 +379,12 @@ fun SearchScreen() {
     val done = state as? SearchState.Done
     // The previous answer stays while typing; merge() keeps only what still matches the new text.
     val serverItems = done?.items.orEmpty()
-    val combined = remember(local, serverItems, parsed) { SearchEngine.merge(parsed, local, serverItems) }
+    // For the same title the server's item wins: it carries the up to date watched state and sources.
+    val combined = remember(local, serverItems, parsed) {
+        val full = serverItems.associateBy { it.id }
+        SearchEngine.merge(parsed, local.items.map { full[it.id] ?: it }, serverItems)
+    }
+    val remote = parsed.text.length >= REMOTE_MIN
     val genre = remember(parsed.text, catalog) { SearchEngine.genre(parsed, catalog) }
     val genreItems = remember(genre, catalog) { genre?.let { SearchEngine.byGenre(it, catalog) }.orEmpty() }
     // Only a series the query really names ("star wars episode 4" is not The Clone Wars S1E4).
@@ -384,25 +410,26 @@ fun SearchScreen() {
         }
     }
     // Online results as ordinary audio items with their album cover, after the library ones.
-    val ytItems = remember(ytTracks, localTracks) {
-        ytTracks.filter { t ->
+    val ytItems = remember(ytTracks, localTracks, remote) {
+        ytTracks.filter { remote }.filter { t ->
             val title = VideoCatalog.normalize(t.title)
             (VideoCatalog.normalize(t.artist) + "|" + title) !in localTracks && OnlineLibrary.itemId(t.id) == null
         }.map { it.toItem() }
     }
     var minutes by rememberSaveable { mutableStateOf(0) }
-    val display = remember(combined, ytItems, minutes) {
-        val all = combined + ytItems
+    val all = remember(combined, ytItems) { combined + ytItems }
+    val display = remember(all, minutes) {
         if (minutes <= 0) all else org.jellyfin.mobile.nflix.playback.PlaybackMemory.MinutesFilter.filter(all, minutes)
     }
-    val requestable = remember(horus, localTitles) { horus.filter { VideoCatalog.normalize(it.title) !in localTitles } }
+    val requestable = remember(horus, localTitles, remote) { if (!remote) emptyList() else horus.filter { VideoCatalog.normalize(it.title) !in localTitles } }
 
-    val busy = parsed.text.length >= 2 && (state is SearchState.Loading || done?.query != parsed.text || done?.complete == false) &&
+    val pending = local.query != parsed || local.index !== index
+    val busy = remote && (state is SearchState.Loading || done?.query != parsed.text || done?.complete == false) &&
         state !is SearchState.Failed
     // While the next answer loads, an empty match keeps the last results on screen instead of a skeleton.
     var lastShown by remember { mutableStateOf<List<Item>>(emptyList()) }
-    if (display.isNotEmpty()) lastShown = display else if (!busy) lastShown = emptyList()
-    val shown = if (display.isEmpty() && busy && parsed.text.length >= 2) lastShown else display
+    if (display.isNotEmpty()) lastShown = display else if (!busy && !pending) lastShown = emptyList()
+    val shown = if (display.isEmpty() && (busy || pending) && parsed.text.isNotEmpty()) lastShown else display
     var ytHistory by remember { mutableStateOf<List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry>>(emptyList()) }
     // Refresh after each completed search so the "recherches récentes" line is never stale.
     LaunchedEffect(done?.query) { runCatching { deps.yt.history(10) }.onSuccess { ytHistory = it } }
@@ -437,22 +464,34 @@ fun SearchScreen() {
         runCatching { voice.launch(intent) }.onFailure { org.jellyfin.mobile.nflix.ui.Toasts.show("Recherche vocale indisponible sur cet appareil.", org.jellyfin.mobile.nflix.ui.ToastKind.Warning) }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.statusBarsPadding().padding(start = 4.dp, end = 16.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { navigator.back() }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Retour") }
+    val expansion = rememberSectionExpansion()
+    val hideKeyboard = remember(focusManager) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y != 0f) focusManager.clearFocus()
+                return Offset.Zero
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().background(Nflix.Night).redGlow()) {
+        Row(
+            Modifier.statusBarsPadding().padding(start = Ds.Gutter, end = Ds.Gutter, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
+            RoundIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Retour", { navigator.back() })
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 placeholder = { Text("Titre, acteur, genre, « s1e3 »…", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = if (query.isNotEmpty()) Nflix.Red else Nflix.Muted) },
                 trailingIcon = {
-                    AnimatedContent(query.isNotEmpty(), transitionSpec = { (scaleIn() + fadeIn()) togetherWith fadeOut() }, label = "search-trailing") { typing ->
-                        if (typing) IconButton(onClick = { query = ""; runCatching { focus.requestFocus() } }) { Icon(Icons.Rounded.Close, "Effacer") }
-                        else IconButton(onClick = ::listen) { Icon(Icons.Rounded.Mic, "Recherche vocale", tint = Nflix.Muted) }
-                    }
+                    if (query.isNotEmpty()) IconButton(onClick = { query = ""; runCatching { focus.requestFocus() } }) { Icon(Icons.Rounded.Close, "Effacer") }
+                    else IconButton(onClick = ::listen) { Icon(Icons.Rounded.Mic, "Recherche vocale", tint = Nflix.Muted) }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = CircleShape,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
                     saveRecent()
@@ -460,7 +499,7 @@ fun SearchScreen() {
                     // Enter on a precise query ("supracell s1e3") goes straight there.
                     jump?.let { navigator.open(Route.Item(it.target.id)) }
                 }),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Nflix.Red, unfocusedBorderColor = Nflix.Outline, focusedContainerColor = Nflix.Surface, unfocusedContainerColor = Nflix.Surface),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Nflix.Red, unfocusedBorderColor = Ds.Divider, focusedContainerColor = Ds.Card, unfocusedContainerColor = Ds.Card),
                 modifier = Modifier.weight(1f).focusRequester(focus),
             )
         }
@@ -471,49 +510,55 @@ fun SearchScreen() {
             }
         }
         // What was understood: "Saison 1 · Épisode 3", "Année 2021".
-        AnimatedVisibility(parsed.wantsEpisode || parsed.year != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            Row(Modifier.padding(horizontal = 20.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (parsed.wantsEpisode || parsed.year != null) {
+            Row(Modifier.padding(horizontal = Ds.Gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 parsed.season?.let { HintChip("Saison $it") }
                 parsed.episode?.let { HintChip("Épisode $it") }
                 parsed.year?.let { HintChip("Année $it") }
             }
         }
-        AnimatedVisibility(display.isNotEmpty(), enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(SearchFilter.entries.filter { f -> f == SearchFilter.All || display.any(f::matches) || requestable.any(f::matches) }, key = { it.name }) { option ->
-                    FilterPill(option.label, display.count(option::matches) + requestable.count(option::matches), option == filter) { filter = option }
-                }
-            }
-        }
-        // "J'ai X minutes": keeps only items whose runtime fits the chosen budget.
-        val videoCount = remember(display) { display.count { it.type == "Movie" || it.type == "Episode" } }
-        AnimatedVisibility(videoCount > 0, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(listOf(0 to "Toute durée", 30 to "J'ai 30 min", 60 to "J'ai 1 h", 90 to "J'ai 1 h 30", 120 to "J'ai 2 h"), key = { it.first }) { (m, label) ->
-                    FilterPill(label, display.count { (it.type == "Movie" || it.type == "Episode") && org.jellyfin.mobile.nflix.playback.PlaybackMemory.MinutesFilter.fits(org.jellyfin.mobile.nflix.playback.PlaybackMemory.MinutesFilter.runtimeMinutes(it.runTimeTicks), m) }, m == minutes) { minutes = m }
-                }
-            }
+        if (query.isNotBlank() && (all.isNotEmpty() || requestable.isNotEmpty())) {
+            val options = SearchFilter.entries.filter { f -> f == SearchFilter.All || f == filter || display.any(f::matches) || requestable.any(f::matches) }
+            FillChips(
+                options, filter,
+                label = { f ->
+                    val count = display.count(f::matches) + requestable.count(f::matches)
+                    if (f == SearchFilter.All || count == 0) tr(f.label) else "${tr(f.label)} $count"
+                },
+                onSelect = { filter = it },
+                modifier = Modifier.padding(vertical = 4.dp),
+                perRow = 4,
+            )
         }
 
-        val hasResults = shown.isNotEmpty() || requestable.isNotEmpty() || genreItems.isNotEmpty() || jump != null
+        val hasResults = shown.isNotEmpty() || requestable.isNotEmpty() || genreItems.isNotEmpty() || jump != null ||
+            (minutes > 0 && all.isNotEmpty())
         val phase = when {
-            query.trim().length < 2 -> "idle"
+            query.isBlank() -> "idle"
             hasResults -> "results"
             state is SearchState.Failed -> "error"
-            done == null || busy -> "loading"
+            pending || (mine == null && !synced) || (remote && (done == null || busy)) -> "loading"
             else -> "empty"
         }
         AnimatedContent(
             targetState = phase,
-            transitionSpec = {
-                (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 14 }) togetherWith
-                    (fadeOut(tween(140)) + slideOutVertically(tween(200)) { -it / 20 })
-            },
+            transitionSpec = { fadeIn(tween(120)) togetherWith fadeOut(tween(80)) },
             label = "search-phase",
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().nestedScroll(hideKeyboard),
         ) { current ->
             when (current) {
-                "idle" -> SearchIdle(recent, catalog, ytHistory, onPick = { query = it }, onOpen = ::open, onClear = { SearchHistory.clear(context); recent = emptyList() })
+                "idle" -> {
+                    val genres = remember(catalog) { SearchEngine.topGenres(catalog) }
+                    // A few well-rated titles, different each visit.
+                    val ideas = remember(catalog) { catalog.filter { (it.communityRating ?: 0.0) >= 7.0 && it.type != "BoxSet" }.shuffled().take(12) }
+                    SearchIdle(
+                        recent, genres, ideas, ytHistory,
+                        expansion = expansion,
+                        onPick = { query = it },
+                        onClear = { SearchHistory.clear(context); recent = emptyList() },
+                        onExplore = { navigator.selectTab(it) },
+                    ) { item -> SearchCard(item, ::open, Modifier.fillMaxWidth()) }
+                }
                 "loading" -> SearchSkeleton()
                 "error" -> SearchMessage(Icons.Rounded.CloudOff, "Recherche indisponible", (state as? SearchState.Failed)?.message)
                 "empty" -> SearchMessage(Icons.Rounded.SearchOff, "Aucun résultat pour « ${query.trim()} »", "Essayez quelques lettres du titre, un acteur, un genre ou une année.")
@@ -523,11 +568,17 @@ fun SearchScreen() {
                     requestable = requestable,
                     requests = requests,
                     filter = filter,
+                    expansion = expansion,
                     jump = jump,
                     genre = genre,
                     genreItems = genreItems,
-                    ytAlbums = ytResult?.albums.orEmpty(),
-                    ytArtists = ytResult?.artists.orEmpty(),
+                    durationCounts = durations.map { (m, _) ->
+                        all.count { (it.type == "Movie" || it.type == "Episode") && org.jellyfin.mobile.nflix.playback.PlaybackMemory.MinutesFilter.fits(org.jellyfin.mobile.nflix.playback.PlaybackMemory.MinutesFilter.runtimeMinutes(it.runTimeTicks), m) }
+                    },
+                    minutes = minutes,
+                    onMinutes = { minutes = it },
+                    ytAlbums = if (remote) ytResult?.albums.orEmpty() else emptyList(),
+                    ytArtists = if (remote) ytResult?.artists.orEmpty() else emptyList(),
                     onOpen = ::open,
                     onYtLongPress = { id -> ytMenu = ytTracks.firstOrNull { "dz:${it.id}" == id } },
                     onDetails = { media -> saveRecent(); navigator.open(Route.HorusDetail(media.type, media.id)) },
@@ -543,7 +594,7 @@ fun SearchScreen() {
 private fun HintChip(label: String) {
     Text(
         label, style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Bold,
-        modifier = Modifier.appear().clip(CircleShape).background(Nflix.Red.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier.clip(CircleShape).background(Nflix.Red.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }
 
@@ -555,7 +606,7 @@ private fun JumpCard(jump: Jump, onOpen: (Item) -> Unit) {
     val motion = rememberMotionEnabled()
     val glow = if (motion) rememberInfiniteTransition(label = "jump-glow").animateFloat(0.25f, 0.6f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "glow") else null
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().appear().clip(RoundedCornerShape(18.dp))
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
             // Read in the draw phase only: the pulse never recomposes the card.
             .drawBehind { drawRect(Brush.horizontalGradient(listOf(Nflix.Red.copy(alpha = glow?.value ?: 0.4f), Nflix.Surface))) }
             .pressable({ onOpen(target) }).padding(10.dp),
@@ -578,140 +629,84 @@ private fun JumpCard(jump: Jump, onOpen: (Item) -> Unit) {
     }
 }
 
+/** Before typing: recent searches, genre tiles, ideas and shortcuts. */
 @Composable
-private fun FilterPill(label: String, count: Int, selected: Boolean, onClick: () -> Unit) {
-    val background by animateColorAsState(if (selected) Nflix.Red else Nflix.SurfaceHigh, tween(220), label = "pill-bg")
-    val scale by animateFloatAsState(if (selected) 1f else 0.96f, spring(dampingRatio = 0.6f), label = "pill-scale")
-    Row(
-        Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(background).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (selected) Color.White else Nflix.Text)
-        if (count > 0) {
-            Spacer(Modifier.width(6.dp))
-            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = if (selected) Color.White.copy(alpha = 0.8f) else Nflix.Muted)
+internal fun SearchIdle(
+    recent: List<String>,
+    genres: List<String>,
+    ideas: List<Item>,
+    ytHistory: List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry>,
+    expansion: SectionExpansion,
+    onPick: (String) -> Unit,
+    onClear: () -> Unit,
+    onExplore: (Route.Tab) -> Unit,
+    ideaCard: @Composable (Item) -> Unit,
+) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+        if (recent.isNotEmpty()) {
+            item(key = "recent-title") { SectionTitle("Recherches récentes", action = "Effacer", onAction = onClear) }
+            item(key = "recent") { PickChips(recent, Icons.Rounded.History, onPick) }
+        }
+        posterGridSection("genres", "Par genre", genres, { it }, expansion, columns = 2, visible = 8) { genre, _ ->
+            Tile(genre, 62.dp) { onPick(genre) }
+        }
+        if (ytHistory.isNotEmpty()) {
+            item(key = "yt-history-title") { SectionTitle("Musique écoutée en ligne") }
+            item(key = "yt-history") { PickChips(ytHistory.map { it.query }, Icons.Rounded.Album, onPick) }
+        }
+        posterGridSection("ideas", "À découvrir", ideas, { it.id }, expansion) { item, _ -> ideaCard(item) }
+        item(key = "explore-title") { SectionTitle("Explorer") }
+        item(key = "explore") {
+            val tiles = listOf("Films" to Route.Library, "Séries" to Route.Library, "Musique" to Route.Music, "Livres" to Route.Books)
+            Column(Modifier.padding(horizontal = Ds.Gutter), verticalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
+                tiles.chunked(2).forEach { pair ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
+                        pair.forEach { (label, route) -> Box(Modifier.weight(1f)) { Tile(label, 72.dp) { onExplore(route) } } }
+                    }
+                }
+            }
+        }
+        item(key = "tips") {
+            NflixCard(Modifier.padding(horizontal = Ds.Gutter).padding(top = 20.dp).fillMaxWidth()) {
+                Text("Astuces", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("« supracell s1e3 » ouvre directement l'épisode · « dune 2021 » choisit l'année · « got » trouve Game of Thrones · quelques lettres suffisent.", style = MaterialTheme.typography.bodySmall, color = Ds.Secondary)
+            }
         }
     }
+}
+
+@Composable
+private fun Tile(label: String, height: Dp, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(height).pressable(onClick).clip(Ds.CardShape)
+            .background(Brush.linearGradient(listOf(Color(0xFF8F050D), Color(0xFF3A0206))))
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.BottomStart,
+    ) { Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun SearchIdle(
-    recent: List<String>,
-    catalog: List<Item>,
-    ytHistory: List<org.jellyfin.mobile.nflix.data.YtSearchHistoryEntry> = emptyList(),
-    onPick: (String) -> Unit,
-    onOpen: (Item) -> Unit,
-    onClear: () -> Unit,
-) {
-    val navigator = LocalNavigator.current
-    val genres = remember(catalog) { SearchEngine.topGenres(catalog) }
-    // A few well-rated titles, different each visit.
-    val ideas = remember(catalog) { catalog.filter { (it.communityRating ?: 0.0) >= 7.0 && it.type != "BoxSet" }.shuffled().take(14) }
-    LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = ContentBottomPadding), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (recent.isNotEmpty()) {
-            item(key = "recent-title") {
-                Row(Modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Recherches récentes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Text("Effacer", color = Nflix.Red, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClear).padding(8.dp))
-                }
-            }
-            item(key = "recent") {
-                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    recent.forEachIndexed { index, term ->
-                        Row(
-                            Modifier.appear(index * 35).clip(CircleShape).background(Nflix.Surface).clickable { onPick(term) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.History, null, tint = Nflix.Muted, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(term, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-        }
-        if (genres.isNotEmpty()) {
-            item(key = "genres-title") { Text("Par genre", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp)) }
-            item(key = "genres") {
-                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    genres.forEachIndexed { index, genre ->
-                        Text(
-                            genre, style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.appear(index * 25).clip(CircleShape)
-                                .background(Brush.horizontalGradient(listOf(genreColor(genre).copy(alpha = 0.45f), genreColor(genre).copy(alpha = 0.18f))))
-                                .clickable { onPick(genre) }.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                }
-            }
-        }
-        if (ytHistory.isNotEmpty()) {
-            item(key = "yt-history-title") {
-                Text("Recherches récentes", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp))
-            }
-            item(key = "yt-history") {
-                FlowRow(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ytHistory.forEach { entry ->
-                        Row(
-                            Modifier.clip(CircleShape).background(Nflix.Surface).clickable { onPick(entry.query) }.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Album, null, tint = Nflix.Muted, modifier = Modifier.size(16.dp))
-                            Text(entry.query, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 6.dp))
-                        }
-                    }
-                }
-            }
-        }
-        if (ideas.isNotEmpty()) {
-            rowSection("ideas", "À découvrir", ideas, { it.id }) { item -> SearchCard(item, onOpen) }
-        }
-        item(key = "tips") {
-            Column(Modifier.padding(horizontal = 20.dp).appear(120).clip(RoundedCornerShape(14.dp)).background(Nflix.Surface).padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Astuces", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Text("« supracell s1e3 » ouvre directement l'épisode · « dune 2021 » choisit l'année · « got » trouve Game of Thrones · quelques lettres suffisent.", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-            }
-        }
-        item(key = "explore-title") { Text("Explorer", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp)) }
-        item(key = "explore") {
-            val tiles = listOf(
-                Triple("Films", Color(0xFFE50914), { navigator.selectTab(Route.Library) }),
-                Triple("Séries", Color(0xFF3D6BFF), { navigator.selectTab(Route.Library) }),
-                Triple("Musique", Color(0xFFB46CFF), { navigator.selectTab(Route.Music) }),
-                Triple("Livres", Color(0xFF46D39A), { navigator.selectTab(Route.Books) }),
-            )
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                tiles.chunked(2).forEachIndexed { row, pair ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        pair.forEachIndexed { col, (label, color, action) ->
-                            Box(
-                                Modifier.weight(1f).height(72.dp).appear((row * 2 + col) * 50).clip(RoundedCornerShape(14.dp))
-                                    .background(Brush.linearGradient(listOf(color.copy(alpha = 0.85f), color.copy(alpha = 0.35f))))
-                                    .pressable(action).padding(14.dp),
-                                contentAlignment = Alignment.BottomStart,
-                            ) { Text(label, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Black) }
-                        }
-                    }
-                }
+private fun PickChips(terms: List<String>, icon: androidx.compose.ui.graphics.vector.ImageVector, onPick: (String) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        terms.forEach { term ->
+            Row(
+                Modifier.clip(CircleShape).background(Ds.Card).clickable { onPick(term) }.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(icon, null, tint = Ds.Secondary, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(term, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 }
 
-/** Stable colour per genre name, so chips keep their colour between visits. */
-private fun genreColor(genre: String): Color {
-    val palette = listOf(0xFFE50914, 0xFF3D6BFF, 0xFFB46CFF, 0xFF46D39A, 0xFFFFA726, 0xFF26C6DA, 0xFFEC407A, 0xFF8D6E63)
-    return Color(palette[(genre.hashCode() and Int.MAX_VALUE) % palette.size])
-}
-
 @Composable
 private fun SearchSkeleton() {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Skeleton(Modifier.fillMaxWidth().height(150.dp), RoundedCornerShape(16.dp))
+    Column(Modifier.fillMaxSize().padding(Ds.Gutter), verticalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
         repeat(2) {
-            Skeleton(Modifier.width(140.dp).height(16.dp), RoundedCornerShape(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { repeat(3) { Skeleton(Modifier.width(110.dp).aspectRatio(2f / 3f)) } }
+            Row(horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) { repeat(3) { Skeleton(Modifier.weight(1f).aspectRatio(2f / 3f)) } }
         }
     }
 }
@@ -732,92 +727,88 @@ private fun SearchResults(
     requestable: List<HorusMedia>,
     requests: Map<String, RequestState>,
     filter: SearchFilter,
+    expansion: SectionExpansion,
     jump: Jump?,
     genre: String?,
     genreItems: List<Item>,
-    ytAlbums: List<org.jellyfin.mobile.nflix.data.OnlineAlbum> = emptyList(),
-    ytArtists: List<org.jellyfin.mobile.nflix.data.OnlineArtist> = emptyList(),
+    durationCounts: List<Int>,
+    minutes: Int,
+    onMinutes: (Int) -> Unit,
+    ytAlbums: List<org.jellyfin.mobile.nflix.data.OnlineAlbum>,
+    ytArtists: List<org.jellyfin.mobile.nflix.data.OnlineArtist>,
     onOpen: (Item) -> Unit,
-    onYtLongPress: (String) -> Unit = {},
+    onYtLongPress: (String) -> Unit,
     onDetails: (HorusMedia) -> Unit,
     onRequest: (HorusMedia) -> Unit,
 ) {
     var sort by rememberSaveable { mutableStateOf(SearchSort.Relevance) }
-    AnimatedContent(filter, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "search-filter") { selected ->
-        if (selected == SearchFilter.All) {
-            val best = remember(items, query) { bestMatch(items, query) }
-            LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-                jump?.let { item(key = "jump-${it.target.id}") { JumpCard(it, onOpen) } }
-                best?.takeIf { it.id != jump?.series?.id }?.let { item(key = "best-${it.id}") { BestMatch(it, onOpen) } }
-                if (requestable.isNotEmpty()) {
-                    rowSection("horus", "Sur Horus — à demander", requestable, ::hitKey) { media ->
-                        RequestCard(media, requests[requestKey(media)], { onDetails(media) }, { onRequest(media) })
-                    }
+    // "J'ai X minutes": keeps only items whose runtime fits the chosen budget.
+    fun LazyListScope.duration() {
+        if (durationCounts.first() == 0) return
+        item(key = "duration") {
+            FillChips(
+                durations, durations.firstOrNull { it.first == minutes },
+                label = { option ->
+                    val count = durationCounts[durations.indexOf(option)]
+                    if (option.first == 0 || count == 0) tr(option.second) else "${tr(option.second)} · $count"
+                },
+                onSelect = { onMinutes(it.first) },
+                modifier = Modifier.padding(top = 4.dp),
+                perRow = 3,
+            )
+        }
+    }
+    val card: @Composable (Item) -> Unit = { hit -> SearchCard(hit, onOpen, Modifier.fillMaxWidth(), onYtLongPress) }
+    val requestCard: @Composable (HorusMedia) -> Unit = { media ->
+        RequestCard(media, requests[requestKey(media)], { onDetails(media) }, { onRequest(media) }, Modifier.fillMaxWidth())
+    }
+    if (filter == SearchFilter.All) {
+        val best = remember(items, query) { bestMatch(items, query) }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+            duration()
+            jump?.let { item(key = "jump-${it.target.id}") { JumpCard(it, onOpen) } }
+            best?.takeIf { it.id != jump?.series?.id }?.let { item(key = "best-${it.id}") { BestMatch(it, onOpen) } }
+            posterGridSection("horus", "Sur Horus — à demander", requestable, ::hitKey, expansion) { media, _ -> requestCard(media) }
+            if (genre != null) posterGridSection("genre", "Genre · $genre", genreItems, { "g-${it.id}" }, expansion) { hit, _ -> card(hit) }
+            sections.forEach { (key, title, predicate) ->
+                val own = items.filter { predicate(it) && it.id != best?.id }
+                posterGridSection(key, title, own, { it.id }, expansion) { hit, _ -> card(hit) }
+            }
+            posterGridSection("online-artists", "Artistes en ligne", ytArtists.take(12), { "oa-${it.id}" }, expansion) { artist, _ ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { OnlineArtistBubble(artist, size = 96.dp) }
+            }
+            posterGridSection("online-albums", "Albums en ligne", ytAlbums.take(12), { "oal-${it.id}" }, expansion) { album, _ ->
+                OnlineAlbumCard(album, width = Dp.Unspecified)
+            }
+        }
+    } else {
+        val filtered: List<Any> = remember(items, requestable, filter, sort) {
+            val own = items.filter(filter::matches).let { list ->
+                when (sort) {
+                    SearchSort.Relevance -> list
+                    SearchSort.Rating -> list.sortedByDescending { it.communityRating ?: 0.0 }
+                    SearchSort.Recent -> list.sortedByDescending { it.year ?: 0 }
+                    SearchSort.Name -> list.sortedBy { VideoCatalog.normalize(it.name) }
                 }
-                if (genre != null && genreItems.isNotEmpty()) {
-                    rowSection("genre", "Genre · $genre", genreItems, { "g-${it.id}" }) { hit -> SearchCard(hit, onOpen) }
-                }
-                sections.forEach { (key, title, predicate) ->
-                    val local = items.filter { predicate(it) && it.id != best?.id }
-                    rowSection(key, title, local, { it.id }) { hit -> SearchCard(hit, onOpen, onYtLongPress = onYtLongPress) }
-                }
-                if (ytArtists.isNotEmpty()) {
-                    item(key = "online-artists") {
-                        Column(Modifier.padding(vertical = 6.dp)) {
-                            Text("Artistes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(ytArtists.take(8), key = { "oa-${it.id}" }) { OnlineArtistBubble(it, size = 84.dp) }
+            }
+            (own + requestable.filter(filter::matches)).distinctBy(::hitKey)
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+            duration()
+            item(key = "sort") {
+                FillChips(SearchSort.entries, sort, label = { tr(it.label) }, onSelect = { sort = it }, modifier = Modifier.padding(vertical = 6.dp))
+            }
+            items(filtered.chunked(3), key = { hitKey(it.first()) }) { line ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
+                    line.forEach { hit ->
+                        Box(Modifier.weight(1f)) {
+                            when (hit) {
+                                is Item -> card(hit)
+                                is HorusMedia -> requestCard(hit)
                             }
                         }
                     }
-                }
-                if (ytAlbums.isNotEmpty()) {
-                    item(key = "online-albums") {
-                        Column(Modifier.padding(vertical = 6.dp)) {
-                            Text("Albums", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
-                            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                items(ytAlbums.take(12), key = { "oal-${it.id}" }) { OnlineAlbumCard(it, width = 120.dp) }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            val filtered: List<Any> = remember(items, requestable, selected, sort) {
-                val own = items.filter(selected::matches).let { list ->
-                    when (sort) {
-                        SearchSort.Relevance -> list
-                        SearchSort.Rating -> list.sortedByDescending { it.communityRating ?: 0.0 }
-                        SearchSort.Recent -> list.sortedByDescending { it.year ?: 0 }
-                        SearchSort.Name -> list.sortedBy { VideoCatalog.normalize(it.name) }
-                    }
-                }
-                own + requestable.filter(selected::matches)
-            }
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(108.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = ContentBottomPadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(key = "sort", span = { GridItemSpan(maxLineSpan) }) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SearchSort.entries.forEach { option ->
-                            val active = option == sort
-                            Text(
-                                option.label, style = MaterialTheme.typography.labelMedium,
-                                color = if (active) Color.Black else Nflix.Muted, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                                modifier = Modifier.clip(CircleShape).background(if (active) Color.White else Nflix.Surface).clickable { sort = option }.padding(horizontal = 10.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                }
-                items(filtered, key = ::hitKey) { hit ->
-                    when (hit) {
-                        is Item -> SearchCard(hit, onOpen, Modifier.animateItem().fillMaxWidth(), gridWidth = true)
-                        is HorusMedia -> RequestCard(hit, requests[requestKey(hit)], { onDetails(hit) }, { onRequest(hit) }, Modifier.animateItem().fillMaxWidth(), gridWidth = true)
-                        else -> Unit
-                    }
+                    repeat(3 - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -834,10 +825,10 @@ private fun hitKey(hit: Any): String = when (hit) {
 
 /** A title not on Nflix yet: same look as the library, with a one-tap request button. */
 @Composable
-private fun RequestCard(media: HorusMedia, state: RequestState?, onClick: () -> Unit, onRequest: () -> Unit, modifier: Modifier = Modifier, gridWidth: Boolean = false) {
+private fun RequestCard(media: HorusMedia, state: RequestState?, onClick: () -> Unit, onRequest: () -> Unit, modifier: Modifier = Modifier) {
     val square = media.type == HorusType.Music
     val pending = media.status in setOf(HorusStatus.Pending, HorusStatus.Processing) || state == RequestState.Sent
-    Column(modifier.appear().then(if (gridWidth) Modifier else Modifier.width(120.dp)).pressable(onClick)) {
+    Column(modifier.pressable(onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 2f / 3f).clip(RoundedCornerShape(8.dp))) {
             NImage(media.poster, Modifier.fillMaxSize(), description = media.title)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
@@ -890,19 +881,16 @@ private fun SearchCard(
     item: Item,
     onOpen: (Item) -> Unit,
     modifier: Modifier = Modifier,
-    gridWidth: Boolean = false,
     onYtLongPress: (String) -> Unit = {},
 ) {
     val deps = LocalDeps.current
     val square = item.type in setOf("MusicAlbum", "MusicArtist", "Audio", "Person", "Playlist")
     val online = item.id.startsWith("dz:")
-    val width = if (gridWidth) androidx.compose.ui.unit.Dp.Unspecified else 120.dp
-    androidx.compose.foundation.layout.Box(modifier.width(width)) {
+    Box(modifier) {
         PosterCard(
             item, item.ytThumb ?: deps.jellyfin.primary(item, 300), "search/${item.id}", { onOpen(item) },
             showQualityBadges = true,
-            modifier = Modifier.appear(),
-            width = width,
+            width = Dp.Unspecified,
             aspect = if (square) 1f else 2f / 3f,
             subtitle = item.seriesName ?: item.albumArtist ?: item.artistItems.joinToString { it.name }.takeIf { it.isNotBlank() } ?: item.year?.toString(),
             typeLabel = if (VideoCatalog.isAnime(item)) "ANIMÉ" else null,
@@ -930,7 +918,7 @@ private fun BestMatch(item: Item, onOpen: (Item) -> Unit) {
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     Box(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(170.dp).appear().clip(RoundedCornerShape(18.dp)).pressable({ onOpen(item) }),
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(170.dp).clip(RoundedCornerShape(18.dp)).pressable({ onOpen(item) }),
     ) {
         NImage(deps.jellyfin.backdrop(item, 1000) ?: deps.jellyfin.primary(item, 600), Modifier.fillMaxSize(), description = item.name)
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.88f), Color.Black.copy(alpha = 0.35f), Color.Transparent))))

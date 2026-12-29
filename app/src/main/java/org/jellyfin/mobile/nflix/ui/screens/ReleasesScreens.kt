@@ -1,5 +1,14 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.i18n.tr
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.GroupCard
+import org.jellyfin.mobile.nflix.ui.design.GroupSwitchRow
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.SectionTitle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,24 +43,20 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import org.jellyfin.mobile.nflix.i18n.Text
@@ -192,37 +197,22 @@ fun ReleasesScreen() {
     val events = page?.events.orEmpty().distinctBy { it.id }.filter { CalendarModel.matches(it, filter, followedOnly) }
     val byDay = remember(events) { CalendarModel.byDay(events) }
 
-    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+    val navigator = LocalNavigator.current
+    Box(Modifier.fillMaxSize().background(Nflix.Night).redGlow()) {
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item(key = "title") {
-                Column(Modifier.statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp)) {
-                    Text("Nouveautés", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                    Text("Dates estimées d'arrivée sur Nflix", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-                }
-            }
-            item(key = "controls") {
-                Column(Modifier.padding(top = 14.dp)) {
-                    Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Segmented(listOf("Mois" to Icons.Rounded.CalendarMonth, "Liste" to Icons.Rounded.ViewAgenda), if (monthView) 0 else 1) { monthView = it == 0 }
-                        Spacer(Modifier.weight(1f))
-                        Text("Suivies", style = MaterialTheme.typography.labelLarge, color = Nflix.Muted)
-                        Spacer(Modifier.width(8.dp))
-                        Switch(followedOnly, { followedOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red))
-                    }
-                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(CalendarModel.Filter.entries) { option ->
-                            val on = option == filter
-                            val bg by animateColorAsState(if (on) Nflix.Red else Nflix.SurfaceHigh, label = "chip")
-                            Surface(color = bg, shape = CircleShape, modifier = Modifier.clip(CircleShape).clickable { filter = option }.semantics { this.selected = on }) {
-                                Text(option.label, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
-                            }
-                        }
-                    }
-                }
+                ReleasesHeader(
+                    monthView, filter, followedOnly,
+                    onBack = { navigator.back() },
+                    onAlerts = { navigator.open(Route.AlertSettings) },
+                    onView = { monthView = it },
+                    onFilter = { filter = it },
+                    onFollowed = { followedOnly = it },
+                )
             }
             if (monthView) {
                 item(key = "month") {
-                    Column(Modifier.padding(horizontal = 12.dp)) {
+                    Column(Modifier.padding(horizontal = Ds.Gutter)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { direction = -1; shownMonth.minusMonths(1).let { m -> month = m.toString(); selected = (if (YearMonth.from(today) == m) today else m.atDay(1)).toString() } }) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Mois précédent") }
                             Text(CalendarModel.monthTitle(shownMonth), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
@@ -239,7 +229,7 @@ fun ReleasesScreen() {
                 }
                 val day = LocalDate.parse(selected)
                 item(key = "day-title") {
-                    Text(CalendarModel.dayTitle(day, today), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
+                    SectionTitle(CalendarModel.dayTitle(day, today))
                 }
                 val dayEvents = byDay[day].orEmpty()
                 if (page != null && dayEvents.isEmpty()) item(key = "day-empty") {
@@ -249,7 +239,7 @@ fun ReleasesScreen() {
             } else {
                 byDay.filterKeys { !it.isBefore(today.minusDays(1)) }.forEach { (day, list) ->
                     item(key = "h-$day") {
-                        Text(CalendarModel.dayTitle(day, today), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 18.dp, bottom = 6.dp))
+                        SectionTitle(CalendarModel.dayTitle(day, today))
                     }
                     items(list, key = { "l-" + it.id }) { EventCard(it, Modifier.appear()) }
                 }
@@ -276,32 +266,34 @@ fun ReleasesScreen() {
                 )
             }
         }
-        BackButton()
     }
 }
 
+/** Title, Mois / Liste, type chips and the followed-only switch; everything fits the width. */
 @Composable
-private fun Segmented(options: List<Pair<String, androidx.compose.ui.graphics.vector.ImageVector>>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.clip(CircleShape).background(Nflix.SurfaceHigh).padding(3.dp)) {
-        options.forEachIndexed { i, (label, icon) ->
-            val on = i == selected
-            val bg by animateColorAsState(if (on) Color.White else Color.Transparent, label = "segment")
-            Row(
-                Modifier.clip(CircleShape).background(bg).clickable { onSelect(i) }.padding(horizontal = 12.dp, vertical = 7.dp).semantics { this.selected = on },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(icon, null, tint = if (on) Color.Black else Nflix.Text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, color = if (on) Color.Black else Nflix.Text)
-            }
-        }
+internal fun ReleasesHeader(
+    monthView: Boolean,
+    filter: CalendarModel.Filter,
+    followedOnly: Boolean,
+    onBack: () -> Unit,
+    onAlerts: () -> Unit,
+    onView: (Boolean) -> Unit,
+    onFilter: (CalendarModel.Filter) -> Unit,
+    onFollowed: (Boolean) -> Unit,
+) {
+    Column(Modifier.statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PageHeader("Nouveautés", onBack = onBack) { RoundIconButton(Icons.Rounded.Notifications, "Notifications", onAlerts) }
+        Text("Dates estimées d'arrivée sur Nflix", style = MaterialTheme.typography.bodySmall, color = Ds.Secondary, modifier = Modifier.padding(horizontal = Ds.Gutter))
+        FillChips(listOf(true, false), monthView, label = { tr(if (it) "Mois" else "Liste") }, onSelect = onView)
+        FillChips(CalendarModel.Filter.entries, filter, label = { tr(it.label) }, onSelect = onFilter)
+        GroupCard(Modifier.padding(bottom = 10.dp)) { GroupSwitchRow(Icons.Rounded.NotificationsActive, "Suivies", followedOnly, onFollowed) }
     }
 }
 
 @Composable
 private fun MonthGrid(month: YearMonth, today: LocalDate, selected: LocalDate, byDay: Map<LocalDate, List<CalendarEvent>>, onSelect: (LocalDate) -> Unit) {
     val days = remember(month) { CalendarModel.gridDays(month) }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Nflix.Surface).padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(Ds.CardShape).background(Ds.Card).padding(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
             CalendarModel.weekDays.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, textAlign = TextAlign.Center) }
         }
@@ -346,9 +338,14 @@ private fun EventCard(event: CalendarEvent, modifier: Modifier = Modifier) {
     val navigator = LocalNavigator.current
     val target = event.itemId ?: event.seriesId
     val image = target?.let { deps.api.imageUrl(it, "Primary", null, 240) } ?: event.posterUrl
+    EventCardRow(event, image, target?.let { { navigator.open(Route.Item(it)) } }, modifier)
+}
+
+@Composable
+internal fun EventCardRow(event: CalendarEvent, image: String?, onOpen: (() -> Unit)?, modifier: Modifier = Modifier) {
     Row(
-        modifier.padding(horizontal = 16.dp, vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
-            .then(if (target != null) Modifier.pressable({ navigator.open(Route.Item(target)) }) else Modifier).padding(10.dp),
+        modifier.padding(horizontal = Ds.Gutter, vertical = 5.dp).fillMaxWidth().clip(Ds.CardShape).background(Ds.Card)
+            .then(if (onOpen != null) Modifier.pressable(onOpen) else Modifier).padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.width(64.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp))) {

@@ -75,6 +75,7 @@ class NflixAppFragment : Fragment() {
             store = org.jellyfin.mobile.nflix.family.ProfileSwitchStore(appContext),
             apply = { login, method ->
                 alerts.clear()
+                org.jellyfin.mobile.nflix.data.CatalogCache.clear(appContext)
                 runCatching { cast.disconnect() }
                 music.stop()
                 val serverId = mainViewModel.serverState.value.server?.id ?: error("No Nflix server")
@@ -89,6 +90,7 @@ class NflixAppFragment : Fragment() {
             onSignOut = {
                 alerts.clear()
                 org.jellyfin.mobile.nflix.data.HomeCache.clear(requireContext().applicationContext)
+                org.jellyfin.mobile.nflix.data.CatalogCache.clear(requireContext().applicationContext)
                 lifecycleScope.launch { cast.disconnect() }
                 lifecycleScope.launch {
                     runCatching { switcher.forget() }
@@ -128,6 +130,13 @@ class NflixAppFragment : Fragment() {
                     navViewModel.navigator.open(Route.Item(id))
                 }
             }
+        }
+        // Search answers from a stored catalogue: refresh it once the first screen is loaded.
+        val catalogDir = org.jellyfin.mobile.nflix.data.CatalogCache.dir(requireContext())
+        viewLifecycleOwner.lifecycleScope.launch {
+            kotlinx.coroutines.delay(3_000)
+            val userId = session.userId ?: return@launch
+            org.jellyfin.mobile.nflix.data.CatalogCache.sync(catalogDir, userId, 60_000L) { jellyfin.searchCatalog(force = true) }
         }
         // Signed in: the alerts worker runs every 15 min (Android minimum), like Mira Connect.
         org.jellyfin.mobile.nflix.alerts.NflixAlerts.createChannel(requireContext())
