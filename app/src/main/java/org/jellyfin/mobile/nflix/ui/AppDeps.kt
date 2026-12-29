@@ -3,6 +3,7 @@ package org.jellyfin.mobile.nflix.ui
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.jellyfin.mobile.events.ActivityEvent
 import org.jellyfin.mobile.events.ActivityEventHandler
@@ -171,6 +172,10 @@ class AppDeps(
             )
         }
     }
+
+    /** Phone downloads by item id (without dashes), for the "available offline" marks. */
+    val downloadStates: kotlinx.coroutines.flow.Flow<Map<String, DownloadStatus>>
+        get() = downloadDao.getAllDownloads().map { list -> list.associate { it.itemId.toString().replace("-", "") to it.status } }
 
     fun download(item: Item) {
         item.id.toUUIDOrNull()?.let { events.emit(ActivityEvent.DownloadItems(listOf(it))) }

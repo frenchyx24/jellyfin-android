@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,8 +22,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,9 +29,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
@@ -44,16 +38,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartDisplay
 import org.jellyfin.mobile.nflix.ui.design.BarEntry
 import org.jellyfin.mobile.nflix.ui.design.FloatingBottomBar
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import org.jellyfin.mobile.nflix.i18n.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -65,10 +52,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -87,6 +72,7 @@ import org.jellyfin.mobile.nflix.ui.screens.HorusDetailScreen
 import org.jellyfin.mobile.nflix.ui.screens.HorusRequestsScreen
 import org.jellyfin.mobile.nflix.ui.screens.HorusScreen
 import org.jellyfin.mobile.nflix.ui.screens.LibraryScreen
+import org.jellyfin.mobile.nflix.ui.screens.MiniPlayer
 import org.jellyfin.mobile.nflix.ui.screens.MusicScreen
 import org.jellyfin.mobile.nflix.ui.screens.NoticeDetailScreen
 import org.jellyfin.mobile.nflix.ui.screens.NoticesScreen
@@ -310,47 +296,6 @@ private fun BottomBar(navigator: Navigator) {
             selected = barTabs.indexOf(navigator.barTab),
             onSelect = { navigator.selectTab(barTabs[it]) },
         )
-    }
-}
-
-@Composable
-private fun MiniPlayer(onOpen: () -> Unit) {
-    val deps = LocalDeps.current
-    val state by deps.music.state.collectAsState()
-    val track = state.current ?: return
-    var progress by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    LaunchedEffect(track.id, state.isPlaying) {
-        while (true) {
-            val duration = deps.music.duration()
-            progress = if (duration > 0) deps.music.position().toFloat() / duration else 0f
-            delay(500)
-        }
-    }
-    val corner by animateDpAsState(if (state.isPlaying) 18.dp else 22.dp, label = "mini-corner")
-    Surface(
-        color = Nflix.SurfaceHigh,
-        shape = RoundedCornerShape(corner),
-        shadowElevation = 10.dp,
-        modifier = Modifier.padding(horizontal = 14.dp).fillMaxWidth().pressable(onOpen, { ItemMenu.showPlayer() }),
-    ) {
-        Column {
-            Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                NImage(track.artwork, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).sharedPoster("now-playing-art"))
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(track.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(track.artist, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                IconButton(onClick = { deps.music.toggle() }) {
-                    AnimatedContent(state.isPlaying, label = "mini-play") { playing ->
-                        Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Lecture", tint = Nflix.Text)
-                    }
-                }
-                IconButton(onClick = { deps.music.next() }) { Icon(Icons.Rounded.SkipNext, "Suivant", tint = Nflix.Text) }
-            }
-            Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.08f))) {
-                Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(2.dp).background(Nflix.Red))
-            }
-        }
     }
 }
 
