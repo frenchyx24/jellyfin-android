@@ -153,6 +153,7 @@ fun GroupRow(
     subtitle: String? = null,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    subtitleLines: Int = 1,
 ) {
     Row(
         modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
@@ -163,7 +164,7 @@ fun GroupRow(
         if (icon != null) Icon(icon, null, tint = Color(0xFFB9B9BE), modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Ds.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Ds.Secondary, maxLines = subtitleLines, overflow = TextOverflow.Ellipsis)
         }
         when {
             trailing != null -> trailing()
@@ -173,10 +174,18 @@ fun GroupRow(
 }
 
 @Composable
-fun GroupSwitchRow(icon: ImageVector?, title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit, subtitle: String? = null) {
-    GroupRow(icon, title, subtitle = subtitle, onClick = { onCheckedChange(!checked) }) {
-        Switch(checked, onCheckedChange, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Ds.Chip))
-    }
+fun GroupSwitchRow(
+    icon: ImageVector?,
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    subtitleLines: Int = 1,
+) {
+    GroupRow(icon, title, subtitle = subtitle, subtitleLines = subtitleLines, onClick = if (enabled) { { onCheckedChange(!checked) } } else null, trailing = {
+        Switch(checked, onCheckedChange, enabled = enabled, colors = SwitchDefaults.colors(checkedTrackColor = Nflix.Red, checkedThumbColor = Color.White, uncheckedTrackColor = Ds.Chip))
+    })
 }
 
 enum class PillStyle { Primary, White, Tonal }

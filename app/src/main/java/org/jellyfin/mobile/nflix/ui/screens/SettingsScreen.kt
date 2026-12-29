@@ -1,8 +1,5 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -35,30 +32,9 @@ import androidx.compose.material.icons.rounded.Cake
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.ClosedCaption
-import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.DataSaverOn
-import androidx.compose.material.icons.rounded.FormatSize
-import androidx.compose.material.icons.rounded.DarkMode
-import androidx.compose.material.icons.rounded.VideoLibrary
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.Memory
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.SwipeVertical
-import androidx.compose.material.icons.rounded.SwipeRight
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -69,7 +45,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,19 +55,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.edit
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.jellyfin.mobile.BuildConfig
-import org.jellyfin.mobile.nflix.ui.LocalDeps
 import org.jellyfin.mobile.nflix.ui.LocalNavigator
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.Route
@@ -103,7 +71,6 @@ import org.jellyfin.mobile.nflix.ui.SeasonGlyphIcon
 import org.jellyfin.mobile.nflix.ui.SeasonBirthday
 import org.jellyfin.mobile.nflix.ui.SeasonIntensity
 import org.jellyfin.mobile.nflix.ui.SeasonScene
-import org.jellyfin.mobile.utils.Constants
 
 // ---- Building blocks (same language as Mira Connect) ----------------------------------------
 
@@ -221,217 +188,6 @@ internal fun SettingsHeader(title: String, subtitle: String, modifier: Modifier 
 }
 
 // ---- Settings ---------------------------------------------------------------------------------
-
-/** App settings: appearance, video player, music, downloads, about. Same keys as the old screen. */
-@Composable
-fun SettingsScreen() {
-    val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val prefs = remember { context.getSharedPreferences("${context.packageName}_preferences", Context.MODE_PRIVATE) }
-    fun bool(key: String, default: Boolean) = prefs.getBoolean(key, default)
-    var landscape by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_START_LANDSCAPE_VIDEO_IN_LANDSCAPE, false)) }
-    var swipe by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_ALLOW_SWIPE_GESTURES, true)) }
-    var brightness by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_REMEMBER_BRIGHTNESS, false)) }
-    var speedUp by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_ALLOW_PRESS_SPEED_UP, true)) }
-    var background by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_ALLOW_BACKGROUND_AUDIO, false)) }
-    var horizontal by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_ALLOW_HORIZONTAL_GESTURE, true)) }
-    var ass by remember { mutableStateOf(bool(Constants.PREF_EXOPLAYER_DIRECT_PLAY_ASS, true)) }
-    var buffer by remember { mutableStateOf(prefs.getString(Constants.PREF_EXOPLAYER_NETWORK_BUFFER, Constants.NETWORK_BUFFER_AUTO) ?: Constants.NETWORK_BUFFER_AUTO) }
-    var dismissible by remember { mutableStateOf(bool(Constants.PREF_MUSIC_NOTIFICATION_ALWAYS_DISMISSIBLE, false)) }
-    var download by remember { mutableStateOf(prefs.getInt(Constants.PREF_DOWNLOAD_METHOD, 0).coerceIn(0, 2)) }
-    fun put(key: String, value: Boolean) = prefs.edit { putBoolean(key, value) }
-
-    val seasonalSubtitle = NflixSeason.summary
-
-    Box(Modifier.fillMaxSize()) {
-        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 140.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { SettingsHeader("Réglages", "Apparence, lecture et téléchargements de Nflix.", Modifier.settleIn(0)) }
-
-            item { SectionLabel("Apparence", Modifier.settleIn(1)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(1), onClick = { navigator.open(Route.SeasonalSettings) }) {
-                    // Live miniature of the active season theme (or the automatic one when off).
-                    val shown = NflixSeason.theme.takeIf { it.isSeasonal } ?: NflixSeason.automatic
-                    SeasonPreview(shown, Modifier.fillMaxWidth().aspectRatio(2.6f), animated = true)
-                    Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        IconTile(Icons.Rounded.Celebration, shown.accent)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Thème saisonnier", fontWeight = FontWeight.SemiBold)
-                            Text(seasonalSubtitle, fontSize = 12.sp, color = Nflix.Muted, lineHeight = 17.sp)
-                        }
-                        Icon(Icons.Rounded.ChevronRight, null, tint = Nflix.Muted)
-                    }
-                }
-            }
-
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(1)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        // Language names are written in their own language and never translated (U+2060 prefix).
-                        SettingChoice(
-                            Icons.Rounded.Language, SettingTints.Sky, "Langue de l'application",
-                            "Textes de Nflix, des succès et des messages du serveur. L'application redémarre.",
-                            listOf(
-                                org.jellyfin.mobile.nflix.i18n.I18n.AUTO to "Auto",
-                                "fr" to "\u2060Français", "en" to "\u2060English", "es" to "\u2060Español",
-                            ),
-                            org.jellyfin.mobile.nflix.i18n.I18n.choice,
-                        ) { choice ->
-                            val activity = generateSequence(context) { (it as? android.content.ContextWrapper)?.baseContext }
-                                .filterIsInstance<android.app.Activity>().firstOrNull()
-                            if (activity != null) org.jellyfin.mobile.nflix.i18n.I18n.change(activity, choice)
-                        }
-                    }
-                }
-            }
-
-            item { SectionLabel("Appareils", Modifier.settleIn(2)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        SettingLink(Icons.Rounded.Tv, SettingTints.Coral, "Connecter une TV", "Recherchez les TV Nflix sur votre Wi-Fi, ou saisissez leur code.") {
-                            org.jellyfin.mobile.nflix.tv.TvLink.openDiscovery()
-                        }
-                    }
-                }
-            }
-
-            item { SectionLabel("Lecteur vidéo", Modifier.settleIn(2)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        PrefSwitch(Icons.Rounded.ScreenRotation, SettingTints.Sky, "Démarrer en paysage", "Les vidéos horizontales s'ouvrent directement en plein écran paysage.", landscape) { landscape = it; put(Constants.PREF_EXOPLAYER_START_LANDSCAPE_VIDEO_IN_LANDSCAPE, it) }
-                        PrefSwitch(Icons.Rounded.SwipeVertical, SettingTints.Violet, "Gestes luminosité et volume", "Glissez à gauche pour la luminosité, à droite pour le volume.", swipe) { swipe = it; put(Constants.PREF_EXOPLAYER_ALLOW_SWIPE_GESTURES, it) }
-                        PrefSwitch(Icons.Rounded.Brightness6, SettingTints.Amber, "Retenir la luminosité", "Garde la luminosité choisie d'une vidéo à l'autre.", brightness, enabled = swipe) {
-                            brightness = it; put(Constants.PREF_EXOPLAYER_REMEMBER_BRIGHTNESS, it)
-                            if (!it) prefs.edit { putFloat(Constants.PREF_EXOPLAYER_BRIGHTNESS, -1f) }
-                        }
-                        PrefSwitch(Icons.Rounded.SwipeRight, SettingTints.Mint, "Glisser pour avancer", "Un glissement horizontal déplace la lecture.", horizontal) { horizontal = it; put(Constants.PREF_EXOPLAYER_ALLOW_HORIZONTAL_GESTURE, it) }
-                        PrefSwitch(Icons.Rounded.FastForward, SettingTints.Coral, "Appui long : vitesse x2", "Maintenez l'écran pour accélérer temporairement.", speedUp) { speedUp = it; put(Constants.PREF_EXOPLAYER_ALLOW_PRESS_SPEED_UP, it) }
-                        PrefSwitch(Icons.Rounded.Headphones, SettingTints.Rose, "Son en arrière-plan", "La lecture continue quand vous quittez l'application.", background) { background = it; put(Constants.PREF_EXOPLAYER_ALLOW_BACKGROUND_AUDIO, it) }
-                        PrefSwitch(Icons.Rounded.Subtitles, SettingTints.Sky, "Sous-titres stylés natifs", "Affiche les sous-titres ASS/SSA avec leur mise en forme d'origine.", ass) { ass = it; put(Constants.PREF_EXOPLAYER_DIRECT_PLAY_ASS, it) }
-                        SettingChoice(
-                            Icons.Rounded.Memory, SettingTints.Violet, "Mémoire tampon", "Plus grand = moins de coupures sur une connexion instable.",
-                            listOf(Constants.NETWORK_BUFFER_AUTO to "Auto", Constants.NETWORK_BUFFER_LARGE to "Grande", Constants.NETWORK_BUFFER_EXTRA_LARGE to "Très grande"),
-                            buffer,
-                        ) { buffer = it; prefs.edit { putString(Constants.PREF_EXOPLAYER_NETWORK_BUFFER, it) } }
-                        SettingLink(Icons.Rounded.ClosedCaption, SettingTints.Amber, "Style des sous-titres", "Taille, couleur et fond, dans les réglages d'Android.", external = true) {
-                            runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_CAPTIONING_SETTINGS)) }
-                        }
-                    }
-                }
-            }
-
-            item { SectionLabel("Lecture 5.7", Modifier.settleIn(2)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        var ask by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.alwaysAsk) }
-                        PrefSwitch(Icons.Rounded.VideoLibrary, SettingTints.Coral, "« Êtes-vous toujours là ? »", "Après 3 épisodes enchaînés, la lecture se met en pause et demande confirmation.", ask) { ask = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.alwaysAsk = it }
-                        var dts by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.doubleTapSeek) }
-                        SettingChoice(
-                            Icons.Rounded.FastForward, SettingTints.Mint, "Double appui : avance de",
-                            "Un double appui sur la gauche ou la droite de la vidéo avance ou recule la lecture.",
-                            org.jellyfin.mobile.nflix.playback.PlaybackMemory.DoubleTapSeek.entries.map { it to it.label }, dts,
-                        ) { dts = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.doubleTapSeek = it }
-                        Text("Piste audio et sous-titres mémorisées par série, et reprise exacte après un crash : activés.", fontSize = 12.sp, color = Nflix.Muted, lineHeight = 17.sp, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-
-            item { SectionLabel("Affichage", Modifier.settleIn(2)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        var amoled by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.amoledBlack) }
-                        PrefSwitch(Icons.Rounded.DarkMode, SettingTints.Violet, "Noir AMOLED", "Fonds vraiment noirs, économes sur les écrans OLED.", amoled) { amoled = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.amoledBlack = it }
-                        var ts by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.textScale) }
-                        SettingChoice(
-                            Icons.Rounded.FormatSize, SettingTints.Sky, "Taille du texte",
-                            "${(ts * 100).toInt()} % de la taille normale.",
-                            listOf(0.85f to "Petit", 1f to "Normal", 1.15f to "Grand", 1.35f to "Très grand"), ts,
-                        ) { ts = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.textScale = it }
-                    }
-                }
-            }
-
-            item { SectionLabel("Données", Modifier.settleIn(2)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(2)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        var ds by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dataSaver) }
-                        PrefSwitch(Icons.Rounded.DataSaverOn, SettingTints.Mint, "Économiseur de données", "Les images sont téléchargées en plus petit, les aperçus et vidéos en fond sont coupés.", ds) { ds = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dataSaver = it }
-                        var vlc by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine) }
-                        PrefSwitch(Icons.Rounded.MusicNote, SettingTints.Rose, "Lecteur VLC", "Lit presque tous les formats sans conversion par le serveur. Désactivé : ancien lecteur.", vlc) { vlc = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.vlcEngine = it }
-                        var boost by remember { mutableStateOf(org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dialogueBoost) }
-                        PrefSwitch(Icons.Rounded.MusicNote, SettingTints.Rose, "Dialogues renforcés", "Voix plus audibles sur les films mixés trop bas.", boost) { boost = it; org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dialogueBoost = it }
-                        SettingsBackupRow()
-                    }
-                }
-            }
-
-            item { SectionLabel("Musique", Modifier.settleIn(3)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(3)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        PrefSwitch(Icons.Rounded.MusicNote, SettingTints.Rose, "Notification toujours effaçable", "Balayez la notification de lecture même pendant la musique.", dismissible) { dismissible = it; put(Constants.PREF_MUSIC_NOTIFICATION_ALWAYS_DISMISSIBLE, it) }
-                    }
-                }
-            }
-
-            item { SectionLabel("Téléchargements", Modifier.settleIn(4)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(4)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        SettingChoice(
-                            Icons.Rounded.Download, SettingTints.Mint, "Réseau autorisé",
-                            when (download) { 0 -> "Wi-Fi uniquement : aucune donnée mobile utilisée."; 1 -> "Wi-Fi et données mobiles."; else -> "Wi-Fi, données mobiles et itinérance." },
-                            listOf(0 to "Wi-Fi", 1 to "Mobile", 2 to "Itinérance"), download,
-                        ) { download = it; prefs.edit { putInt(Constants.PREF_DOWNLOAD_METHOD, it) } }
-                    }
-                }
-            }
-
-            item { SectionLabel("Application", Modifier.settleIn(5)) }
-            item {
-                GlassCard(Modifier.fillMaxWidth().settleIn(5)) {
-                    Column(Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
-                        SettingLink(Icons.Rounded.NotificationsActive, SettingTints.Coral, "Notifications", "Demandes, séries suivies, succès") { navigator.open(Route.AlertSettings) }
-                        if (BuildConfig.STORE_UPDATES) SettingLink(Icons.Rounded.SystemUpdate, SettingTints.Mint, "Rechercher une mise à jour", "Version ${BuildConfig.VERSION_NAME}") { scope.launch { deps.updater.check(force = true) } }
-                        SettingLink(Icons.Rounded.School, SettingTints.Amber, "Didacticiel", "Revoir la présentation de Nflix") { org.jellyfin.mobile.nflix.ui.tutorial.Tutorial.open() }
-                        var changelog by remember { mutableStateOf(false) }
-                        SettingLink(Icons.Rounded.NewReleases, SettingTints.Sky, "Nouveautés de la version", "Ce qui change dans cette version de Nflix") { changelog = true }
-                        if (changelog) {
-                            androidx.compose.material3.AlertDialog(
-                                onDismissRequest = { changelog = false },
-                                title = { Text("Nouveautés — Nflix ${BuildConfig.VERSION_NAME}") },
-                                text = {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        org.jellyfin.mobile.nflix.Changelog.entries.forEach { e ->
-                                            Text(e.title, fontWeight = FontWeight.Bold)
-                                            e.lines.forEach { Text("• $it", fontSize = 13.sp, color = Nflix.Muted) }
-                                        }
-                                    }
-                                },
-                                confirmButton = { TextButton(onClick = { changelog = false }) { Text("Fermer") } },
-                            )
-                        }
-                        SettingLink(Icons.AutoMirrored.Rounded.OpenInNew, SettingTints.Sky, "Réglages Android de l'app", "Autorisations, stockage, notifications", external = true) {
-                            runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) }
-                        }
-                    }
-                }
-            }
-            item {
-                val coldStart = remember { org.jellyfin.mobile.nflix.perf.PerfWatch.medianColdStart(context) }
-                Text("Nflix ${BuildConfig.VERSION_NAME}" + (coldStart?.let { " · démarrage $it ms" } ?: ""), color = Nflix.Muted.copy(alpha = .6f), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).settleIn(6))
-            }
-        }
-        BackButton()
-    }
-}
 
 // ---- Seasonal themes --------------------------------------------------------------------------
 
