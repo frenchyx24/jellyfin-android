@@ -768,7 +768,7 @@ private fun SearchResults(
             duration()
             jump?.let { item(key = "jump-${it.target.id}") { JumpCard(it, onOpen) } }
             best?.takeIf { it.id != jump?.series?.id }?.let { item(key = "best-${it.id}") { BestMatch(it, onOpen) } }
-            posterGridSection("horus", "Sur Horus — à demander", requestable, ::hitKey, expansion) { media, _ -> requestCard(media) }
+            posterGridSection("horus", "Sur Horus — à demander", requestable, ::hitKey, expansion, visible = 3) { media, _ -> requestCard(media) }
             if (genre != null) posterGridSection("genre", "Genre · $genre", genreItems, { "g-${it.id}" }, expansion) { hit, _ -> card(hit) }
             sections.forEach { (key, title, predicate) ->
                 val own = items.filter { predicate(it) && it.id != best?.id }

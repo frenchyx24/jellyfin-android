@@ -69,10 +69,10 @@ import org.jellyfin.mobile.nflix.cast.CastTarget
 
 /** Opens the screen picker, or the remote when a screen is connected. */
 @Composable
-fun CastButton(manager: CastManager, tint: Color = Color.White, onOpenRemote: () -> Unit = {}) {
+fun CastButton(manager: CastManager, modifier: Modifier = Modifier, tint: Color = Color.White, onOpenRemote: () -> Unit = {}) {
     val active by manager.active.collectAsState()
     var picking by remember { mutableStateOf(false) }
-    IconButton(onClick = { if (active != null) onOpenRemote() else picking = true }) {
+    IconButton(onClick = { if (active != null) onOpenRemote() else picking = true }, modifier = modifier) {
         Icon(if (active != null) Icons.Rounded.CastConnected else Icons.Rounded.Cast, if (active != null) "Télécommande de ${active?.target?.name}" else "Diffuser sur un écran", tint = if (active != null) Nflix.Red else tint)
     }
     if (picking) CastPicker(manager, onDismiss = { picking = false }) { picking = false }

@@ -367,7 +367,8 @@ private const val STORIES = 8
 private fun Stories(items: List<Item>, badges: Map<String, HeroBadge>) {
     val deps = LocalDeps.current
     var opened by rememberSaveable { mutableStateOf<Int?>(null) }
-    opened?.let { StoryViewer(items, badges, it) { opened = null } }
+    val scope = rememberCoroutineScope()
+    opened?.let { StoryViewer(items, badges, it, scope) { opened = null } }
     Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(4).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
@@ -45,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.CoroutineScope
 import org.jellyfin.mobile.nflix.data.HeroBadge
 import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.i18n.Text
@@ -67,11 +67,17 @@ internal fun storyStep(index: Int, step: Int, count: Int): Int? =
 
 /** Full screen viewer of the new releases: tap left or right, auto advance unless motion is reduced. */
 @Composable
-internal fun StoryViewer(items: List<Item>, badges: Map<String, HeroBadge>, start: Int, onClose: () -> Unit) {
+internal fun StoryViewer(
+    items: List<Item>,
+    badges: Map<String, HeroBadge>,
+    start: Int,
+    // Caller's scope: « Regarder » closes the viewer first, which would cancel a scope owned here.
+    playScope: CoroutineScope,
+    onClose: () -> Unit,
+) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val deps = LocalDeps.current
         val navigator = LocalNavigator.current
-        val scope = rememberCoroutineScope()
         val motion = rememberMotionAllowed()
         var index by remember { mutableStateOf(start) }
         var held by remember { mutableStateOf(false) }
@@ -158,7 +164,7 @@ internal fun StoryViewer(items: List<Item>, badges: Map<String, HeroBadge>, star
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PillButton("Regarder", { onClose(); deps.play(scope, item, navigator = navigator) }, Modifier.weight(1f), Icons.Rounded.PlayArrow, PillStyle.White)
+                    PillButton("Regarder", { onClose(); deps.play(playScope, item, navigator = navigator) }, Modifier.weight(1f), Icons.Rounded.PlayArrow, PillStyle.White)
                     PillButton("Plus d'infos", { onClose(); navigator.open(Route.Item(item.id)) }, Modifier.weight(1f), Icons.Rounded.Info, PillStyle.Tonal)
                 }
             }

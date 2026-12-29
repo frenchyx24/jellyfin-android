@@ -429,7 +429,7 @@ private fun ActivityContent(cal: StreakCalendar) {
             }
         }
         Text(
-            "Plus la case est rouge, plus la série de jours consécutifs est longue.",
+            "Plus la case est colorée, plus la série de jours consécutifs est longue.",
             style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
         )
     }

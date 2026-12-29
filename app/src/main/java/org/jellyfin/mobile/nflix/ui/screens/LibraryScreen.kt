@@ -3,6 +3,7 @@ package org.jellyfin.mobile.nflix.ui.screens
 import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
 import org.jellyfin.mobile.nflix.ui.design.redGlow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
@@ -287,8 +288,10 @@ fun BrowseGrid(
         header?.invoke(this)
         item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(countLabel, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, modifier = Modifier.weight(1f))
+                // Count on its own line: beside the chips it was squeezed to one letter per line.
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(countLabel, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, modifier = Modifier.fillMaxWidth())
                     if (video) {
                         NChip("Surprends-moi", false, Icons.Rounded.Casino) {
                             scope.launch {

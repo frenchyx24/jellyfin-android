@@ -202,7 +202,7 @@ fun NflixRoot(deps: AppDeps, navigator: Navigator, backEnabled: Boolean = true) 
                     enter = slideInVertically { it },
                     exit = slideOutVertically { it },
                 ) {
-                    BottomBar(navigator)
+                    BottomBar(navigator, decor = music.current == null)
                 }
             }
             // Announcement popups wait until the tutorial is closed.
@@ -282,7 +282,7 @@ private fun Screen(route: Route) {
 val ContentBottomPadding = 150.dp
 
 @Composable
-private fun BottomBar(navigator: Navigator) {
+private fun BottomBar(navigator: Navigator, decor: Boolean) {
     val deps = LocalDeps.current
     val notices by deps.plugins.notices.collectAsState()
     val readIds by deps.plugins.read.collectAsState()
@@ -291,7 +291,8 @@ private fun BottomBar(navigator: Navigator) {
     val family = org.jellyfin.mobile.nflix.family.FamilyBadges.total
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp, top = 8.dp)) {
         // Themed silhouette (graveyard, firs, city…) resting on the bar; never takes touches.
-        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-24).dp).padding(horizontal = 30.dp).fillMaxWidth().height(40.dp))
+        // Hidden under the mini player: it would be drawn over its controls.
+        if (decor) SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-24).dp).padding(horizontal = 30.dp).fillMaxWidth().height(40.dp))
         FloatingBottomBar(
             entries = barIcons.mapIndexed { index, (label, icon) ->
                 BarEntry(label, icon, dot = (index == 0 && unread > 0) || (index == barIcons.lastIndex && family > 0))

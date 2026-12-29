@@ -331,7 +331,10 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         @OptIn(ExperimentalLayoutApi::class)
         FlowRow(horizontalArrangement = Arrangement.SpaceEvenly, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-            CastButton(deps.cast, tint = accent, onOpenRemote = { castRemote = true })
+            Column(Modifier.widthIn(min = 74.dp, max = 104.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                CastButton(deps.cast, Modifier.size(26.dp), tint = accent, onOpenRemote = { castRemote = true })
+                Text("Diffuser", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted, modifier = Modifier.padding(top = 4.dp))
+            }
             val favorite = data?.inMyList == true
             ActionIcon(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", favorite, accent) { scope.launch { deps.jellyfin.setInMyList(item, !favorite) } }
             if (item.type == "Series") FollowBell(item.id, item.name)

@@ -2,6 +2,8 @@ package org.jellyfin.mobile.player.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -50,7 +52,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -501,13 +502,15 @@ private fun BottomBar(
             )
         }
         Spacer(Modifier.height(8.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
-            item { ToolPill(Icons.Rounded.Subtitles, "Audio et sous-titres") { openPanel(Panel.Tracks) } }
-            item { ToolPill(Icons.Rounded.Speed, if (state.speed == 1f) "Vitesse" else "Vitesse ${formatSpeed(state.speed)}") { openPanel(Panel.Speed) } }
-            if (source is RemoteJellyfinMediaSource) item { ToolPill(Icons.Rounded.HighQuality, "Qualité") { openPanel(Panel.Quality) } }
-            item { ToolPill(Icons.Rounded.AspectRatio, "Format") { openPanel(Panel.Format) } }
-            if (!source?.item?.chapters.isNullOrEmpty()) item { ToolPill(Icons.Rounded.Toc, "Chapitres") { openPanel(Panel.Chapters) } }
-            item { ToolPill(Icons.Rounded.Info, "Moteur") { openPanel(Panel.Info) } }
+        // Wraps instead of scrolling sideways (portrait).
+        @OptIn(ExperimentalLayoutApi::class)
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToolPill(Icons.Rounded.Subtitles, "Audio et sous-titres") { openPanel(Panel.Tracks) }
+            ToolPill(Icons.Rounded.Speed, if (state.speed == 1f) "Vitesse" else "Vitesse ${formatSpeed(state.speed)}") { openPanel(Panel.Speed) }
+            if (source is RemoteJellyfinMediaSource) ToolPill(Icons.Rounded.HighQuality, "Qualité") { openPanel(Panel.Quality) }
+            ToolPill(Icons.Rounded.AspectRatio, "Format") { openPanel(Panel.Format) }
+            if (!source?.item?.chapters.isNullOrEmpty()) ToolPill(Icons.Rounded.Toc, "Chapitres") { openPanel(Panel.Chapters) }
+            ToolPill(Icons.Rounded.Info, "Moteur") { openPanel(Panel.Info) }
         }
     }
 }
