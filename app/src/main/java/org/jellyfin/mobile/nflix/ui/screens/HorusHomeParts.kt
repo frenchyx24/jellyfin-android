@@ -412,27 +412,6 @@ internal fun HorusRequestTile(request: HorusRequest, onClick: () -> Unit, width:
     }
 }
 
-/** Last card of the requests row: opens the full requests page. */
-@Composable
-internal fun HorusSeeAllTile(count: Int, onClick: () -> Unit, width: Dp = 116.dp) {
-    val shape = RoundedCornerShape(10.dp)
-    Column(Modifier.width(width).pressable(onClick)) {
-        Box(
-            Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(shape)
-                .background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.28f), Nflix.SurfaceHigh)))
-                .border(1.dp, Nflix.Outline, shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Rounded.Inbox, null, tint = Color.White, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.height(8.dp))
-                Text("Tout voir", style = MaterialTheme.typography.labelLarge, color = Color.White)
-                if (count > 0) Text("$count demande${if (count > 1) "s" else ""}", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
-            }
-        }
-    }
-}
-
 @Composable
 internal fun HorusRequestSummary(requests: List<HorusRequest>, modifier: Modifier = Modifier) {
     val pending = requests.count { it.status == 1 }
@@ -597,28 +576,3 @@ private fun HorusHeroButton(label: String, icon: ImageVector, container: Color, 
     }
 }
 
-/** Section title with an optional "Tout voir" action (same look as the home rows). */
-@Composable
-internal fun HorusSectionHeader(title: String, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 22.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(4.dp, 18.dp).clip(CircleShape).background(Nflix.Red))
-        Spacer(Modifier.width(8.dp))
-        Text(
-            title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nflix.Text,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        if (onAction != null) {
-            Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(action ?: "Tout voir", style = MaterialTheme.typography.labelMedium, color = Nflix.Text)
-                Spacer(Modifier.width(5.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, null, tint = Nflix.Red, modifier = Modifier.size(10.dp))
-            }
-        }
-    }
-}

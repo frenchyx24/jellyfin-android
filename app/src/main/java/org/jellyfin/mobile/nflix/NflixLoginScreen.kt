@@ -409,7 +409,7 @@ private fun PrimaryButton(text: String, icon: ImageVector, busy: Boolean, enable
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(18.dp),
+        shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             backgroundColor = NflixRed,
             contentColor = Color.White,
@@ -451,7 +451,7 @@ private fun SecondaryButton(text: String, icon: ImageVector, enabled: Boolean = 
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(18.dp),
+        shape = CircleShape,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
         colors = ButtonDefaults.outlinedButtonColors(backgroundColor = Color.White.copy(alpha = 0.04f), contentColor = NflixText),
         modifier = Modifier.fillMaxWidth().height(56.dp),

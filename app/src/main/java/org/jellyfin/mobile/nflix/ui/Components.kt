@@ -1,5 +1,9 @@
 package org.jellyfin.mobile.nflix.ui
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -11,7 +15,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -30,14 +33,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForwardIos
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Movie
@@ -176,7 +174,7 @@ fun PosterCard(
     showQualityBadges: Boolean = false,
 ) {
     Column(modifier.width(width).pressable(onClick, onLongClick ?: { ItemMenu.show(item) })) {
-        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(8.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(8.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(12.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(12.dp))) {
             NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = item.name)
             if (showQualityBadges) {
                 val qb = org.jellyfin.mobile.nflix.data.QualityBadges.of(item)
@@ -214,7 +212,7 @@ fun WideCard(
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     Column(modifier.width(width).pressable(onClick, onLongClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(8.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(12.dp))) {
             NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = title)
             if (typeLabel != null) Badge(typeLabel, Color.Black.copy(alpha = 0.72f), Modifier.align(Alignment.TopStart).padding(6.dp))
             overlay()
@@ -243,7 +241,7 @@ fun HorusStatusBadge(status: HorusStatus, modifier: Modifier = Modifier) {
 fun HorusCard(media: HorusMedia, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = 120.dp) {
     val square = media.type == org.jellyfin.mobile.nflix.data.HorusType.Music
     Column(modifier.width(width).pressable(onClick)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 2f / 3f).clip(RoundedCornerShape(8.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(8.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(if (square) 1f else 2f / 3f).clip(RoundedCornerShape(12.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(12.dp))) {
             NImage(media.poster, Modifier.fillMaxSize().sharedPoster("horus-${media.type.api}-${media.id}"), description = media.title)
             HorusStatusBadge(media.status, Modifier.align(Alignment.TopStart).padding(6.dp))
             Badge(media.type.label, Color.Black.copy(alpha = 0.55f), Modifier.align(Alignment.BottomStart).padding(6.dp))
@@ -256,26 +254,7 @@ fun HorusCard(media: HorusMedia, onClick: () -> Unit, modifier: Modifier = Modif
 
 @Composable
 fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(
-        modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 22.dp, bottom = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SeasonSectionIcon()
-        Text(
-            title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Nflix.Text,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-        )
-        if (onAction != null) {
-            Row(
-                Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAction).padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(action ?: "Tout voir", style = MaterialTheme.typography.labelMedium, color = Nflix.Text)
-                Spacer(Modifier.width(5.dp))
-                Icon(Icons.AutoMirrored.Rounded.ArrowForwardIos, null, tint = Nflix.Red, modifier = Modifier.size(10.dp))
-            }
-        }
-    }
+    org.jellyfin.mobile.nflix.ui.design.SectionTitle(title, modifier, action ?: onAction?.let { "Tout voir" }, onAction)
 }
 
 /** Horizontal row with a header; items are keyed for stable recomposition. */

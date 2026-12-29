@@ -1,5 +1,8 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.OverlayTitle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -71,11 +74,10 @@ fun SupportScreen() {
         failed = result == null
         tickets = result ?: emptyList()
     }
-    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+    Box(Modifier.fillMaxSize().background(Nflix.Night).redGlow()) {
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item(key = "header") {
-                Row(Modifier.statusBarsPadding().padding(start = 64.dp, end = 12.dp, top = 14.dp, bottom = 4.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Mes signalements", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.weight(1f))
+                OverlayTitle("Mes signalements") {
                     IconButton(onClick = { reload++ }) { Icon(Icons.Rounded.Refresh, "Actualiser") }
                 }
                 Text(
@@ -92,6 +94,7 @@ fun SupportScreen() {
                 else -> items(list, key = { it.id }) { ticket -> TicketCard(ticket) }
             }
         }
+        BackButton()
     }
 }
 
@@ -100,7 +103,7 @@ private fun TicketCard(ticket: SupportTicket) {
     val improvement = ticket.kind == "improvement"
     val accent = if (improvement) Color(0xFFFFD54F) else Nflix.Red
     val (label, statusColor) = statusLabel(ticket.status)
-    Surface(color = Nflix.Surface, shape = RoundedCornerShape(18.dp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().appear()) {
+    Surface(color = Ds.Card, shape = Ds.CardShape, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().appear()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(34.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {

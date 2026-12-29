@@ -1,5 +1,8 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.OverlayTitle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -26,7 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -109,7 +111,7 @@ import java.io.ByteArrayOutputStream
 internal fun AdminOnly(title: String, content: @Composable () -> Unit) {
     val deps = LocalDeps.current
     val admin = rememberLoad("is-admin") { deps.admin.isAdmin(it) }
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         when {
             admin is Load.Failed -> EmptyState(Icons.Rounded.AdminPanelSettings, "Vérification impossible", admin.message, Modifier.align(Alignment.Center))
             admin.value == null -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Nflix.Red)
@@ -122,13 +124,7 @@ internal fun AdminOnly(title: String, content: @Composable () -> Unit) {
 
 @Composable
 internal fun AdminTitle(title: String, subtitle: String? = null, trailing: @Composable () -> Unit = {}) {
-    Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 64.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-            subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted) }
-        }
-        trailing()
-    }
+    OverlayTitle(title, subtitle = subtitle) { trailing() }
 }
 
 @Composable
@@ -202,7 +198,7 @@ fun AdminScreen() {
 @Composable
 internal fun AdminCard(icon: ImageVector, title: String, subtitle: String, color: Color, badge: Int? = null, onClick: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface)
             .clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -261,7 +257,7 @@ fun AdminDistributorsScreen() {
                 }
                 else -> itemsIndexed(current, key = { _, d -> d.id }) { index, d ->
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface)
                             .clickable { navigator.open(Route.AdminDistributorEdit(d.id)) }.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -457,10 +453,12 @@ fun AdminDistributorEditScreen(id: String?) {
                                 if (name.isBlank()) "Saisissez un nom pour chercher son logo." else "Aucun logo trouvé pour « $name ». Envoyez votre propre image.",
                                 style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 16.dp),
                             )
-                        } else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(found, key = { it.logoPath }) { logo ->
+                        } else Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            found.chunked(2).forEach { line ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    line.forEach { logo ->
                                 val selected = (pendingLogo as? PendingLogo.Tmdb)?.logo?.logoPath == logo.logoPath
-                                Column(Modifier.width(140.dp).clickable { pendingLogo = logo.let { PendingLogo.Tmdb(it) } }) {
+                                Column(Modifier.weight(1f).clickable { pendingLogo = logo.let { PendingLogo.Tmdb(it) } }) {
                                     Box(
                                         Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(10.dp))
                                             .background(if (lightPlate) Color(0xFFF3F3F3) else Color(0xFF1C1C1C))
@@ -469,6 +467,9 @@ fun AdminDistributorEditScreen(id: String?) {
                                     ) { NImage(logo.previewUrl, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, placeholderIcon = null, background = Color.Transparent) }
                                     Text(logo.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     logo.country?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = Nflix.Muted) }
+                                }
+                                    }
+                                    if (line.size < 2) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -488,10 +489,12 @@ fun AdminDistributorEditScreen(id: String?) {
                                 animatedError ?: if (name.isBlank()) "Saisissez un nom pour chercher des animations." else "Aucune animation pour « $name ».",
                                 style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, modifier = Modifier.padding(horizontal = 16.dp),
                             )
-                        } else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            items(found, key = { "giphy-${it.id}" }) { candidate ->
+                        } else Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            found.chunked(2).forEach { line ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    line.forEach { candidate ->
                                 val selected = (pendingLogo as? PendingLogo.Giphy)?.candidate?.id == candidate.id
-                                Column(Modifier.width(140.dp).clickable { pendingLogo = PendingLogo.Giphy(candidate) }) {
+                                Column(Modifier.weight(1f).clickable { pendingLogo = PendingLogo.Giphy(candidate) }) {
                                     Box(
                                         Modifier.fillMaxWidth().aspectRatio(2f).clip(RoundedCornerShape(10.dp))
                                             .background(if (lightPlate) Color(0xFFF3F3F3) else Color(0xFF1C1C1C))
@@ -500,6 +503,9 @@ fun AdminDistributorEditScreen(id: String?) {
                                     ) { NImage(candidate.previewUrl, Modifier.fillMaxSize(), contentScale = if (candidate.sticker) ContentScale.Fit else ContentScale.Crop, placeholderIcon = null, background = Color.Transparent) }
                                     Text(candidate.title.ifBlank { "Animation" }, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(if (candidate.sticker) "Autocollant" else "GIF", style = MaterialTheme.typography.labelSmall, color = Nflix.Muted)
+                                }
+                                    }
+                                    if (line.size < 2) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -631,7 +637,7 @@ fun AdminRequestsScreen() {
                 else -> items(list, key = { it.request.id }) { pending ->
                     val request = pending.request
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface)
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface)
                             .clickable { navigator.open(Route.HorusDetail(request.type, request.media.id)) }.padding(12.dp),
                     ) {
                         NImage(request.media.poster, Modifier.width(70.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(8.dp)))
@@ -694,7 +700,7 @@ fun AdminActivityScreen() {
                 list.isEmpty() -> item { EmptyState(Icons.Rounded.Sensors, "Personne en ligne", "Aucun appareil actif depuis 16 minutes.") }
                 else -> items(list, key = { "${it.user}-${it.device}-${it.client}" }) { session ->
                     Row(
-                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Nflix.Surface).padding(12.dp),
+                        Modifier.padding(horizontal = 16.dp, vertical = 6.dp).fillMaxWidth().clip(Ds.CardShape).background(Nflix.Surface).padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         NImage(session.itemId?.let { deps.api.imageUrl(it, maxWidth = 200) }, Modifier.width(56.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(6.dp)), placeholderIcon = Icons.Rounded.Sensors)

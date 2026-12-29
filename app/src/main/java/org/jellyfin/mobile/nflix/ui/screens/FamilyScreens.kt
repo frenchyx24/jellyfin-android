@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.family.ProfileNames
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -226,7 +227,7 @@ private fun FamilyHeader(me: FamilyMe?, refresh: () -> Unit) {
     Row(Modifier.statusBarsPadding().padding(start = 64.dp, end = 10.dp, top = 12.dp, bottom = 6.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(if (family == null) "FAMILLE" else "MA FAMILLE", color = Color.White.copy(alpha = .6f), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
-            Text(family?.name ?: "Nflix Famille", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(family?.name ?: "Nflix Famille", color = Color.White, fontSize = 28.sp, letterSpacing = (-1).sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (family != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
                     Box {
@@ -350,7 +351,7 @@ fun SwitchBackBanner(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val state = deps.switcher.state ?: return
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Nflix.SurfaceHigh).padding(12.dp),
+        modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).clip(Ds.CardShape).background(Nflix.SurfaceHigh).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -1055,7 +1056,7 @@ private fun MessagesTab(outerReload: Int) {
             current.isEmpty() -> item { EmptyState(Icons.Rounded.Forum, "Aucune conversation", "Rejoignez une famille ou ajoutez des amis pour discuter.") }
             else -> itemsIndexed(current, key = { _, c -> c.id }) { index, c ->
                 Row(
-                    Modifier.fillMaxWidth().appear(index).clip(RoundedCornerShape(18.dp)).background(Nflix.Surface).clickable { navigator.open(Route.FamilyChat(c.id, c.title, c.peerUserId)) }.padding(12.dp),
+                    Modifier.fillMaxWidth().appear(index).clip(Ds.CardShape).background(Nflix.Surface).clickable { navigator.open(Route.FamilyChat(c.id, c.title, c.peerUserId)) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (c.kind == "family") {
@@ -1134,7 +1135,7 @@ fun FamilyChatScreen(conversationId: String, title: String, peer: String? = null
     Box(Modifier.fillMaxSize().background(Nflix.Night)) {
         Column(Modifier.fillMaxSize().imePadding()) {
             Row(
-                Modifier.fillMaxWidth().background(Nflix.Surface).statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().background(Ds.Card).statusBarsPadding().padding(start = 64.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (peer != null) UserBubble(peer, title, true, 40)

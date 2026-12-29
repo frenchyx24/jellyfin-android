@@ -1,5 +1,8 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.OverlayTitle
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -29,7 +32,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -119,6 +121,7 @@ private enum class RequestFilter(val label: String, val accepts: (Stage) -> Bool
     Declined("Refusées", { it == Stage.Declined || it == Stage.Failed }),
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun HorusRequestsScreen() {
     val deps = LocalDeps.current
@@ -143,25 +146,21 @@ fun HorusRequestsScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         val all = requests.orEmpty().distinctBy { it.id }
         val shown = all.filter { filter.accepts(it.stage) }
             .sortedWith(compareByDescending<HorusRequest> { it.downloading }.thenByDescending { it.createdAt })
         LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
             item(key = "title") {
-                Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 64.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Mes demandes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        val active = all.count { it.downloading }
-                        Text(
-                            when {
-                                requests == null -> "Chargement…"
-                                active > 0 -> "$active en téléchargement · actualisé en direct"
-                                else -> "${all.size} demande(s)"
-                            },
-                            style = MaterialTheme.typography.bodySmall, color = Nflix.Muted,
-                        )
-                    }
+                val active = all.count { it.downloading }
+                OverlayTitle(
+                    "Mes demandes",
+                    subtitle = when {
+                        requests == null -> "Chargement…"
+                        active > 0 -> "$active en téléchargement · actualisé en direct"
+                        else -> "${all.size} demande(s)"
+                    },
+                ) {
                     IconButton(onClick = { refreshTick++ }, enabled = !refreshing) {
                         if (refreshing) CircularProgressIndicator(Modifier.size(20.dp), color = Nflix.Red, strokeWidth = 2.dp)
                         else Icon(Icons.Rounded.Refresh, "Actualiser")
@@ -169,8 +168,8 @@ fun HorusRequestsScreen() {
                 }
             }
             item(key = "filters") {
-                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(RequestFilter.entries, key = { it.name }) { f ->
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RequestFilter.entries.forEach { f ->
                         val count = all.count { f.accepts(it.stage) }
                         NChip(if (f == RequestFilter.All) f.label else "${f.label} · $count", f == filter) { filter = f }
                     }
@@ -178,7 +177,7 @@ fun HorusRequestsScreen() {
             }
             when {
                 requests == null && error != null -> item(key = "error") { EmptyState(Icons.Rounded.Inbox, "Horus est injoignable", error) }
-                requests == null -> items(4, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(190.dp), RoundedCornerShape(18.dp)) }
+                requests == null -> items(4, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().height(190.dp), Ds.CardShape) }
                 shown.isEmpty() -> item(key = "empty") {
                     EmptyState(
                         Icons.Rounded.Inbox,
@@ -210,8 +209,8 @@ private fun RequestCard(request: HorusRequest, onCancel: () -> Unit) {
     val media = request.media
     Column(
         Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp)).background(Nflix.Surface)
-            .border(1.dp, if (stage == Stage.Downloading) Nflix.Info.copy(alpha = 0.35f) else Nflix.Outline, RoundedCornerShape(18.dp))
+            .clip(Ds.CardShape).background(Nflix.Surface)
+            .border(1.dp, if (stage == Stage.Downloading) Nflix.Info.copy(alpha = 0.35f) else Nflix.Outline, Ds.CardShape)
             .clickable { navigator.open(Route.HorusDetail(request.type, media.id)) }
             .animateContentSize(),
     ) {

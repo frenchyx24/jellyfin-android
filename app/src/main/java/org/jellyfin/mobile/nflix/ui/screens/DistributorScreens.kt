@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.redGlow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,26 +99,23 @@ fun DistributorScreen(id: String) {
     val titles = rememberLoad("distributor-titles", id, tab, distributor) {
         distributor?.let { deps.admin.titles(it, tab.types, limit = 300).items }
     }.value
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().redGlow()) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(108.dp),
+            columns = GridCells.Fixed(3),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = ContentBottomPadding),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "header", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Nflix.Red.copy(alpha = 0.25f), Color.Transparent)))
-                        .statusBarsPadding().padding(top = 60.dp, bottom = 8.dp),
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(top = 60.dp, bottom = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (distributor != null) DistributorLogo(distributor, Modifier.width(220.dp), height = 72.dp)
                     Spacer(Modifier.height(10.dp))
                     titles?.let { Text("${it.size} titre(s)", style = MaterialTheme.typography.bodyMedium, color = Nflix.Muted) }
                     Spacer(Modifier.height(12.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        DistributorTab.entries.forEach { t -> NChip(t.label, t == tab) { tab = t } }
-                    }
+                    FillChips(DistributorTab.entries, tab, { it.label }, { tab = it })
                 }
             }
             when {

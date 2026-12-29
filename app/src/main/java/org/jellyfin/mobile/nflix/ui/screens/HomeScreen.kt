@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.material.icons.rounded.AutoAwesome
 import org.jellyfin.mobile.nflix.data.HeroBadge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
@@ -269,7 +270,7 @@ private fun HomeList(home: HomeData?, error: String?, listState: LazyListState, 
             return@LazyColumn
         }
         val stories = home.rows.firstOrNull { it.key == "fresh" }?.items.orEmpty().take(STORIES)
-        if (stories.isNotEmpty()) item(key = "stories", contentType = "stories") { Stories(stories) }
+        if (stories.isNotEmpty()) item(key = "stories", contentType = "stories") { Stories(stories, home.badges) }
         if (home.hero.isNotEmpty()) item(key = "hero", contentType = "hero") { HomeBillboard(home.hero, home.badges) }
         order.lead.forEach { homeRow(it, userData, expansion, deps, navigator) }
         item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(home.hasSagas) }
@@ -363,19 +364,20 @@ private const val STORIES = 8
 
 /** Newest titles as round "stories", four per line. */
 @Composable
-private fun Stories(items: List<Item>) {
+private fun Stories(items: List<Item>, badges: Map<String, HeroBadge>) {
     val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
+    var opened by rememberSaveable { mutableStateOf<Int?>(null) }
+    opened?.let { StoryViewer(items, badges, it) { opened = null } }
     Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(4).forEach { line ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 line.forEach { item ->
                     Column(
-                        Modifier.weight(1f).pressable({ navigator.open(Route.Item(item.id, "story/${item.id}")) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) }),
+                        Modifier.weight(1f).pressable({ opened = items.indexOf(item) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) }),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Box(Modifier.size(66.dp).border(2.5.dp, Nflix.Red, CircleShape).padding(5.dp).clip(CircleShape)) {
-                            NImage(deps.jellyfin.primary(item, 200), Modifier.fillMaxSize().sharedPoster("story/${item.id}"), description = item.name)
+                            NImage(deps.jellyfin.primary(item, 200), Modifier.fillMaxSize(), description = item.name)
                         }
                         Text(item.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -391,6 +393,7 @@ private fun Shortcuts(hasSagas: Boolean) {
     val navigator = LocalNavigator.current
     val entries = buildList<Triple<String, ImageVector, () -> Unit>> {
         if (hasSagas) add(Triple("Sagas", Icons.Rounded.CollectionsBookmark) { navigator.open(Route.Browse("all", "Sagas", "BoxSet")) })
+        add(Triple("Pour vous", Icons.Rounded.AutoAwesome) { navigator.open(Route.Library) })
         add(Triple("Calendrier", Icons.Rounded.CalendarMonth) { navigator.open(Route.Releases) })
         add(Triple("Demandes", Icons.Rounded.Inbox) { navigator.selectTab(Route.Horus) })
     }
