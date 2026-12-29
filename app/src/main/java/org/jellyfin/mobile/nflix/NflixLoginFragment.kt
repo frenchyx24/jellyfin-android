@@ -214,6 +214,7 @@ class NflixLoginFragment : Fragment() {
             throw error
         } catch (error: Exception) {
             nflixSession.clear()
+            context?.let(org.jellyfin.mobile.nflix.data.CatalogCache::clear)
             throw error
         }
     }

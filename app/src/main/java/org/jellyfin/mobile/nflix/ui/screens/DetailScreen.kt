@@ -1,5 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.ui.unit.Dp
+import org.jellyfin.mobile.nflix.ui.Navigator
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.PillButton
+import org.jellyfin.mobile.nflix.ui.design.PillStyle
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -27,8 +34,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,17 +58,11 @@ import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRowDefaults
-import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import org.jellyfin.mobile.nflix.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -84,7 +83,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -110,7 +108,6 @@ import org.jellyfin.mobile.nflix.ui.formatTicks
 import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.rememberReloader
-import org.jellyfin.mobile.nflix.ui.rowSection
 import org.jellyfin.mobile.nflix.ui.sharedPoster
 import org.jellyfin.mobile.nflix.ui.value
 
@@ -128,6 +125,13 @@ fun DetailScreen(id: String, origin: String?) {
     val trailerUrl = rememberLoad("hero-trailer", id) {
         if ((item?.localTrailerCount ?: 0) > 0) deps.jellyfin.localTrailers(id).firstOrNull()?.let(deps.jellyfin::trailerStreamUrl) else null
     }.value
+    val expansion = rememberSectionExpansion()
+    // Loaded here so that the grids below stay lazy, one row per item.
+    val similar = rememberLoad("similar", id) { deps.jellyfin.similar(id) }.value.orEmpty()
+    val children = rememberLoad("children", id, item?.type) {
+        if (item?.type == "BoxSet") deps.jellyfin.children(id, "ProductionYear,SortName") else emptyList()
+    }.value.orEmpty()
+    val navigator = LocalNavigator.current
     val collapsed by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 900 } }
     Box(Modifier.fillMaxSize().background(Nflix.Night)) {
         if (merged == null) {
@@ -152,12 +156,16 @@ fun DetailScreen(id: String, origin: String?) {
                 when (merged.type) {
                     "Series" -> item(key = "seasons") { Seasons(merged, accent) }
                     "Season" -> item(key = "episodes") { EpisodeList(merged.seriesId ?: merged.id, merged.id, accent) }
-                    "BoxSet" -> item(key = "children") { CollectionChildren(merged) }
                 }
-                if (merged.people.isNotEmpty()) {
-                    rowSection("cast", "Distribution", merged.people.take(30), { it.id + (it.role ?: "") }) { person -> CastCard(person) }
+                if (merged.type == "BoxSet") {
+                    posterGridSection("children", "Dans cette collection (${children.size})", children, { it.id }, expansion, visible = 12) { child, _ ->
+                        TitlePoster(child, "boxset/${child.id}", navigator)
+                    }
                 }
-                item(key = "similar") { SimilarRow(merged) }
+                posterGridSection("cast", "Distribution", merged.people.take(30), { it.id + (it.role ?: "") }, expansion) { person, _ -> CastCard(person) }
+                posterGridSection("similar", "Vous aimerez aussi", similar, { it.id }, expansion) { other, _ ->
+                    TitlePoster(other, "similar-${merged.id}/${other.id}", navigator)
+                }
             }
         }
         val m = merged
@@ -296,35 +304,23 @@ private fun Actions(item: Item, accent: Color, onChanged: () -> Unit) {
     val pulse = rememberArrivalPulse(item.id)
     var castRemote by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Button(
-            onClick = { if (item.isBook) navigator.open(Route.Reader(item.id)) else deps.play(scope, item, navigator = navigator) },
-            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer { scaleX = pulse; scaleY = pulse },
-        ) {
-            Icon(if (item.isBook) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.PlayArrow, null, Modifier.size(28.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(
-                when {
-                    item.isBook -> "Lire"
-                    resumable -> "Reprendre"
-                    else -> "Lecture"
-                },
-                fontWeight = FontWeight.Bold, fontSize = 17.sp,
-            )
-        }
+        PillButton(
+            when {
+                item.isBook -> "Lire"
+                resumable -> "Reprendre"
+                else -> "Lecture"
+            },
+            { if (item.isBook) navigator.open(Route.Reader(item.id)) else deps.play(scope, item, navigator = navigator) },
+            Modifier.fillMaxWidth().graphicsLayer { scaleX = pulse; scaleY = pulse },
+            icon = if (item.isBook) Icons.AutoMirrored.Rounded.MenuBook else Icons.Rounded.PlayArrow,
+            style = PillStyle.White,
+        )
         if (item.isPlayableVideo || item.type == "Season") {
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = { deps.download(item) },
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White.copy(alpha = 0.14f), contentColor = Color.White),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) {
-                Icon(Icons.Rounded.Download, null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (item.type == "Season") "Télécharger la saison" else "Télécharger", fontWeight = FontWeight.SemiBold)
-            }
+            PillButton(
+                if (item.type == "Season") "Télécharger la saison" else "Télécharger", { deps.download(item) },
+                Modifier.fillMaxWidth(), icon = Icons.Rounded.Download, style = PillStyle.Tonal,
+            )
         }
         if (resumable && deps.plugins.enhanced.showWatchProgress) {
             Spacer(Modifier.height(12.dp))
@@ -445,20 +441,8 @@ private fun Seasons(series: Item, accent: Color) {
     var selected by rememberSaveable(series.id) { mutableStateOf(-1) }
     val index = if (selected >= 0) selected.coerceIn(0, seasons.lastIndex) else seasons.indexOfFirst { (it.userData?.unplayed ?: 0) > 0 }.coerceAtLeast(0)
     Column(Modifier.padding(top = 18.dp)) {
-        ScrollableTabRow(
-            selectedTabIndex = index,
-            edgePadding = 16.dp,
-            containerColor = Color.Transparent,
-            contentColor = Nflix.Text,
-            divider = {},
-            indicator = { positions ->
-                if (index < positions.size) TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(positions[index]), color = Nflix.Red)
-            },
-        ) {
-            seasons.forEachIndexed { i, season ->
-                Tab(selected = i == index, onClick = { selected = i }, text = { Text(season.name, maxLines = 1) })
-            }
-        }
+        // Every season on screen: the chips wrap instead of scrolling sideways.
+        FillChips(seasons.indices.toList(), index, label = { seasons[it].name }, onSelect = { selected = it }, perRow = minOf(seasons.size, 3))
         val season = seasons[index]
         SeasonTools(season, accent)
         AnimatedContent(
@@ -518,44 +502,16 @@ private fun EpisodeList(seriesId: String, seasonId: String, accent: Color = Nfli
 }
 
 @Composable
-private fun CollectionChildren(collection: Item) {
+private fun TitlePoster(item: Item, origin: String, navigator: Navigator) {
     val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    val children = rememberLoad("children", collection.id) { deps.jellyfin.children(collection.id, "ProductionYear,SortName") }.value.orEmpty()
-    if (children.isEmpty()) return
-    Column {
-        org.jellyfin.mobile.nflix.ui.SectionHeader("Dans cette collection (${children.size})")
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(children.distinctBy { it.id }, key = { it.id }) { child ->
-                val origin = "boxset/${child.id}"
-                PosterCard(child, deps.jellyfin.primary(child, 300), origin, { navigator.open(Route.Item(child.id, origin)) })
-            }
-        }
-    }
-}
-
-@Composable
-private fun SimilarRow(item: Item) {
-    val deps = LocalDeps.current
-    val navigator = LocalNavigator.current
-    val similar = rememberLoad("similar", item.id) { deps.jellyfin.similar(item.id) }.value.orEmpty()
-    if (similar.isEmpty()) return
-    Column {
-        org.jellyfin.mobile.nflix.ui.SectionHeader("Vous aimerez aussi")
-        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            items(similar.distinctBy { it.id }, key = { it.id }) { other ->
-                val origin = "similar-${item.id}/${other.id}"
-                PosterCard(other, deps.jellyfin.primary(other, 300), origin, { navigator.open(Route.Item(other.id, origin)) })
-            }
-        }
-    }
+    PosterCard(item, deps.jellyfin.primary(item, 300), origin, { navigator.open(Route.Item(item.id, origin)) }, Modifier.fillMaxWidth(), width = Dp.Unspecified)
 }
 
 @Composable
 private fun CastCard(person: org.jellyfin.mobile.nflix.data.Person) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    Column(Modifier.width(92.dp).pressable({ navigator.open(Route.Person(person.id, person.name)) }), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().pressable({ navigator.open(Route.Person(person.id, person.name)) }), horizontalAlignment = Alignment.CenterHorizontally) {
         NImage(deps.jellyfin.personImage(person), Modifier.size(84.dp).clip(CircleShape), placeholderIcon = Icons.Rounded.Person)
         Spacer(Modifier.height(6.dp))
         Text(person.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
