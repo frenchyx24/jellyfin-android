@@ -12,7 +12,11 @@ import org.jellyfin.mobile.nflix.data.HorusType
 
 /** Destinations of the native Nflix app. */
 sealed class Route(val key: String) {
-    sealed class Tab(key: String) : Route(key)
+    /**
+     * A destination of the bottom bar or a top section. A [section] replaces the whole history when
+     * opened from a page; the others stack on top like any page (and still go back where they came from).
+     */
+    sealed class Tab(key: String, val section: Boolean = true) : Route(key)
     data object Home : Tab("home")
     data object Library : Tab("library")
     data object Music : Tab("music")
@@ -28,12 +32,12 @@ sealed class Route(val key: String) {
     data class Reader(val id: String) : Route("reader/$id")
     data class HorusDetail(val type: HorusType, val id: String) : Route("horus/${type.api}/$id")
     data class Browse(val viewId: String, val title: String, val types: String?, val genre: String? = null, val studioId: String? = null) : Route("browse/$viewId/$genre/$studioId")
-    data object Search : Route("search")
+    data object Search : Tab("search", section = false)
     data object NowPlaying : Route("nowplaying")
     data object Notices : Route("notices")
     data class NoticeDetail(val id: String) : Route("notices/$id")
     data object Support : Route("support")
-    data object Profile : Route("profile")
+    data object Profile : Tab("profile", section = false)
     data object Badges : Route("badges")
     data class Audiobook(val id: String) : Route("audiobook/$id")
     data object LikedSongs : Route("liked-songs")
@@ -61,7 +65,7 @@ sealed class Route(val key: String) {
     data class OnlineAlbum(val id: String) : Route("online-album/$id")
     data class Saga(val name: String, val audio: Boolean) : Route("saga/$audio/$name")
     data object HorusRequests : Route("horus-requests")
-    data object Releases : Route("releases")
+    data object Releases : Tab("releases", section = false)
     data object AlertSettings : Route("alert-settings")
     data class AchievementHub(val tab: String = "Quests") : Route("achievement-hub/$tab")
     /** "Mes stats": activity heatmap, records, recap, goals, categories, suggestions, comparisons. */
@@ -74,6 +78,9 @@ sealed class Route(val key: String) {
     val isTab: Boolean get() = this is Tab
 }
 
+/** Entries of the bottom bar, in order. */
+val barTabs: List<Route.Tab> get() = listOf(Route.Home, Route.Search, Route.Releases, Route.Music, Route.Profile)
+
 @Stable
 class Navigator {
     val stack = mutableStateListOf<Route>(Route.Home)
@@ -83,10 +90,14 @@ class Navigator {
     val current: Route get() = stack.last()
     val currentTab: Route.Tab get() = stack.firstOrNull() as? Route.Tab ?: Route.Home
 
+    /** Bottom bar entry to light: the closest one in the history. Videos, books and Horus belong to Accueil. */
+    val barTab: Route.Tab
+        get() = stack.asReversed().firstNotNullOfOrNull { route -> barTabs.firstOrNull { it == route } } ?: Route.Home
+
     fun open(route: Route) {
         if (route == current) return
         forward = true
-        if (route is Route.Tab) {
+        if (route is Route.Tab && route.section) {
             stack.clear()
             stack.add(route)
         } else {

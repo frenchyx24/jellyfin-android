@@ -26,6 +26,8 @@ data class CachedHome(
     val hero: List<Item>,
     val rows: List<CachedHomeRow>,
     val badges: Map<String, HeroBadge> = emptyMap(),
+    val genres: List<String> = emptyList(),
+    val hasSagas: Boolean = false,
 )
 
 /**

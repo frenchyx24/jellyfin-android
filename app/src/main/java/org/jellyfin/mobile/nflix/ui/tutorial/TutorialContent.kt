@@ -17,24 +17,24 @@ object TutorialPages {
             "Bienvenue sur Nflix",
             "Films, séries, musique, livres et demandes : tout est réuni dans une seule app. Voici le tour du propriétaire en une minute.",
             listOf(
-                "La barre du bas mène à Accueil, Vidéos, Musique, Livres et Horus.",
+                "La barre du bas mène à Accueil, Rechercher, Nouveautés, Musique et Mon Nflix.",
                 "Vous pouvez passer ce guide à tout moment et le revoir depuis votre Profil.",
             ),
         ),
         TutorialPage(
             TutorialTopic.Home,
             "L'accueil",
-            "Le carrousel met en avant les titres à la une : faites-le défiler du doigt.",
+            "La grande affiche met en avant les titres à la une : faites-la glisser du doigt.",
             listOf(
                 "Reprendre et À suivre : continuez exactement là où vous vous étiez arrêté.",
-                "Les nouveautés de chaque bibliothèque s'affichent en rangées.",
-                "En haut à droite : la loupe pour Rechercher, la cloche pour les Annonces, votre avatar pour le Profil.",
+                "« Tout voir » déplie une rubrique.",
+                "En haut : les filtres Séries, Films, Animés et Livres ; à droite la diffusion, la recherche et votre profil.",
             ),
         ),
         TutorialPage(
             TutorialTopic.Videos,
             "Les vidéos",
-            "Films, séries et animés sont rangés par bibliothèque, en rangées ou en grilles d'affiches.",
+            "Films, séries et animés ont chacun leur filtre en haut de l'accueil.",
             listOf(
                 "Triez par ajouts récents, titre, année, note, vu récemment ou au hasard.",
                 "Filtrez : non vus, favoris ou en cours, et choisissez un genre.",
@@ -117,7 +117,7 @@ object TutorialPages {
         TutorialPage(
             TutorialTopic.Profile,
             "Votre profil",
-            "Touchez votre avatar en haut de l'accueil.",
+            "Touchez Mon Nflix, en bas de l'écran.",
             listOf(
                 "Mes succès : badges, rang et progression.",
                 "Téléchargements et Mes demandes Horus.",

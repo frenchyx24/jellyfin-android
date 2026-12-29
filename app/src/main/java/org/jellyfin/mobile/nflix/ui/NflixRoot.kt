@@ -10,8 +10,6 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,10 +21,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,16 +36,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.AccountBox
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SmartDisplay
+import org.jellyfin.mobile.nflix.ui.design.BarEntry
+import org.jellyfin.mobile.nflix.ui.design.FloatingBottomBar
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.TravelExplore
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,8 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -107,14 +100,12 @@ import org.jellyfin.mobile.nflix.ui.tutorial.Tutorial
 import org.jellyfin.mobile.nflix.ui.tutorial.TutorialHost
 import androidx.compose.ui.semantics.clearAndSetSemantics
 
-private data class TabSpec(val tab: Route.Tab, val label: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    TabSpec(Route.Home, "Accueil", Icons.Rounded.Home),
-    TabSpec(Route.Library, "Vidéos", Icons.Rounded.VideoLibrary),
-    TabSpec(Route.Music, "Musique", Icons.Rounded.LibraryMusic),
-    TabSpec(Route.Books, "Livres", Icons.Rounded.AutoStories),
-    TabSpec(Route.Horus, "Horus", Icons.Rounded.TravelExplore),
+private val barIcons = listOf(
+    "Accueil" to Icons.Rounded.Home,
+    "Rechercher" to Icons.Rounded.Search,
+    "Nouveautés" to Icons.Rounded.SmartDisplay,
+    "Musique" to Icons.Rounded.MusicNote,
+    "Mon Nflix" to Icons.Rounded.AccountBox,
 )
 
 /** Root of the native Nflix app. */
@@ -303,64 +294,24 @@ val ContentBottomPadding = 150.dp
 
 @Composable
 private fun BottomBar(navigator: Navigator) {
-    val selected = navigator.currentTab
     val deps = LocalDeps.current
     val notices by deps.plugins.notices.collectAsState()
     val readIds by deps.plugins.read.collectAsState()
     val dismissed by deps.plugins.dismissed.collectAsState()
     val unread = org.jellyfin.mobile.nflix.data.NoticeFormat.unread(notices, readIds, dismissed)
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(Color.Transparent, Nflix.Night.copy(alpha = 0.92f), Nflix.Night)))
-            .navigationBarsPadding()
-            .padding(top = 8.dp),
-    ) {
-        // Themed silhouette (graveyard, firs, city…) resting on the bar; drawn outside the bar's
-        // bounds so the bar keeps its height, and never takes touches.
-        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-14).dp).fillMaxWidth().height(40.dp))
-        val season = NflixSeason.theme
-        val seasonal = season.isSeasonal && NflixSeason.decorations
-        Surface(color = Nflix.Surface, shape = RoundedCornerShape(0.dp), tonalElevation = 0.dp, shadowElevation = 0.dp) {
-            Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    tabs.forEach { spec ->
-                        val active = spec.tab == selected
-                        val background by animateFloatAsState(if (active) 1f else 0f, tween(220), label = "tab-bg")
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .height(64.dp)
-                                .then(if (seasonal) Modifier.seasonGlow(background, RoundedCornerShape(16.dp), season.accent) else Modifier)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Nflix.Red.copy(alpha = (if (seasonal) 0.24f else 0.16f) * background))
-                                .then(if (seasonal && background > 0.01f) Modifier.border(1.dp, season.accent.copy(alpha = 0.8f * background), RoundedCornerShape(16.dp)) else Modifier)
-                                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { navigator.selectTab(spec.tab) }
-                                .padding(vertical = 5.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            val iconScale by animateFloatAsState(if (active) 1.06f else 1f, spring(dampingRatio = 0.7f), label = "icon")
-                            Box {
-                                Icon(spec.icon, spec.label, tint = if (active) Nflix.Red else Nflix.Muted, modifier = Modifier.size(21.dp).graphicsLayer { scaleX = iconScale; scaleY = iconScale })
-                                if (spec.tab == Route.Home && unread > 0) {
-                                    Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp).clip(CircleShape).background(Nflix.Red))
-                                }
-                            }
-                            Text(
-                                spec.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (active) Nflix.Text else Nflix.Muted,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Clip,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    val family = org.jellyfin.mobile.nflix.family.FamilyBadges.total
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp, top = 8.dp)) {
+        // Themed silhouette (graveyard, firs, city…) resting on the bar; never takes touches.
+        SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-24).dp).padding(horizontal = 30.dp).fillMaxWidth().height(40.dp))
+        FloatingBottomBar(
+            entries = barIcons.mapIndexed { index, (label, icon) ->
+                BarEntry(label, icon, dot = (index == 0 && unread > 0) || (index == barIcons.lastIndex && family > 0))
+            },
+            selected = barTabs.indexOf(navigator.barTab),
+            onSelect = { navigator.selectTab(barTabs[it]) },
+        )
     }
+}
 
 @Composable
 private fun MiniPlayer(onOpen: () -> Unit) {

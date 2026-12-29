@@ -1,23 +1,10 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -38,25 +25,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,18 +55,28 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import org.jellyfin.mobile.nflix.ui.design.ArtworkCard
+import org.jellyfin.mobile.nflix.ui.design.Billboard
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.FillChips
+import org.jellyfin.mobile.nflix.ui.design.PageHeader
+import org.jellyfin.mobile.nflix.ui.design.PillButton
+import org.jellyfin.mobile.nflix.ui.design.PillStyle
+import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
+import org.jellyfin.mobile.nflix.ui.design.cardListSection
+import org.jellyfin.mobile.nflix.ui.design.posterGridSection
+import org.jellyfin.mobile.nflix.ui.design.redGlow
+import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.withLock
 import org.jellyfin.mobile.nflix.data.Item
 import org.jellyfin.mobile.nflix.data.LibrarySort
@@ -102,17 +91,13 @@ import org.jellyfin.mobile.nflix.ui.NImage
 import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.PosterCard
 import org.jellyfin.mobile.nflix.ui.Route
-import org.jellyfin.mobile.nflix.ui.SectionHeader
 import org.jellyfin.mobile.nflix.ui.Skeleton
 import org.jellyfin.mobile.nflix.ui.SkeletonRow
-import org.jellyfin.mobile.nflix.ui.WideCard
 import org.jellyfin.mobile.nflix.ui.appear
-import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
-import kotlin.math.absoluteValue
 
-private enum class VideoSection(val title: String) { ForYou("Pour vous"), Movies("Films"), Series("Séries"), Anime("Animés") }
+internal enum class VideoSection(val title: String) { ForYou("Pour vous"), Movies("Films"), Series("Séries"), Anime("Animés") }
 
 private enum class GenreSort(val label: String, val sort: LibrarySort) { Recent("Récents", LibrarySort.Added), Rating("Mieux notés", LibrarySort.Rating), Name("A–Z", LibrarySort.Name) }
 
@@ -261,10 +246,23 @@ private suspend fun loadGenre(deps: AppDeps, section: VideoSection, genre: Strin
 
 @Composable
 fun VideoHomeScreen() {
-    val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     var section by rememberSaveable { mutableStateOf(VideoSection.ForYou) }
-    var genre by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxSize().redGlow().statusBarsPadding()) {
+        PageHeader("Vidéos") {
+            RoundIconButton(Icons.Rounded.Search, "Rechercher", { navigator.open(Route.Search) })
+            ProfileAvatarButton()
+        }
+        FillChips(VideoSection.entries, section, { it.title }, { section = it }, Modifier.padding(bottom = 6.dp))
+        VideoSectionPane(section)
+    }
+}
+
+/** One video section (billboard, shelves, genre selector), under the header of the caller. */
+@Composable
+internal fun VideoSectionPane(section: VideoSection) {
+    val deps = LocalDeps.current
+    var genre by rememberSaveable(section) { mutableStateOf<String?>(null) }
     var genreSheet by remember { mutableStateOf(false) }
     // Genres of the visible section, for the selector (cached, so switching back is instant).
     val genres = rememberLoad("video-genres", section, initial = VideoCache.cached(section)?.genres) { force -> VideoCache.section(deps, section, force).genres }.value.orEmpty()
@@ -272,29 +270,10 @@ fun VideoHomeScreen() {
     if (genreSheet) GenreSheet(section, genres, genre, onPick = { genre = it; genreSheet = false }, onDismiss = { genreSheet = false })
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Vidéos", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
-            ProfileAvatarButton()
-            IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher") }
-        }
-        SectionTabs(section) { picked ->
-            if (picked != section) {
-                section = picked
-                genre = null
-            }
-        }
-        AnimatedVisibility(section != VideoSection.ForYou, enter = expandVertically(tween(260)) + fadeIn(), exit = shrinkVertically(tween(220)) + fadeOut()) {
-            GenreSelector(genres, genre, onOpen = { genreSheet = true }, onPick = { genre = if (genre == it) null else it })
-        }
+        if (section != VideoSection.ForYou) GenreSelector(genres, genre, onOpen = { genreSheet = true }, onPick = { genre = if (genre == it) null else it })
         AnimatedContent(
             targetState = section to genre,
-            transitionSpec = {
-                val forward = targetState.first.ordinal > initialState.first.ordinal ||
-                    (targetState.first == initialState.first && targetState.second != null)
-                val sign = if (forward) 1 else -1
-                (slideInHorizontally(tween(340, easing = FastOutSlowInEasing)) { sign * it / 6 } + fadeIn(tween(260, delayMillis = 40))) togetherWith
-                    (slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -sign * it / 8 } + fadeOut(tween(180)))
-            },
+            transitionSpec = { fadeIn(tween(260, delayMillis = 40)) togetherWith fadeOut(tween(180)) },
             label = "video-page",
             modifier = Modifier.fillMaxSize(),
         ) { (current, currentGenre) ->
@@ -303,50 +282,21 @@ fun VideoHomeScreen() {
     }
 }
 
-@Composable
-private fun SectionTabs(selected: VideoSection, onSelect: (VideoSection) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(VideoSection.entries, key = { it.name }) { option ->
-            val chosen = option == selected
-            val background by animateColorAsState(if (chosen) Nflix.Red else Nflix.SurfaceHigh, tween(240), label = "tab-bg")
-            val scale by animateFloatAsState(if (chosen) 1.04f else 1f, spring(dampingRatio = 0.55f, stiffness = 500f), label = "tab-scale")
-            Box(
-                Modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape).background(background)
-                    .clickable { onSelect(option) }.padding(horizontal = 18.dp, vertical = 9.dp),
-            ) {
-                Text(option.title, color = if (chosen) Color.White else Nflix.Muted, style = MaterialTheme.typography.labelLarge, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium)
-            }
-        }
-    }
-}
+private const val ALL_GENRES = ""
 
-/** The mini selector: a "Genre" button for the full list plus the most common genres one tap away. */
+/** The mini selector: a "Genres" chip for the full list plus the most common genres one tap away. */
 @Composable
 private fun GenreSelector(genres: List<String>, selected: String?, onOpen: () -> Unit, onPick: (String) -> Unit) {
-    LazyRow(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        item(key = "genre-button") {
-            Row(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (selected != null) Nflix.Red.copy(alpha = 0.22f) else Nflix.Surface)
-                    .clickable(onClick = onOpen).padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.Tune, null, tint = if (selected != null) Nflix.Red else Nflix.Text, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(selected ?: "Genres", style = MaterialTheme.typography.labelLarge, color = Nflix.Text)
-                Icon(Icons.Rounded.ExpandMore, null, tint = Nflix.Muted, modifier = Modifier.size(18.dp))
-            }
-        }
-        items(genres.take(10), key = { "quick-$it" }) { genre ->
-            val chosen = VideoCatalog.normalize(genre) == selected?.let(VideoCatalog::normalize)
-            val background by animateColorAsState(if (chosen) Nflix.Text else Color.Transparent, tween(200), label = "genre-bg")
-            Text(
-                genre,
-                style = MaterialTheme.typography.labelMedium,
-                color = if (chosen) Color.Black else Nflix.Muted,
-                modifier = Modifier.animateItem().clip(CircleShape).background(background).clickable { onPick(genre) }.padding(horizontal = 12.dp, vertical = 7.dp),
-            )
-        }
-    }
+    val quick = genres.take(7)
+    val match = quick.firstOrNull { VideoCatalog.normalize(it) == selected?.let(VideoCatalog::normalize) }
+    FillChips(
+        options = listOf(ALL_GENRES) + quick,
+        selected = match ?: ALL_GENRES.takeIf { selected != null },
+        label = { if (it == ALL_GENRES) (if (selected != null && match == null) selected else "Genres…") else it },
+        onSelect = { if (it == ALL_GENRES) onOpen() else onPick(it) },
+        modifier = Modifier.padding(bottom = 6.dp),
+        perRow = 4,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -381,58 +331,58 @@ private fun GenreChip(label: String, selected: Boolean, index: Int, onClick: () 
 private fun SectionPage(section: VideoSection) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
-    val scope = rememberCoroutineScope()
     val userData by deps.jellyfin.userDataChanges.collectAsState()
+    val expansion = rememberSectionExpansion()
     val load = rememberLoad("video-section", section, initial = VideoCache.cached(section)) { force -> VideoCache.section(deps, section, force) }
     val data = load.value
     when {
         load is Load.Failed && data == null -> EmptyState(Icons.Rounded.Info, "Vidéothèque indisponible", load.message)
         data == null -> Column {
-            Skeleton(Modifier.padding(16.dp).fillMaxWidth().height(420.dp), RoundedCornerShape(22.dp))
-            SkeletonRow(2, 240.dp, 16f / 9f)
+            Skeleton(Modifier.fillMaxWidth().height(420.dp), RoundedCornerShape(0.dp))
+            SkeletonRow(3, 108.dp, 2f / 3f)
         }
         data.hero.isEmpty() && data.shelves.all { it.items.isEmpty() } -> EmptyState(
             Icons.Rounded.Info,
             if (section == VideoSection.Anime) "Aucun animé trouvé" else "Rien à afficher",
             if (section == VideoSection.Anime) "Ajoutez le genre « Anime » ou une bibliothèque « Animés » sur le serveur." else "Ajoutez des contenus à votre bibliothèque.",
         )
-        else -> LazyColumn(contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
-            if (data.hero.isNotEmpty()) item(key = "hero") { HeroCarousel(data.hero, section) }
-            data.shelves.filter { it.items.isNotEmpty() }.forEachIndexed { index, shelf ->
-                item(key = "shelf-${shelf.key}", contentType = shelf.style) {
-                    Column(Modifier.animateItem().appear((index * 50).coerceAtMost(300))) {
-                        SectionHeader(shelf.title, onAction = shelf.seeAll?.let { route -> { navigator.open(route) } })
-                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            items(shelf.items, key = { "${shelf.key}-${it.id}" }) { base ->
-                                val item = userData[base.id]?.let { base.copy(userData = it) } ?: base
-                                val origin = "video-${shelf.key}-${item.id}"
-                                when (shelf.style) {
-                                    ShelfStyle.Wide -> WideCard(
-                                        title = item.seriesName ?: item.name,
-                                        subtitle = listOfNotNull(item.episodeLabel, item.name.takeIf { item.seriesName != null }).joinToString(" · ").ifBlank { item.year?.toString() },
-                                        imageUrl = deps.jellyfin.thumb(item, 640),
-                                        progress = item.progress,
-                                        origin = origin,
-                                        onClick = { deps.play(scope, item, navigator = navigator) },
-                                        width = 260.dp,
-                                        typeLabel = if (shelf.key == "next") "ÉPISODE SUIVANT" else null,
-                                    )
-                                    ShelfStyle.Poster -> PosterCard(
-                                        item = item,
-                                        imageUrl = deps.jellyfin.primary(item, 360),
-                                        origin = origin,
-                                        onClick = { navigator.open(Route.Item(item.id, origin)) },
-                                        subtitle = item.year?.toString(),
-                                        typeLabel = when {
-                                            section == VideoSection.ForYou && shelf.key == "anime" -> null
-                                            section != VideoSection.Anime && VideoCatalog.isAnime(item) -> "ANIMÉ"
-                                            section == VideoSection.Anime || section == VideoSection.ForYou -> if (item.type == "Series") "SÉRIE" else null
-                                            else -> null
-                                        },
-                                    )
-                                }
-                            }
-                        }
+        else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = ContentBottomPadding)) {
+            if (data.hero.isNotEmpty()) item(key = "hero") { SectionBillboard(data.hero, section) }
+            data.shelves.forEach { shelf ->
+                val openAll = shelf.seeAll?.let { route -> { navigator.open(route) } }
+                fun merged(base: Item) = userData[base.id]?.let { base.copy(userData = it) } ?: base
+                when (shelf.style) {
+                    ShelfStyle.Wide -> cardListSection(shelf.key, shelf.title, shelf.items, { it.id }, expansion, openAll) { base, _ ->
+                        val item = merged(base)
+                        val scope = rememberCoroutineScope()
+                        ArtworkCard(
+                            title = item.seriesName ?: item.name,
+                            imageUrl = deps.jellyfin.thumb(item, 720),
+                            onClick = { deps.play(scope, item, navigator = navigator) },
+                            caption = listOfNotNull(item.episodeLabel, item.name.takeIf { item.seriesName != null }).joinToString(" · ").ifBlank { item.year?.toString() },
+                            progress = item.progress,
+                            origin = "video-${shelf.key}-${item.id}",
+                            onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
+                        )
+                    }
+                    ShelfStyle.Poster -> posterGridSection(shelf.key, shelf.title, shelf.items, { it.id }, expansion, openAll) { base, _ ->
+                        val item = merged(base)
+                        val origin = "video-${shelf.key}-${item.id}"
+                        PosterCard(
+                            item = item,
+                            imageUrl = deps.jellyfin.primary(item, 360),
+                            origin = origin,
+                            onClick = { navigator.open(Route.Item(item.id, origin)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            width = Dp.Unspecified,
+                            subtitle = item.year?.toString(),
+                            typeLabel = when {
+                                section == VideoSection.ForYou && shelf.key == "anime" -> null
+                                section != VideoSection.Anime && VideoCatalog.isAnime(item) -> "ANIMÉ"
+                                section == VideoSection.Anime || section == VideoSection.ForYou -> if (item.type == "Series") "SÉRIE" else null
+                                else -> null
+                            },
+                        )
                     }
                 }
             }
@@ -450,7 +400,7 @@ private fun GenrePage(section: VideoSection, genre: String, onClear: () -> Unit)
     load.value?.let { shown = it }
     val items = shown
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(108.dp),
+        columns = GridCells.Fixed(3),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = ContentBottomPadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -496,84 +446,50 @@ private fun GenrePage(section: VideoSection, genre: String, onClear: () -> Unit)
     }
 }
 
-/** Auto-rotating hero with a slow Ken Burns zoom and the title logo when the server has one. */
+/** Billboard of a video section, with the title logo when the server has one. */
 @Composable
-private fun HeroCarousel(items: List<Item>, section: VideoSection) {
+private fun SectionBillboard(items: List<Item>, section: VideoSection) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
-    val pager = rememberPagerState { items.size }
-    LaunchedEffect(pager, items.size) {
-        while (items.size > 1) {
-            delay(7_000)
-            if (!pager.isScrollInProgress) pager.animateScrollToPage((pager.currentPage + 1) % items.size, animationSpec = tween(700, easing = FastOutSlowInEasing))
-        }
-    }
-    val zoom by rememberInfiniteTransition(label = "ken-burns").animateFloat(1f, 1.08f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "zoom")
-    Box(Modifier.fillMaxWidth().height(470.dp)) {
-        HorizontalPager(pager, Modifier.fillMaxSize(), key = { items[it].id }) { page ->
-            val item = items[page]
-            val offset = (pager.currentPage - page + pager.currentPageOffsetFraction).absoluteValue.coerceIn(0f, 1f)
-            Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - offset * 0.5f }) {
-                NImage(
-                    deps.jellyfin.backdrop(item, 1400),
-                    Modifier.fillMaxSize().graphicsLayer { scaleX = zoom; scaleY = zoom; translationX = offset * size.width * 0.25f },
-                    description = item.name,
-                )
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.1f), 0.4f to Color.Transparent, 0.7f to Color.Black.copy(alpha = 0.5f), 1f to Nflix.Night)))
-                Column(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 34.dp).graphicsLayer { alpha = 1f - offset; translationY = offset * 40f },
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        when {
-                            section == VideoSection.Anime || VideoCatalog.isAnime(item) -> "ANIMÉ"
-                            item.type == "Series" -> "SÉRIE"
-                            else -> "FILM"
-                        },
-                        style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Black,
-                    )
-                    val logo = deps.jellyfin.logo(item, 600)
-                    if (logo != null) {
-                        NImage(logo, Modifier.height(78.dp).fillMaxWidth(0.72f), contentScale = ContentScale.Fit, description = item.name, placeholderIcon = null, background = Color.Transparent)
-                    } else {
-                        Text(item.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                    Text(
-                        listOfNotNull(item.year?.toString(), item.genres.take(2).joinToString(" · ").ifBlank { null }, item.officialRating).joinToString("  ·  "),
-                        style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = { deps.play(scope, item, navigator = navigator) },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, null, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (item.progress > 0f) "Reprendre" else "Lecture", fontWeight = FontWeight.Bold)
-                        }
-                        Row(
-                            Modifier.clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.18f)).pressable({ navigator.open(Route.Item(item.id, "video-hero-${item.id}")) })
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Rounded.Info, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Infos", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
+    fun open(item: Item) = navigator.open(Route.Item(item.id, "video-hero-${item.id}"))
+    Billboard(
+        count = items.size,
+        onOpen = { index -> items.getOrNull(index)?.let(::open) },
+        height = 430.dp,
+        art = { index ->
+            val item = items.getOrNull(index) ?: return@Billboard
+            NImage(deps.jellyfin.backdrop(item, 1280), Modifier.fillMaxSize(), description = item.name)
+        },
+        overArt = { org.jellyfin.mobile.nflix.ui.SeasonalParticles(Modifier.fillMaxSize(), intensity = 0.45f) },
+    ) { index ->
+        val item = items.getOrNull(index) ?: return@Billboard
+        Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter).padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                when {
+                    section == VideoSection.Anime || VideoCatalog.isAnime(item) -> "ANIMÉ"
+                    item.type == "Series" -> "SÉRIE"
+                    else -> "FILM"
+                },
+                style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Black,
+            )
+            val logo = deps.jellyfin.logo(item, 600)
+            if (logo != null) {
+                NImage(logo, Modifier.height(78.dp).fillMaxWidth(0.72f), contentScale = ContentScale.Fit, description = item.name, placeholderIcon = null, background = Color.Transparent)
+            } else {
+                Text(item.name, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-        }
-        org.jellyfin.mobile.nflix.ui.SeasonalParticles(Modifier.fillMaxSize(), intensity = 0.45f)
-        if (items.size > 1) {
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                items.indices.forEach { index ->
-                    val active = index == pager.currentPage
-                    val width by androidx.compose.animation.core.animateDpAsState(if (active) 18.dp else 6.dp, spring(dampingRatio = 0.7f), label = "dot")
-                    Box(Modifier.height(5.dp).width(width).clip(CircleShape).background(if (active) Nflix.Red else Color.White.copy(alpha = 0.35f)))
-                }
+            Text(
+                listOfNotNull(item.year?.toString(), item.genres.take(2).joinToString(" · ").ifBlank { null }, item.officialRating).joinToString("  ·  "),
+                style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RoundIconButton(Icons.Rounded.Info, "Infos", { open(item) }, size = 46.dp)
+                PillButton(
+                    if (item.progress > 0f) "Reprendre" else "Lecture",
+                    { deps.play(scope, item, navigator = navigator) },
+                    Modifier.weight(1f), Icons.Rounded.PlayArrow, PillStyle.White,
+                )
             }
         }
     }

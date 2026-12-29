@@ -1,7 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +48,6 @@ import org.jellyfin.mobile.nflix.ui.Nflix
 import org.jellyfin.mobile.nflix.ui.PosterCard
 import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.Skeleton
-import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
 
@@ -133,25 +131,5 @@ fun DistributorScreen(id: String) {
             }
         }
         BackButton()
-    }
-}
-
-/** Home strip of distributor logos, each opening its catalogue. */
-@Composable
-internal fun DistributorStrip(distributors: List<Distributor>) {
-    val navigator = LocalNavigator.current
-    androidx.compose.foundation.lazy.LazyRow(
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(distributors.size) { index ->
-            val d = distributors[index]
-            DistributorLogo(
-                d,
-                Modifier.width(132.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(12.dp))
-                    .pressable({ navigator.open(Route.Distributor(d.id)) }),
-                height = 64.dp,
-            )
-        }
     }
 }
