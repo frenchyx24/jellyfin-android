@@ -121,7 +121,8 @@ fun RankCard(rank: Int, title: String, imageUrl: String?, onClick: () -> Unit, m
     val height = poster * 1.5f
     val size = with(LocalDensity.current) { (height * 0.86f).toSp() }
     val stroke = with(LocalDensity.current) { 3.dp.toPx() }
-    Box(modifier.fillMaxWidth().height(height).pressable(onClick, onLongClick)) {
+    Column(modifier.fillMaxWidth().pressable(onClick, onLongClick)) {
+    Box(Modifier.fillMaxWidth().height(height)) {
         val style = TextStyle(
             fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.08f).em, lineHeight = size,
             platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -133,6 +134,11 @@ fun RankCard(rank: Int, title: String, imageUrl: String?, onClick: () -> Unit, m
         Box(Modifier.align(Alignment.CenterEnd).width(poster).fillMaxHeight().clip(Ds.PosterShape)) {
             NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = title)
         }
+    }
+    Text(
+        title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.End).width(poster).padding(top = 10.dp),
+    )
     }
 }
 
@@ -172,6 +178,10 @@ fun ResumeCard(
                 }
             }
         }
+        Text(
+            title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp),
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Box(Modifier.size(36.dp).clickable(onClick = onInfo), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Info, "Infos", tint = Color(0xFFB9B9BE), modifier = Modifier.size(20.dp))

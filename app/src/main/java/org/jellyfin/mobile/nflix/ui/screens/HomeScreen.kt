@@ -290,6 +290,7 @@ private fun HomeList(home: HomeData?, error: String?, listState: LazyListState, 
             item(key = "header-room") { Spacer(Modifier.statusBarsPadding().height(HeaderHeight)) }
         }
         item(key = "greeting", contentType = "greeting") { org.jellyfin.mobile.nflix.ui.SeasonalGreeting(visible = true) }
+        posterRowSection("platforms", "Plateformes", home.distributors.map { it.first }, { it.id }, width = { 128.dp }) { distributor, _ -> PlatformTile(distributor) }
         order.lead.forEach { homeRow(it, userData, deps, navigator) }
         order.recent.forEach { homeRow(it, userData, deps, navigator) }
         item(key = "notices", contentType = "notices") { NoticeBanner() }
@@ -303,7 +304,6 @@ private fun HomeList(home: HomeData?, error: String?, listState: LazyListState, 
         posterRowSection("horus-trending", "Tendances à demander", home.trending, { "tr-${it.type.api}-${it.id}" }, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
             HorusCard(media, onClick = { navigator.open(Route.HorusDetail(media.type, media.id)) }, modifier = Modifier.fillMaxWidth(), width = Dp.Unspecified)
         }
-        posterRowSection("platforms", "Plateformes", home.distributors.map { it.first }, { it.id }, width = { 128.dp }) { distributor, _ -> PlatformTile(distributor) }
         genreTiles(home, expansion)
         item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(home.hasSagas) }
         item(key = "lucky", contentType = "lucky") { LuckyButton() }
@@ -356,7 +356,6 @@ private fun LazyListScope.homeRow(row: HomeRow, userData: Map<String, UserData>,
                     season -> item.name
                     else -> null
                 },
-                showTitle = square,
                 onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
             )
         }
