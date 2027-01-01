@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.material3.CircularProgressIndicator
 import org.jellyfin.mobile.nflix.ui.design.ResumeCard
@@ -125,14 +127,15 @@ private object VideoCache {
         val animeView = views.firstOrNull { it.collectionType in setOf("tvshows", "movies", "mixed", null) && VideoCatalog.isAnimeLibrary(it) }
         val movieView = views.firstOrNull { it.collectionType == "movies" && it.id != animeView?.id }
         val seriesView = views.firstOrNull { it.collectionType == "tvshows" && it.id != animeView?.id }
-        val anime = runCatching {
-            if (animeView != null) {
-                repo.items(parentId = animeView.id, includeTypes = "Movie,Series", sort = LibrarySort.Added, limit = 400, force = force).items
-            } else {
-                // No anime library: "Anime" and "Animation" titles, then keep only Japanese animation.
-                repo.items(includeTypes = "Movie,Series", sort = LibrarySort.Added, genre = "Anime|Animé|Animation", limit = 500, force = force).items.filter(VideoCatalog::isAnime)
-            }
+        // "Anime" and "Animation" titles of every library, then only Japanese animation…
+        val recognised = runCatching {
+            repo.items(includeTypes = "Movie,Series", sort = LibrarySort.Added, genre = "Anime|Animé|Animation", limit = 500, force = force).items.filter(VideoCatalog::isAnime)
         }.getOrDefault(emptyList())
+        // …plus everything in the anime library, tagged or not.
+        val library = animeView?.let { view ->
+            runCatching { repo.items(parentId = view.id, includeTypes = "Movie,Series", sort = LibrarySort.Added, limit = 400, force = force).items }.getOrDefault(emptyList())
+        }.orEmpty()
+        val anime = (recognised + library).distinctBy { it.id }
         return VideoContext(movieView, seriesView, animeView, anime).also { context = System.currentTimeMillis() to it }
     }
 
@@ -167,11 +170,11 @@ private suspend fun loadSection(deps: AppDeps, ctx: VideoContext, section: Video
             val top = async {
                 repo.items(parentId = parent, includeTypes = type, sort = LibrarySort.Rating, limit = 48, extra = mapOf("minCommunityRating" to 7), force = force).items.filterNot(ctx::isAnime).take(24)
             }
-            val genres = VideoCatalog.sortGenres(repo.genres(parent, type))
+            val genres = mergedGenres(VideoCatalog.sortGenres(repo.genres(parent, type))).map { it.second }
             val genreShelves = genres.take(6).map { genre ->
                 async {
                     val items = runCatching { repo.items(parentId = parent, includeTypes = type, sort = LibrarySort.Random, genre = genre, limit = 36, force = force).items }.getOrDefault(emptyList())
-                    Shelf("genre-$genre", genre, items.filterNot(ctx::isAnime).take(20))
+                    Shelf("genre-$genre", genreLabel(genre), items.filterNot(ctx::isAnime).take(20))
                 }
             }
             val freshItems = fresh.await()
@@ -192,6 +195,7 @@ private suspend fun loadSection(deps: AppDeps, ctx: VideoContext, section: Video
                 .groupingBy(VideoCatalog::normalize).eachCount()
             val genres = VideoCatalog.sortGenres(pool.flatMap { it.genres }.filterNot(VideoCatalog::isAnimation))
                 .sortedByDescending { frequency[VideoCatalog.normalize(it)] ?: 0 }
+                .let { sorted -> mergedGenres(sorted).map { it.second } }
             val top = pool.sortedByDescending { it.communityRating ?: 0.0 }.take(24)
             val shelves = buildList {
                 add(Shelf("resume", "Reprendre", resume.await().filter(ctx::isAnime), ShelfStyle.Wide))
@@ -200,7 +204,7 @@ private suspend fun loadSection(deps: AppDeps, ctx: VideoContext, section: Video
                 add(Shelf("series", "Séries animées", pool.filter { it.type == "Series" }.take(24)))
                 add(Shelf("movies", "Films d’animation japonais", pool.filter { it.type == "Movie" }.take(24)))
                 add(Shelf("top", "Les mieux notés", top))
-                genres.take(6).forEach { genre -> add(Shelf("genre-$genre", genre, pool.filter { VideoCatalog.hasGenre(it, genre) }.shuffled().take(20))) }
+                genres.take(6).forEach { genre -> add(Shelf("genre-$genre", genreLabel(genre), pool.filter { VideoCatalog.hasGenre(it, genre) }.shuffled().take(20))) }
             }
             SectionData(heroOf(pool, top), shelves, genres)
         }
@@ -338,14 +342,14 @@ private const val ALL_GENRES = ""
 private fun GenreSelector(genres: List<String>, selected: String?, onOpen: () -> Unit, onPick: (String) -> Unit) {
     val quick = genres.take(7)
     val match = quick.firstOrNull { VideoCatalog.normalize(it) == selected?.let(VideoCatalog::normalize) }
-    FillChips(
-        options = listOf(ALL_GENRES) + quick,
-        selected = match ?: ALL_GENRES.takeIf { selected != null },
-        label = { if (it == ALL_GENRES) (if (selected != null && match == null) selected else "Genres…") else it },
-        onSelect = { if (it == ALL_GENRES) onOpen() else onPick(it) },
-        modifier = Modifier.padding(bottom = 6.dp),
-        perRow = 4,
-    )
+    // One scrolling line: wrapped chips pushed the billboard half off the screen.
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NChip(if (selected != null && match == null) genreLabel(selected) else "Genres…", selected != null && match == null) { onOpen() }
+        quick.forEach { genre -> NChip(genreLabel(genre), genre == match) { onPick(genre) } }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -358,7 +362,7 @@ private fun GenreSheet(section: VideoSection, genres: List<String>, selected: St
             Spacer(Modifier.height(14.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 GenreChip("Tous", selected == null, 0) { onPick(null) }
-                genres.forEachIndexed { index, genre -> GenreChip(genre, VideoCatalog.normalize(genre) == selected?.let(VideoCatalog::normalize), index + 1) { onPick(genre) } }
+                genres.forEachIndexed { index, genre -> GenreChip(genreLabel(genre), VideoCatalog.normalize(genre) == selected?.let(VideoCatalog::normalize), index + 1) { onPick(genre) } }
             }
             if (genres.isEmpty()) Text("Aucun genre dans cette section.", color = Nflix.Muted, modifier = Modifier.padding(top = 8.dp))
         }
@@ -461,7 +465,7 @@ private fun GenrePage(section: VideoSection, genre: String, onClear: () -> Unit)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(section.title.uppercase(), style = MaterialTheme.typography.labelMedium, color = Nflix.Red, fontWeight = FontWeight.Black)
-                        Text(genre, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                        Text(genreLabel(genre), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
                         Text(items?.let { "${it.size} titre${if (it.size > 1) "s" else ""}" } ?: "Chargement…", style = MaterialTheme.typography.bodySmall, color = Nflix.Muted)
                     }
                     IconButton(onClick = onClear, modifier = Modifier.clip(CircleShape).background(Nflix.SurfaceHigh)) { Icon(Icons.Rounded.Close, "Retirer le genre") }
@@ -483,7 +487,7 @@ private fun GenrePage(section: VideoSection, genre: String, onClear: () -> Unit)
         when {
             items == null && load is Load.Failed -> item(span = { GridItemSpan(maxLineSpan) }) { EmptyState(Icons.Rounded.Info, "Chargement impossible", load.message) }
             items == null -> items(9, key = { "sk-$it" }) { Skeleton(Modifier.fillMaxWidth().height(160.dp)) }
-            items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { EmptyState(Icons.Rounded.Info, "Aucun titre", "Rien en $genre dans ${section.title.lowercase()}.") }
+            items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { EmptyState(Icons.Rounded.Info, "Aucun titre", "Rien en ${genreLabel(genre)} dans ${section.title.lowercase()}.") }
             else -> items(items, key = { it.id }) { item ->
                 val origin = "genre-${item.id}"
                 PosterCard(

@@ -395,18 +395,18 @@ private fun Shortcuts(hasSagas: Boolean) {
 private fun LazyListScope.genreTiles(home: HomeData, expansion: SectionExpansion) {
     val pool = (home.hero + home.rows.filter { it.style != RowStyle.Square }.flatMap { it.items }).filter { it.backdropTags.isNotEmpty() }
     val used = HashSet<String>()
-    val tiles = home.genres.map { genre ->
-        genre to pool.firstOrNull { it.id !in used && VideoCatalog.hasGenre(it, genre) }?.also { used += it.id }
+    val tiles = mergedGenres(home.genres).take(HOME_GENRE_TILES).map { genre ->
+        genre to pool.firstOrNull { item -> item.id !in used && VideoCatalog.hasGenre(item, genre.second) }?.also { used += it.id }
     }
-    posterGridSection("genres", "Tu as envie de quoi ?", tiles, { it.first }, expansion, columns = 2) { (genre, art), _ -> GenreTile(genre, art) }
+    posterGridSection("genres", "Tu as envie de quoi ?", tiles, { it.first.first }, expansion, columns = 2) { (genre, art), _ -> GenreTile(genre.first, genre.second, art) }
 }
 
 @Composable
-private fun GenreTile(genre: String, art: Item?) {
+private fun GenreTile(genre: String, query: String, art: Item?) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     Box(
-        Modifier.fillMaxWidth().height(74.dp).pressable({ navigator.open(Route.Browse("all", genre, "Movie,Series", genre = genre)) })
+        Modifier.fillMaxWidth().height(74.dp).pressable({ navigator.open(Route.Browse("all", genre, "Movie,Series", genre = query)) })
             .clip(Ds.CardShape).background(Ds.Card),
     ) {
         if (art != null) NImage(deps.jellyfin.backdrop(art, 480), Modifier.fillMaxSize(), placeholderIcon = null)
@@ -450,6 +450,7 @@ private fun PlatformTile(distributor: org.jellyfin.mobile.nflix.data.Distributor
     )
 }
 
+private const val HOME_GENRE_TILES = 6
 private const val CORE_TIMEOUT_MS = 6_000L
 private const val ROW_TIMEOUT_MS = 12_000L
 
@@ -506,7 +507,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
     val newSeasons = async {
         runCatching { jellyfin.items(includeTypes = "Season", sort = LibrarySort.Added, limit = 24, force = force).items }.getOrDefault(emptyList())
     }
-    val genres = async { VideoCatalog.sortGenres(jellyfin.genres(null, "Movie,Series")).take(6) }
+    val genres = async { VideoCatalog.sortGenres(jellyfin.genres(null, "Movie,Series")) }
     val sagas = async { runCatching { jellyfin.items(includeTypes = "BoxSet", limit = 1, force = force).items.isNotEmpty() }.getOrNull() }
     val favorites = async { runCatching { jellyfin.myList(limit = 30, force = force) }.getOrDefault(emptyList()) }
     val requests = async { runCatching { deps.horus.myRequests(force).take(15) }.getOrDefault(emptyList()) }
@@ -811,14 +812,27 @@ private val genreAliases = mapOf(
     "adventure" to "aventure", "comedy" to "comedie", "documentary" to "documentaire", "drama" to "drame",
     "family" to "familial", "fantasy" to "fantastique", "history" to "histoire", "horror" to "horreur",
     "music" to "musique", "mystery" to "mystere", "science fiction" to "science-fiction", "war" to "guerre",
+    "reality" to "tele realite", "kids" to "children",
+)
+
+private val frenchGenreNames = mapOf(
+    "aventure" to "Aventure", "comedie" to "Comédie", "documentaire" to "Documentaire", "drame" to "Drame",
+    "familial" to "Familial", "fantastique" to "Fantastique", "histoire" to "Histoire", "horreur" to "Horreur",
+    "musique" to "Musique", "mystere" to "Mystère", "science-fiction" to "Science-Fiction", "guerre" to "Guerre",
+    "tele realite" to "Télé Réalité", "children" to "Jeunesse",
 )
 
 /** (label, server filter) pairs in the order the server gave them, spellings merged with "|". */
 internal fun mergedGenres(genres: List<String>): List<Pair<String, String>> {
-    val english = genres.filter { org.jellyfin.mobile.nflix.data.VideoCatalog.normalize(it) in genreAliases }.toSet()
     return genres.groupBy { org.jellyfin.mobile.nflix.data.VideoCatalog.normalize(it).let { key -> genreAliases[key] ?: key } }
-        .values.map { names -> (names.firstOrNull { it !in english } ?: names.first()) to names.distinct().joinToString("|") }
+        .map { (key, names) ->
+            // French even when only the English spelling exists.
+            (frenchGenreNames[key] ?: names.first().replaceFirstChar { it.uppercase() }) to names.distinct().joinToString("|")
+        }
 }
+
+/** Name shown for a server filter built by [mergedGenres]. */
+internal fun genreLabel(query: String): String = mergedGenres(query.split('|')).first().first
 
 private const val FOLDED_CATEGORIES = 8
 

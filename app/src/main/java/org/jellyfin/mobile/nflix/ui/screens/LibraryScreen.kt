@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import org.jellyfin.mobile.nflix.ui.titleCount
 import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
@@ -200,7 +202,6 @@ fun NChip(label: String, selected: Boolean, icon: androidx.compose.ui.graphics.v
  * Paged poster grid with sort, filter and genre controls.
  * [header] lets callers add content above the grid (e.g. the books "continue reading" row).
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BrowseGrid(
     viewId: String?,
@@ -276,7 +277,8 @@ fun BrowseGrid(
                 if (last >= contentCount - 18) loadMore()
             }
     }
-    val countLabel by remember { derivedStateOf { if (total > 0) titleCount(total) else "" } }
+    // Not remembered: `total` is a new state object after each sort or filter change.
+    val countLabel = if (total > 0) titleCount(total) else ""
 
     LazyVerticalGrid(
         state = grid,
@@ -289,21 +291,26 @@ fun BrowseGrid(
         header?.invoke(this)
         item(key = "controls", span = { GridItemSpan(maxLineSpan) }) {
             Column {
-                // Count on its own line: beside the chips it was squeezed to one letter per line.
-                @OptIn(ExperimentalLayoutApi::class)
-                FlowRow(horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                    Text(countLabel, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted, modifier = Modifier.fillMaxWidth())
-                    if (video) {
-                        NChip("Surprends-moi", false, Icons.Rounded.Casino) {
-                            scope.launch {
-                                val pick = runCatching {
-                                    deps.jellyfin.items(parentId = viewId, includeTypes = types, sort = LibrarySort.Random, filter = LibraryFilter.Unplayed, limit = 1, genre = selectedGenre, personId = personId, extra = advanced.query(), force = true).items.firstOrNull()
-                                }.getOrNull()
-                                if (pick != null) navigator.open(Route.Item(pick.id, "surprise-$key"))
-                                else org.jellyfin.mobile.nflix.ui.Toasts.show("Aucun titre non vu avec ces filtres.", org.jellyfin.mobile.nflix.ui.ToastKind.Warning)
+                Text(countLabel, style = MaterialTheme.typography.labelMedium, color = Nflix.Muted)
+                // One scrolling line: wrapped chips took a third of the screen above the posters.
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box {
+                        NChip(sort.label, false, Icons.AutoMirrored.Rounded.Sort) { sortMenu = true }
+                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                            LibrarySort.entries.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(option.label) },
+                                    leadingIcon = { if (option == sort) Icon(Icons.Rounded.Check, null, tint = Nflix.Red) },
+                                    onClick = { sort = option; sortMenu = false },
+                                )
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (video) {
                         Box {
                             NChip(if (advanced.active) "Filtres · ${advanced.count}" else "Filtres", advanced.active, Icons.Rounded.Tune) { filterMenu = true }
                             DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
@@ -330,32 +337,28 @@ fun BrowseGrid(
                                 }
                             }
                         }
-                        Spacer(Modifier.width(8.dp))
                     }
-                    Box {
-                        NChip(sort.label, false, Icons.AutoMirrored.Rounded.Sort) { sortMenu = true }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            LibrarySort.entries.forEach { option ->
+                    if (genres.isNotEmpty()) Box {
+                        NChip(selectedGenre?.let(::genreLabel) ?: "Genre", selectedGenre != null) { genreMenu = true }
+                        DropdownMenu(expanded = genreMenu, onDismissRequest = { genreMenu = false }) {
+                            mergedGenres(genres).forEach { (label, name) ->
                                 DropdownMenuItem(
-                                    text = { Text(option.label) },
-                                    leadingIcon = { if (option == sort) Icon(Icons.Rounded.Check, null, tint = Nflix.Red) },
-                                    onClick = { sort = option; sortMenu = false },
+                                    text = { Text(label) },
+                                    leadingIcon = { if (name == selectedGenre) Icon(Icons.Rounded.Check, null, tint = Nflix.Red) },
+                                    onClick = { selectedGenre = if (selectedGenre == name) null else name; genreMenu = false },
                                 )
                             }
                         }
                     }
-                }
-                FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LibraryFilter.entries.forEach { option -> NChip(option.label, option == filter) { filter = option } }
-                    if (genres.isNotEmpty()) Box {
-                        NChip(selectedGenre?.substringBefore('|') ?: "Genre", selectedGenre != null) { genreMenu = true }
-                        DropdownMenu(expanded = genreMenu, onDismissRequest = { genreMenu = false }) {
-                            genres.distinct().forEach { name ->
-                                DropdownMenuItem(
-                                    text = { Text(name) },
-                                    leadingIcon = { if (name == selectedGenre) Icon(Icons.Rounded.Check, null, tint = Nflix.Red) },
-                                    onClick = { selectedGenre = if (selectedGenre == name) null else name; genreMenu = false },
-                                )
+                    if (video) {
+                        NChip("Surprends-moi", false, Icons.Rounded.Casino) {
+                            scope.launch {
+                                val pick = runCatching {
+                                    deps.jellyfin.items(parentId = viewId, includeTypes = types, sort = LibrarySort.Random, filter = LibraryFilter.Unplayed, limit = 1, genre = selectedGenre, personId = personId, extra = advanced.query(), force = true).items.firstOrNull()
+                                }.getOrNull()
+                                if (pick != null) navigator.open(Route.Item(pick.id, "surprise-$key"))
+                                else org.jellyfin.mobile.nflix.ui.Toasts.show("Aucun titre non vu avec ces filtres.", org.jellyfin.mobile.nflix.ui.ToastKind.Warning)
                             }
                         }
                     }
