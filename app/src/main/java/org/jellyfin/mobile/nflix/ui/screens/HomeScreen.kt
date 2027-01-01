@@ -761,7 +761,7 @@ private fun RequestMiniCard(request: HorusRequest) {
 /** Height of the header under the status bar: title line and chips. */
 private val HeaderHeight = 104.dp
 
-/** N mark, "Pour <profile>", cast and search, then the category chips; black once [solid]. */
+/** Nflix logo, cast and search, then the category chips; black once [solid]. */
 @Composable
 private fun HomeHeader(filter: HomeFilter, solid: Boolean, genres: List<String>, hasSagas: Boolean, onFilter: (HomeFilter) -> Unit) {
     val deps = LocalDeps.current
@@ -769,7 +769,6 @@ private fun HomeHeader(filter: HomeFilter, solid: Boolean, genres: List<String>,
     var castRemote by remember { mutableStateOf(false) }
     var categories by remember { mutableStateOf(false) }
     val shade by animateFloatAsState(if (solid) 1f else 0f, tween(250), label = "header-shade")
-    val name = (deps.session.miraName ?: deps.session.userName).orEmpty().trim().substringBefore(' ')
     Box(Modifier.fillMaxWidth().drawBehind { drawRect(Color.Black, alpha = shade) }) {
         // Themed sky (moon, stars, fireworks, corner decorations) behind the header; paused once scrolled away.
         val decorAlpha by animateFloatAsState(if (solid) 0f else 1f, tween(400), label = "header-decor")
@@ -780,15 +779,12 @@ private fun HomeHeader(filter: HomeFilter, solid: Boolean, genres: List<String>,
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    "N", color = Nflix.Red, fontSize = 34.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.SansSerif,
-                    modifier = Modifier.clickable { onFilter(HomeFilter.All) }.semantics { contentDescription = "Nflix" },
+                // The member's own logo (server setting, bundled one as fallback).
+                org.jellyfin.mobile.nflix.ui.AnimatedNflixLogo(
+                    deps.plugins.serverLogoUrl, compact = true,
+                    modifier = Modifier.clickable { onFilter(HomeFilter.All) },
                 )
-                Text(
-                    if (name.isBlank()) "Pour vous" else "Pour $name",
-                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).clickable { navigator.selectTab(Route.Profile) },
-                )
+                Spacer(Modifier.weight(1f))
                 org.jellyfin.mobile.nflix.ui.CastButton(deps.cast, onOpenRemote = { castRemote = true })
                 IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher", tint = Color.White) }
             }
