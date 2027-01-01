@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.material3.CircularProgressIndicator
 import org.jellyfin.mobile.nflix.ui.design.ResumeCard
 import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.animation.AnimatedContent
@@ -261,6 +263,7 @@ fun VideoHomeScreen() {
 internal fun VideoSectionPane(section: VideoSection) {
     val deps = LocalDeps.current
     var genre by rememberSaveable(section) { mutableStateOf<String?>(null) }
+    var wholeLibrary by rememberSaveable(section) { mutableStateOf(false) }
     var genreSheet by remember { mutableStateOf(false) }
     // Genres of the visible section, for the selector (cached, so switching back is instant).
     val genres = rememberLoad("video-genres", section, initial = VideoCache.cached(section)?.genres) { force -> VideoCache.section(deps, section, force).genres }.value.orEmpty()
@@ -268,6 +271,20 @@ internal fun VideoSectionPane(section: VideoSection) {
     if (genreSheet) GenreSheet(section, genres, genre, onPick = { genre = it; genreSheet = false }, onDismiss = { genreSheet = false })
 
     Column(Modifier.fillMaxSize()) {
+        if (section != VideoSection.ForYou) {
+            FillChips(
+                options = listOf(false, true),
+                selected = wholeLibrary,
+                label = { if (it) "Toute la bibliothèque" else "À la une" },
+                onSelect = { wholeLibrary = it },
+                modifier = Modifier.padding(bottom = 6.dp),
+                perRow = 2,
+            )
+        }
+        if (section != VideoSection.ForYou && wholeLibrary) {
+            WholeLibrary(section)
+            return@Column
+        }
         if (section != VideoSection.ForYou) GenreSelector(genres, genre, onOpen = { genreSheet = true }, onPick = { genre = if (genre == it) null else it })
         AnimatedContent(
             targetState = section to genre,
@@ -276,6 +293,40 @@ internal fun VideoSectionPane(section: VideoSection) {
             modifier = Modifier.fillMaxSize(),
         ) { (current, currentGenre) ->
             if (currentGenre == null) SectionPage(current) else GenrePage(current, currentGenre) { genre = null }
+        }
+    }
+}
+
+/** Every title of the section, latest additions first; BrowseGrid brings the sort and filters. */
+@Composable
+private fun WholeLibrary(section: VideoSection) {
+    val deps = LocalDeps.current
+    val navigator = LocalNavigator.current
+    val ctx = rememberLoad("video-context", section) { force -> VideoCache.context(deps, force) }.value
+    if (ctx == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Nflix.Red) }
+        return
+    }
+    val (view, types) = when (section) {
+        VideoSection.Movies -> ctx.movieView to "Movie"
+        VideoSection.Series -> ctx.seriesView to "Series"
+        else -> ctx.animeView to "Movie,Series"
+    }
+    if (section != VideoSection.Anime || view != null) {
+        BrowseGrid(viewId = view?.id, types = types, key = "whole-${section.name}")
+        return
+    }
+    // No anime library on the server: the titles recognised as anime, already newest first.
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(108.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = ContentBottomPadding),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        gridItems(ctx.anime, key = { it.id }) { item ->
+            val origin = "whole-anime/${item.id}"
+            PosterCard(item = item, imageUrl = deps.jellyfin.primary(item, 300), origin = origin, onClick = { navigator.open(Route.Item(item.id, origin)) })
         }
     }
 }

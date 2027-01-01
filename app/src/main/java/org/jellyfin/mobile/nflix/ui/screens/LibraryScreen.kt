@@ -116,7 +116,7 @@ const val MY_LIST = "mylist"
 fun BrowseScreen(route: Route.Browse) {
     val navigator = LocalNavigator.current
     Column(Modifier.fillMaxSize().redGlow()) {
-        PageHeader(route.genre ?: route.title, Modifier.statusBarsPadding(), onBack = { navigator.back() })
+        PageHeader(route.genre?.takeUnless { '|' in it } ?: route.title, Modifier.statusBarsPadding(), onBack = { navigator.back() })
         if (route.viewId == MY_LIST) MyListGrid()
         else BrowseGrid(viewId = route.viewId.takeIf { it != "all" }, types = route.types, key = route.key, genre = route.genre, studioId = route.studioId)
     }
@@ -348,7 +348,7 @@ fun BrowseGrid(
                 FlowRow(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LibraryFilter.entries.forEach { option -> NChip(option.label, option == filter) { filter = option } }
                     if (genres.isNotEmpty()) Box {
-                        NChip(selectedGenre ?: "Genre", selectedGenre != null) { genreMenu = true }
+                        NChip(selectedGenre?.substringBefore('|') ?: "Genre", selectedGenre != null) { genreMenu = true }
                         DropdownMenu(expanded = genreMenu, onDismissRequest = { genreMenu = false }) {
                             genres.distinct().forEach { name ->
                                 DropdownMenuItem(
