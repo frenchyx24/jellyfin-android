@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.verticalScroll
 import org.jellyfin.mobile.nflix.ui.design.rankCellWidth
 import org.jellyfin.mobile.nflix.ui.design.posterWidth
 import org.jellyfin.mobile.nflix.ui.design.ResumeCard
@@ -394,18 +395,18 @@ private fun Shortcuts(hasSagas: Boolean) {
 private fun LazyListScope.genreTiles(home: HomeData, expansion: SectionExpansion) {
     val pool = (home.hero + home.rows.filter { it.style != RowStyle.Square }.flatMap { it.items }).filter { it.backdropTags.isNotEmpty() }
     val used = HashSet<String>()
-    val tiles = home.genres.map { genre ->
-        genre to pool.firstOrNull { it.id !in used && VideoCatalog.hasGenre(it, genre) }?.also { used += it.id }
+    val tiles = mergedGenres(home.genres).take(HOME_GENRE_TILES).map { genre ->
+        genre to pool.firstOrNull { item -> item.id !in used && VideoCatalog.hasGenre(item, genre.second) }?.also { used += it.id }
     }
-    posterGridSection("genres", "Tu as envie de quoi ?", tiles, { it.first }, expansion, columns = 2) { (genre, art), _ -> GenreTile(genre, art) }
+    posterGridSection("genres", "Tu as envie de quoi ?", tiles, { it.first.first }, expansion, columns = 2) { (genre, art), _ -> GenreTile(genre.first, genre.second, art) }
 }
 
 @Composable
-private fun GenreTile(genre: String, art: Item?) {
+private fun GenreTile(genre: String, query: String, art: Item?) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     Box(
-        Modifier.fillMaxWidth().height(74.dp).pressable({ navigator.open(Route.Browse("all", genre, "Movie,Series", genre = genre)) })
+        Modifier.fillMaxWidth().height(74.dp).pressable({ navigator.open(Route.Browse("all", genre, "Movie,Series", genre = query)) })
             .clip(Ds.CardShape).background(Ds.Card),
     ) {
         if (art != null) NImage(deps.jellyfin.backdrop(art, 480), Modifier.fillMaxSize(), placeholderIcon = null)
@@ -449,6 +450,7 @@ private fun PlatformTile(distributor: org.jellyfin.mobile.nflix.data.Distributor
     )
 }
 
+private const val HOME_GENRE_TILES = 6
 private const val CORE_TIMEOUT_MS = 6_000L
 private const val ROW_TIMEOUT_MS = 12_000L
 
@@ -505,7 +507,7 @@ private suspend fun loadHome(deps: AppDeps, context: Context, force: Boolean, em
     val newSeasons = async {
         runCatching { jellyfin.items(includeTypes = "Season", sort = LibrarySort.Added, limit = 24, force = force).items }.getOrDefault(emptyList())
     }
-    val genres = async { VideoCatalog.sortGenres(jellyfin.genres(null, "Movie,Series")).take(6) }
+    val genres = async { VideoCatalog.sortGenres(jellyfin.genres(null, "Movie,Series")) }
     val sagas = async { runCatching { jellyfin.items(includeTypes = "BoxSet", limit = 1, force = force).items.isNotEmpty() }.getOrNull() }
     val favorites = async { runCatching { jellyfin.myList(limit = 30, force = force) }.getOrDefault(emptyList()) }
     val requests = async { runCatching { deps.horus.myRequests(force).take(15) }.getOrDefault(emptyList()) }
@@ -802,31 +804,87 @@ private fun HomeHeader(filter: HomeFilter, solid: Boolean, genres: List<String>,
         }
     }
     if (castRemote) org.jellyfin.mobile.nflix.ui.CastRemoteSheet(deps.cast) { castRemote = false }
-    if (categories) CategoriesSheet(genres, hasSagas, onFilter = { categories = false; onFilter(it) }) { categories = false }
+    if (categories) CategoriesSheet(genres, hasSagas) { categories = false }
 }
 
-/** Every destination of the home: sections, books, shortcuts and genres. */
+/** French and English spellings of a genre are one entry; the server gets both. */
+private val genreAliases = mapOf(
+    "adventure" to "aventure", "comedy" to "comedie", "documentary" to "documentaire", "drama" to "drame",
+    "family" to "familial", "fantasy" to "fantastique", "history" to "histoire", "horror" to "horreur",
+    "music" to "musique", "mystery" to "mystere", "science fiction" to "science-fiction", "war" to "guerre",
+    "reality" to "tele realite", "kids" to "children",
+)
+
+private val frenchGenreNames = mapOf(
+    "aventure" to "Aventure", "comedie" to "Comédie", "documentaire" to "Documentaire", "drame" to "Drame",
+    "familial" to "Familial", "fantastique" to "Fantastique", "histoire" to "Histoire", "horreur" to "Horreur",
+    "musique" to "Musique", "mystere" to "Mystère", "science-fiction" to "Science-Fiction", "guerre" to "Guerre",
+    "tele realite" to "Télé Réalité", "children" to "Jeunesse",
+)
+
+/** (label, server filter) pairs in the order the server gave them, spellings merged with "|". */
+internal fun mergedGenres(genres: List<String>): List<Pair<String, String>> {
+    return genres.groupBy { org.jellyfin.mobile.nflix.data.VideoCatalog.normalize(it).let { key -> genreAliases[key] ?: key } }
+        .map { (key, names) ->
+            // French even when only the English spelling exists.
+            (frenchGenreNames[key] ?: names.first().replaceFirstChar { it.uppercase() }) to names.distinct().joinToString("|")
+        }
+}
+
+/** Name shown for a server filter built by [mergedGenres]. */
+internal fun genreLabel(query: String): String = mergedGenres(query.split('|')).first().first
+
+private const val FOLDED_CATEGORIES = 8
+
+/** The chips above already lead to Séries, Films and Animés: only what they do not offer is here. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoriesSheet(genres: List<String>, hasSagas: Boolean, onFilter: (HomeFilter) -> Unit, onDismiss: () -> Unit) {
+private fun CategoriesSheet(genres: List<String>, hasSagas: Boolean, onDismiss: () -> Unit) {
     val navigator = LocalNavigator.current
-    val entries = buildList<Pair<String, () -> Unit>> {
-        HomeFilter.entries.forEach { add(it.label to { onFilter(it) }) }
+    var allGenres by remember { mutableStateOf(false) }
+    val shortcuts = buildList<Pair<String, () -> Unit>> {
         add("Livres" to { navigator.selectTab(Route.Books) })
         add("Pour vous" to { navigator.open(Route.Library) })
         if (hasSagas) add("Sagas" to { navigator.open(Route.Browse("all", "Sagas", "BoxSet")) })
         add("Calendrier" to { navigator.open(Route.Releases) })
         add("Demandes" to { navigator.selectTab(Route.Horus) })
-        genres.forEach { genre -> add(genre to { navigator.open(Route.Browse("all", genre, "Movie,Series", genre = genre)) }) }
+    }
+    val merged = remember(genres) { mergedGenres(genres) }
+    val shown = (if (allGenres) merged else merged.take(FOLDED_CATEGORIES)).map { (label, query) ->
+        label to { navigator.open(Route.Browse("all", label, "Movie,Series", genre = query)) }
     }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF141414)) {
-        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(entries.size) { index ->
-                val (label, open) = entries[index]
-                Text(
-                    label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.fillMaxWidth().clickable { onDismiss(); open() }.padding(horizontal = 24.dp, vertical = 13.dp),
-                )
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            CategoryGrid(shortcuts, onDismiss)
+            if (shown.isNotEmpty()) {
+                Text("Genres", style = MaterialTheme.typography.titleSmall, color = Ds.Secondary, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+                CategoryGrid(shown, onDismiss)
+                if (merged.size > FOLDED_CATEGORIES) {
+                    androidx.compose.material3.TextButton(onClick = { allGenres = !allGenres }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (allGenres) "Moins de genres" else "Plus de genres", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Two tiles per line. */
+@Composable
+private fun CategoryGrid(entries: List<Pair<String, () -> Unit>>, onDismiss: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entries.chunked(2).forEach { line ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                line.forEach { (label, open) ->
+                    Box(
+                        Modifier.weight(1f).heightIn(min = 46.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF232326))
+                            .clickable { onDismiss(); open() }.padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (line.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }

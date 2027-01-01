@@ -27,6 +27,7 @@ class VideoCatalogTest : FunSpec({
 
     test("anime libraries are recognised, animation libraries are not") {
         VideoCatalog.isAnimeLibrary(Item(id = "a", name = "Animés")) shouldBe true
+        VideoCatalog.isAnimeLibrary(Item(id = "c", name = "Animée")) shouldBe true
         VideoCatalog.isAnimeLibrary(Item(id = "b", name = "Films d'animation")) shouldBe false
     }
 

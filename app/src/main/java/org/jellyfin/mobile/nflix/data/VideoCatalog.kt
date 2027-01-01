@@ -48,7 +48,8 @@ object VideoCatalog {
     /** A library named like an anime library ("Animés", "Anime", "Manga"…), not "Animation". */
     fun isAnimeLibrary(view: Item): Boolean {
         val words = normalize(view.name).split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        return words.any { it in animeGenres }
+        // A library may also be « Animée(s) »; as a genre that word would be too vague.
+        return words.any { it in animeGenres || it == "animee" || it == "animees" }
     }
 
     /** Preferred order for genre shelves; labels match French and English metadata. */
@@ -65,5 +66,9 @@ object VideoCatalog {
         return unique.sortedWith(compareBy<String>(::rank).thenBy(::normalize))
     }
 
-    fun hasGenre(item: Item, genre: String): Boolean = item.genres.any { normalize(it) == normalize(genre) }
+    /** [genre] may hold several spellings joined with "|". */
+    fun hasGenre(item: Item, genre: String): Boolean {
+        val wanted = genre.split('|').map(::normalize)
+        return item.genres.any { normalize(it) in wanted }
+    }
 }
