@@ -430,7 +430,6 @@ private fun SectionPage(section: VideoSection) {
                             modifier = Modifier.fillMaxWidth(),
                             width = Dp.Unspecified,
                             subtitle = null,
-                            showTitle = false,
                             typeLabel = when {
                                 section == VideoSection.ForYou && shelf.key == "anime" -> null
                                 section != VideoSection.Anime && VideoCatalog.isAnime(item) -> "ANIMÉ"
