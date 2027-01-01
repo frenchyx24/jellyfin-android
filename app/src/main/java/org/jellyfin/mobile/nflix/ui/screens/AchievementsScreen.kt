@@ -1,9 +1,8 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.cardRowSection
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
-import org.jellyfin.mobile.nflix.ui.design.cardListSection
 import org.jellyfin.mobile.nflix.ui.design.GroupDivider
 import org.jellyfin.mobile.nflix.ui.design.GroupRow
 import org.jellyfin.mobile.nflix.ui.design.GroupCard
@@ -91,7 +90,6 @@ fun AchievementsScreen() {
         if (tab == SuccessTab.Social && familyMembers.isEmpty()) familyMembers = runCatching { deps.family.me()?.family?.members }.getOrNull().orEmpty()
     }
     val browser = rememberBadgeBrowserState()
-    val expansion = rememberSectionExpansion()
     // Bumped only after the server confirmed a purchase or a prestige.
     var party by remember { mutableIntStateOf(0) }
     // Swipe order of the full-screen badge sheet: the filtered grid when opened from it, else the badge alone.
@@ -232,13 +230,13 @@ fun AchievementsScreen() {
                             fun full(b: AchievementBadge) = data.badges.find { it.id == b.id }?.let { it.copy(rarityLabel = it.rarityLabel ?: b.rarityLabel) } ?: b
                             val next = nflix?.next.orEmpty().map(::full)
                             val almost = next.ifEmpty { data.badges.filter { !it.unlocked && it.targetValue > 0 && it.currentValue > 0 }.sortedByDescending { it.progress }.take(10) }
-                            cardListSection("almost", if (next.isEmpty()) "Presque débloqués" else "Prochains succès", almost, { it.id }, expansion) { badge, _ ->
+                            cardRowSection("almost", if (next.isEmpty()) "Presque débloqués" else "Prochains succès", almost, { it.id }) { badge, _ ->
                                 NextBadgeCard(badge) { openBadge(badge) }
                             }
-                            posterGridSection("recent", "Débloqués récemment", nflix?.recent.orEmpty().map(::full), { it.id }, expansion, visible = 3) { badge, _ ->
+                            posterRowSection("recent", "Débloqués récemment", nflix?.recent.orEmpty().map(::full), { it.id }) { badge, _ ->
                                 HexBadgeCell(badge, caption = if (badge.id in freshIds) "Nouveau" else badge.unlockedAt?.let(::shortDate) ?: (badge.rarityLabel ?: rarityName(badge.rarity))) { openBadge(badge) }
                             }
-                            posterGridSection("collections", "Collections", collections, { it.id }, expansion) { collection, _ ->
+                            posterRowSection("collections", "Collections", collections, { it.id }) { collection, _ ->
                                 CollectionCard(collection) { navigator.open(org.jellyfin.mobile.nflix.ui.Route.Item(collection.id)) }
                             }
                             item("more") {

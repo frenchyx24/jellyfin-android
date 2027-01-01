@@ -329,7 +329,7 @@ object NflixSeason {
     private var context: Context? = null
 
     /** [AUTO], [OFF] or the key of a forced theme. */
-    var mode by mutableStateOf(AUTO)
+    var mode by mutableStateOf(OFF)
         private set
 
     /** Holidays override the season in automatic mode. */
@@ -390,9 +390,7 @@ object NflixSeason {
         if (this.context != null) return
         this.context = context.applicationContext
         val prefs = prefs() ?: return
-        // Older builds stored a single on/off switch.
-        val legacyOff = !prefs.getBoolean("seasonal", true)
-        mode = prefs.getString("season_mode", null) ?: if (legacyOff) OFF else AUTO
+        mode = storedMode(prefs.getString("season_mode", null), prefs.getBoolean("seasonal", false))
         events = prefs.getBoolean("season_events", true)
         // New key: older builds could leave a stale "off" from the previous ambience switch.
         ambient = prefs.getBoolean("season_animations", true)
@@ -401,6 +399,13 @@ object NflixSeason {
         sounds = prefs.getBoolean("season_sounds", false)
         birthday = SeasonBirthday.parse(prefs.getString("season_birthday", null))
     }
+
+    /**
+     * The theme is off unless the user asked for it. "season_mode" is only written by a pick in the app,
+     * so an install without it only had the former automatic default. [legacyOn]: the old on/off
+     * switch was explicitly left on.
+     */
+    internal fun storedMode(mode: String?, legacyOn: Boolean): String = mode ?: if (legacyOn) AUTO else OFF
 
     fun refreshDate() {
         LocalDate.now().takeIf { it != today }?.let { today = it }

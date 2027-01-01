@@ -1,8 +1,10 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.posterWidth
+import androidx.compose.foundation.lazy.LazyRow
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.ui.titleCount
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.PlaylistAdd
@@ -411,7 +413,6 @@ fun OnlineArtistScreen(id: String?, name: String) {
     val load = rememberLoad("online-artist", id, name, initial = deps.online.cachedArtist(id, name)) { if (!id.isNullOrBlank()) deps.online.artist(id) else deps.online.artistByName(name) }
     val page = load.value
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
-    val expansion = rememberSectionExpansion()
     LaunchedEffect(page) {
         page ?: return@LaunchedEffect
         OnlineLibrary.seed(page.top)
@@ -459,11 +460,11 @@ fun OnlineArtistScreen(id: String?, name: String) {
                     }
                     val groups = page.albums.groupBy { if (it.type == "album") "Albums" else if (it.type == "single") "Singles" else "EP et compilations" }
                     listOf("Albums", "EP et compilations", "Singles").forEach { label ->
-                        posterGridSection("albums-$label", label, groups[label].orEmpty(), { it.id }, expansion) { album, _ ->
+                        posterRowSection("albums-$label", label, groups[label].orEmpty(), { it.id }) { album, _ ->
                             OnlineAlbumCard(album, width = Dp.Unspecified)
                         }
                     }
-                    posterGridSection("related", "Artistes similaires", page.related, { it.id }, expansion, visible = 3) { artist, _ ->
+                    posterRowSection("related", "Artistes similaires", page.related, { it.id }) { artist, _ ->
                         SquareTile(artist.name, null, artist.picture.ifBlank { null }, { navigator.open(Route.OnlineArtist(artist.id, artist.name)) }, round = true, placeholder = Icons.Rounded.Person)
                     }
                 }
@@ -557,14 +558,9 @@ internal fun OnlineArtistSection(name: String, localTitles: Set<String>) {
         }
         if (page.albums.isNotEmpty()) {
             SectionHeader("Discographie complète", action = "Tout voir", onAction = { navigator.open(Route.OnlineArtist(page.artist.id, page.artist.name)) })
-            // This section is one cell of the artist grid: two rows of three, the rest on the full page.
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                page.albums.take(6).chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { OnlineAlbumCard(it, width = Dp.Unspecified, modifier = Modifier.weight(1f)) }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
+            val cell = posterWidth()
+            LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(Ds.RowGap)) {
+                items(page.albums.take(12), key = { it.id }) { OnlineAlbumCard(it, width = cell) }
             }
         }
         Row(Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) { DiscographyRequestButton(page.artist.name) }

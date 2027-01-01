@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.collectAsState
@@ -654,7 +655,7 @@ internal fun SearchIdle(
             item(key = "yt-history-title") { SectionTitle("Musique écoutée en ligne") }
             item(key = "yt-history") { PickChips(ytHistory.map { it.query }, Icons.Rounded.Album, onPick) }
         }
-        posterGridSection("ideas", "À découvrir", ideas, { it.id }, expansion) { item, _ -> ideaCard(item) }
+        posterRowSection("ideas", "À découvrir", ideas, { it.id }) { item, _ -> ideaCard(item) }
         item(key = "explore-title") { SectionTitle("Explorer") }
         item(key = "explore") {
             val tiles = listOf("Films" to Route.Library, "Séries" to Route.Library, "Musique" to Route.Music, "Livres" to Route.Books)
@@ -768,16 +769,16 @@ private fun SearchResults(
             duration()
             jump?.let { item(key = "jump-${it.target.id}") { JumpCard(it, onOpen) } }
             best?.takeIf { it.id != jump?.series?.id }?.let { item(key = "best-${it.id}") { BestMatch(it, onOpen) } }
-            posterGridSection("horus", "Sur Horus — à demander", requestable, ::hitKey, expansion, visible = 3) { media, _ -> requestCard(media) }
-            if (genre != null) posterGridSection("genre", "Genre · $genre", genreItems, { "g-${it.id}" }, expansion) { hit, _ -> card(hit) }
+            posterRowSection("horus", "Sur Horus — à demander", requestable, ::hitKey) { media, _ -> requestCard(media) }
+            if (genre != null) posterRowSection("genre", "Genre · $genre", genreItems, { "g-${it.id}" }) { hit, _ -> card(hit) }
             sections.forEach { (key, title, predicate) ->
                 val own = items.filter { predicate(it) && it.id != best?.id }
-                posterGridSection(key, title, own, { it.id }, expansion) { hit, _ -> card(hit) }
+                posterRowSection(key, title, own, { it.id }) { hit, _ -> card(hit) }
             }
-            posterGridSection("online-artists", "Artistes en ligne", ytArtists.take(12), { "oa-${it.id}" }, expansion) { artist, _ ->
+            posterRowSection("online-artists", "Artistes en ligne", ytArtists.take(12), { "oa-${it.id}" }) { artist, _ ->
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { OnlineArtistBubble(artist, size = 96.dp) }
             }
-            posterGridSection("online-albums", "Albums en ligne", ytAlbums.take(12), { "oal-${it.id}" }, expansion) { album, _ ->
+            posterRowSection("online-albums", "Albums en ligne", ytAlbums.take(12), { "oal-${it.id}" }) { album, _ ->
                 OnlineAlbumCard(album, width = Dp.Unspecified)
             }
         }

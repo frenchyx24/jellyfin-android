@@ -1,12 +1,13 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.posterWidth
+import androidx.compose.foundation.lazy.LazyRow
+import org.jellyfin.mobile.nflix.ui.design.cardRowSection
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.cardListSection
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
@@ -132,7 +133,6 @@ fun BooksScreen() {
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     var audio by rememberSaveable { mutableStateOf(false) }
-    val expansion = rememberSectionExpansion()
     val load = rememberLoad("book-shelves") { force -> loadBookShelves(deps, force) }
     val shelves = load.value
     val suggestions = rememberLoad("horus-books") { runCatching { deps.horus.trending(HorusType.Book).results.take(15) }.getOrDefault(emptyList()) }.value.orEmpty()
@@ -169,8 +169,8 @@ fun BooksScreen() {
                 val continueAudio = shelves.audiobooks.filter { it.started && !it.finished }.sortedByDescending { it.progress }
                 val recent = ReadingProgress.recent(context)
                 val continueBooks = recent.mapNotNull { id -> shelves.ebooks.firstOrNull { it.item.id == id } }
-                if (audio) cardListSection("continue-audio", "Reprendre l'écoute", continueAudio, { "ca-${it.id}" }, expansion) { book, _ -> ContinueAudioCard(book) }
-                else cardListSection("continue-books", "Continuer la lecture", continueBooks, { "cb-${it.item.id}" }, expansion) { book, _ -> ContinueBookCard(book) }
+                if (audio) cardRowSection("continue-audio", "Reprendre l'écoute", continueAudio, { "ca-${it.id}" }) { book, _ -> ContinueAudioCard(book) }
+                else cardRowSection("continue-books", "Continuer la lecture", continueBooks, { "cb-${it.item.id}" }) { book, _ -> ContinueBookCard(book) }
                 if (sagas.isNotEmpty()) item(key = "sagas-title") {
                     Text(
                         "Sagas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
@@ -185,7 +185,7 @@ fun BooksScreen() {
                     )
                 }
                 authors.forEach { shelf -> item(key = "author-${shelf.name}-$audio") { Shelf(shelf, audio) } }
-                if (!audio) posterGridSection("horus", "À demander sur Horus", suggestions, { "s-${it.id}" }, expansion, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
+                if (!audio) posterRowSection("horus", "À demander sur Horus", suggestions, { "s-${it.id}" }, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
                     HorusCard(media, { navigator.open(Route.HorusDetail(media.type, media.id)) }, Modifier.fillMaxWidth(), width = Dp.Unspecified)
                 }
             }
@@ -234,13 +234,11 @@ private fun Shelf(saga: Saga, audio: Boolean) {
             }
             Text("Tout voir", style = MaterialTheme.typography.labelMedium, color = Nflix.Red)
         }
-        // Three covers here; the whole shelf is on its own page.
-        Row(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
-            val audiobooks = if (audio) saga.audiobooks.take(3) else emptyList()
-            val ebooks = if (audio) emptyList() else saga.ebooks.take(3)
-            audiobooks.forEach { Box(Modifier.weight(1f)) { AudiobookCover(it, showVolume = !saga.authorShelf) } }
-            ebooks.forEach { Box(Modifier.weight(1f)) { EbookCover(it, showVolume = !saga.authorShelf) } }
-            repeat(3 - audiobooks.size - ebooks.size) { Spacer(Modifier.weight(1f)) }
+        // The whole shelf is also on its own page.
+        val cell = posterWidth()
+        LazyRow(contentPadding = PaddingValues(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.RowGap)) {
+            if (audio) items(saga.audiobooks, key = { it.id }) { Box(Modifier.width(cell)) { AudiobookCover(it, showVolume = !saga.authorShelf) } }
+            else items(saga.ebooks, key = { it.item.id }) { Box(Modifier.width(cell)) { EbookCover(it, showVolume = !saga.authorShelf) } }
         }
     }
 }

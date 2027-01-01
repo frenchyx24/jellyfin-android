@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.design
 
+import androidx.compose.foundation.layout.width
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -81,14 +82,13 @@ class DesignScreenshotTest {
     )
 
     @Test
-    fun `billboard, chips, sections and floating bar`() = shoot("redesign-home") { Home() }
+    fun `billboard, chips, rows and flat bar`() = shoot("redesign-home") { Home() }
 
     @Test
     fun `seasonal theme keeps its accent and decor`() = shoot("redesign-winter", "Winter") { Home() }
 
     @Composable
     private fun Home() {
-        val expansion = SectionExpansion()
         Column {
             PageHeader("Vidéos", Modifier.padding(top = 8.dp), onBack = {}) {
                 RoundIconButton(Icons.Rounded.Cast, "Diffuser", {})
@@ -104,11 +104,11 @@ class DesignScreenshotTest {
                         }
                     }
                 }
-                posterGridSection("films", "Films récents", (1..9).toList(), { "$it" }, expansion) { item, _ ->
+                posterRowSection("films", "Films récents", (1..9).toList(), { "$it" }) { item, _ ->
                     Art(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(Ds.PosterShape), item)
                 }
             }
-            FloatingBottomBar(bar, 0, {}, Modifier.padding(bottom = 10.dp))
+            FlatBottomBar(bar, 0, {})
         }
     }
 
@@ -118,7 +118,7 @@ class DesignScreenshotTest {
             SectionTitle("Reprendre", action = "Tout voir", onAction = {})
             ArtworkCard("Titre de la série", null, {}, Modifier.padding(horizontal = 16.dp), caption = "S1 É2 • Reste 22 min", progress = 0.6f)
             Spacer(Modifier.height(8.dp))
-            RankCard(1, "Titre", null, {}, Modifier.padding(horizontal = 16.dp))
+            RankCard(10, "Titre", null, {}, Modifier.padding(horizontal = 16.dp).width(rankCellWidth()))
             SectionTitle("Application")
             GroupCard {
                 GroupRow(Icons.Rounded.Notifications, "Annonces", subtitle = "Les nouvelles de Nflix", onClick = {})
@@ -126,7 +126,7 @@ class DesignScreenshotTest {
                 GroupSwitchRow(Icons.Rounded.Cast, "Diffusion", true, {}, subtitle = "Sur les écrans proches")
             }
             PillButton("Surprends-moi", {}, Modifier.fillMaxWidth().padding(16.dp))
-            FloatingBottomBar(bar, 4, {})
+            FlatBottomBar(bar, 4, {})
         }
     }
 }

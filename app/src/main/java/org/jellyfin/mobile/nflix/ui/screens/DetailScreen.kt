@@ -1,12 +1,12 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import androidx.compose.foundation.lazy.LazyRow
+import org.jellyfin.mobile.nflix.ui.design.Ds
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.ui.unit.Dp
 import org.jellyfin.mobile.nflix.ui.Navigator
-import org.jellyfin.mobile.nflix.ui.design.FillChips
 import org.jellyfin.mobile.nflix.ui.design.PillButton
 import org.jellyfin.mobile.nflix.ui.design.PillStyle
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -125,7 +125,6 @@ fun DetailScreen(id: String, origin: String?) {
     val trailerUrl = rememberLoad("hero-trailer", id) {
         if ((item?.localTrailerCount ?: 0) > 0) deps.jellyfin.localTrailers(id).firstOrNull()?.let(deps.jellyfin::trailerStreamUrl) else null
     }.value
-    val expansion = rememberSectionExpansion()
     // Loaded here so that the grids below stay lazy, one row per item.
     val similar = rememberLoad("similar", id) { deps.jellyfin.similar(id) }.value.orEmpty()
     val children = rememberLoad("children", id, item?.type) {
@@ -158,12 +157,12 @@ fun DetailScreen(id: String, origin: String?) {
                     "Season" -> item(key = "episodes") { EpisodeList(merged.seriesId ?: merged.id, merged.id, accent) }
                 }
                 if (merged.type == "BoxSet") {
-                    posterGridSection("children", "Dans cette collection (${children.size})", children, { it.id }, expansion, visible = 12) { child, _ ->
+                    posterRowSection("children", "Dans cette collection (${children.size})", children, { it.id }) { child, _ ->
                         TitlePoster(child, "boxset/${child.id}", navigator)
                     }
                 }
-                posterGridSection("cast", "Distribution", merged.people.take(30), { it.id + (it.role ?: "") }, expansion) { person, _ -> CastCard(person) }
-                posterGridSection("similar", "Vous aimerez aussi", similar, { it.id }, expansion) { other, _ ->
+                posterRowSection("cast", "Distribution", merged.people.take(30), { it.id + (it.role ?: "") }) { person, _ -> CastCard(person) }
+                posterRowSection("similar", "Vous aimerez aussi", similar, { it.id }) { other, _ ->
                     TitlePoster(other, "similar-${merged.id}/${other.id}", navigator)
                 }
             }
@@ -444,8 +443,16 @@ private fun Seasons(series: Item, accent: Color) {
     var selected by rememberSaveable(series.id) { mutableStateOf(-1) }
     val index = if (selected >= 0) selected.coerceIn(0, seasons.lastIndex) else seasons.indexOfFirst { (it.userData?.unplayed ?: 0) > 0 }.coerceAtLeast(0)
     Column(Modifier.padding(top = 18.dp)) {
-        // Every season on screen: the chips wrap instead of scrolling sideways.
-        FillChips(seasons.indices.toList(), index, label = { seasons[it].name }, onSelect = { selected = it }, perRow = minOf(seasons.size, 3))
+        LazyRow(contentPadding = PaddingValues(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.RowGap)) {
+            items(seasons.size, key = { seasons[it].id }) { i ->
+                Text(
+                    seasons[i].name, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                    color = if (i == index) Color.Black else Color.White, maxLines = 1,
+                    modifier = Modifier.clip(CircleShape).background(if (i == index) Color.White else Color.White.copy(alpha = 0.13f))
+                        .clickable { selected = i }.padding(horizontal = 14.dp, vertical = 9.dp),
+                )
+            }
+        }
         val season = seasons[index]
         SeasonTools(season, accent)
         AnimatedContent(

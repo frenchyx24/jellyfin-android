@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.design
 
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -62,11 +63,12 @@ object Ds {
     val Secondary = Color(0xFF8F8F96)
     val CardRadius = 18.dp
     val CardShape = RoundedCornerShape(CardRadius)
-    val PosterShape = RoundedCornerShape(12.dp)
+    val PosterShape = RoundedCornerShape(6.dp)
 
     /** Side margin of every page. */
     val Gutter = 16.dp
     val GridGap = 10.dp
+    val RowGap = 8.dp
 
     val redBrush: Brush get() = Brush.verticalGradient(listOf(Nflix.Red, Nflix.Red.copy(alpha = 0.86f).over(Color.Black)))
 
@@ -188,7 +190,7 @@ fun GroupSwitchRow(
     })
 }
 
-enum class PillStyle { Primary, White, Tonal }
+enum class PillStyle { Primary, White, Tonal, Grey }
 
 @Composable
 fun PillButton(
@@ -198,15 +200,17 @@ fun PillButton(
     icon: ImageVector? = null,
     style: PillStyle = PillStyle.Primary,
     enabled: Boolean = true,
+    shape: Shape = CircleShape,
 ) {
     val content = if (style == PillStyle.White) Color.Black else Color.White
     Row(
-        modifier.pressable({ if (enabled) onClick() }).clip(CircleShape)
+        modifier.pressable({ if (enabled) onClick() }).clip(shape)
             .then(
                 when (style) {
                     PillStyle.Primary -> Modifier.background(Ds.redBrush)
                     PillStyle.White -> Modifier.background(Color.White)
                     PillStyle.Tonal -> Modifier.background(Color.White.copy(alpha = 0.14f))
+                    PillStyle.Grey -> Modifier.background(Color(0xCC56565A))
                 },
             )
             .heightIn(min = 46.dp).padding(horizontal = 20.dp, vertical = 8.dp),
@@ -278,5 +282,22 @@ fun SectionTitle(title: String, modifier: Modifier = Modifier, action: String? =
                 Text(action, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.6f))
             }
         }
+    }
+}
+
+/** Outlined chip of the home header and shortcuts; filled white once selected. */
+@Composable
+fun OutlineChip(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, selected: Boolean = false, icon: ImageVector? = null) {
+    val content = if (selected) Color.Black else Color.White
+    Row(
+        modifier.clip(CircleShape).background(if (selected) Color.White else Color.Transparent)
+            .border(1.dp, Color.White.copy(alpha = if (selected) 1f else 0.5f), CircleShape)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics { this.selected = selected }
+            .heightIn(min = 34.dp).padding(horizontal = 14.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = content, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+        if (icon != null) Icon(icon, null, tint = content, modifier = Modifier.padding(start = 3.dp).size(16.dp))
     }
 }

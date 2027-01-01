@@ -355,6 +355,14 @@ class JellyfinRepository(private val api: NflixApi) {
         else -> null
     }
 
+    /** Portrait art of a title: an episode shows the poster of its series. */
+    fun poster(item: Item, width: Int = 360): String? =
+        if (item.type == "Episode" && item.seriesId != null && item.seriesPrimaryTag != null) {
+            api.imageUrl(item.seriesId, "Primary", item.seriesPrimaryTag, cap(width))
+        } else {
+            primary(item, width)
+        }
+
     fun backdrop(item: Item, width: Int = 1280): String? = when {
         // Data saver: no big backdrops.
         org.jellyfin.mobile.nflix.playback.PlaybackPrefs.dataSaver -> null

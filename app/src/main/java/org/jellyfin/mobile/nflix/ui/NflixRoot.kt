@@ -37,7 +37,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SmartDisplay
 import org.jellyfin.mobile.nflix.ui.design.BarEntry
-import org.jellyfin.mobile.nflix.ui.design.FloatingBottomBar
+import org.jellyfin.mobile.nflix.ui.design.FlatBottomBar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import org.jellyfin.mobile.nflix.i18n.Text
@@ -179,7 +179,7 @@ fun NflixRoot(deps: AppDeps, navigator: Navigator, backEnabled: Boolean = true) 
             }
 
             // Scrolled content passes under the status bar: keep the clock and icons readable.
-            if (navigator.current !is Route.Reader) {
+            if (navigator.current !is Route.Reader && navigator.current != Route.Home) {
                 Box(
                     Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars)
                         .background(Brush.verticalGradient(listOf(Nflix.Night.copy(alpha = 0.95f), Nflix.Night.copy(alpha = 0.7f)))),
@@ -289,11 +289,11 @@ private fun BottomBar(navigator: Navigator, decor: Boolean) {
     val dismissed by deps.plugins.dismissed.collectAsState()
     val unread = org.jellyfin.mobile.nflix.data.NoticeFormat.unread(notices, readIds, dismissed)
     val family = org.jellyfin.mobile.nflix.family.FamilyBadges.total
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 10.dp, top = 8.dp)) {
+    Box(Modifier.fillMaxWidth()) {
         // Themed silhouette (graveyard, firs, city…) resting on the bar; never takes touches.
         // Hidden under the mini player: it would be drawn over its controls.
         if (decor) SeasonGround(Modifier.align(Alignment.TopCenter).offset(y = (-24).dp).padding(horizontal = 30.dp).fillMaxWidth().height(40.dp))
-        FloatingBottomBar(
+        FlatBottomBar(
             entries = barIcons.mapIndexed { index, (label, icon) ->
                 BarEntry(label, icon, dot = (index == 0 && unread > 0) || (index == barIcons.lastIndex && family > 0))
             },

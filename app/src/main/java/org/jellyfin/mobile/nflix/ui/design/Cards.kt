@@ -1,12 +1,22 @@
 package org.jellyfin.mobile.nflix.ui.design
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.border
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -45,8 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,7 +65,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.jellyfin.mobile.nflix.i18n.Text
 import org.jellyfin.mobile.nflix.playback.PlaybackPrefs
 import org.jellyfin.mobile.nflix.ui.NImage
@@ -107,16 +114,72 @@ fun ArtworkCard(
     }
 }
 
-/** Top 10 card: wide art with the big rank over its bottom-left corner. */
+/** Netflix-like Top 10 cell: a big outlined rank number, the poster overlapping it. */
 @Composable
 fun RankCard(rank: Int, title: String, imageUrl: String?, onClick: () -> Unit, modifier: Modifier = Modifier, origin: String? = null, onLongClick: (() -> Unit)? = null) {
-    Box(modifier.fillMaxWidth().height(172.dp).pressable(onClick, onLongClick).clip(Ds.CardShape)) {
-        NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = title)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.75f), 0.6f to Color.Transparent)))
-        Text(
-            rank.toString(), fontSize = 88.sp, fontWeight = FontWeight.Black, color = Color.White, letterSpacing = (-6).sp,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp),
+    val poster = posterWidth()
+    val height = poster * 1.5f
+    val size = with(LocalDensity.current) { (height * 0.86f).toSp() }
+    val stroke = with(LocalDensity.current) { 3.dp.toPx() }
+    Box(modifier.fillMaxWidth().height(height).pressable(onClick, onLongClick)) {
+        val style = TextStyle(
+            fontSize = size, fontWeight = FontWeight.Black, letterSpacing = (-0.08f).em, lineHeight = size,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
         )
+        val number = Modifier.align(Alignment.BottomStart).offset(y = height * 0.07f)
+        BasicText(rank.toString(), number, style = style.copy(color = Color.Black), softWrap = false)
+        BasicText(rank.toString(), number, style = style.copy(color = Color(0xFF8A8A8A), drawStyle = Stroke(stroke, join = StrokeJoin.Round)), softWrap = false)
+        Box(Modifier.align(Alignment.CenterEnd).width(poster).fillMaxHeight().clip(Ds.PosterShape)) {
+            NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = title)
+        }
+    }
+}
+
+/** Width of a Top 10 cell: the poster plus the room of its number. */
+@Composable
+fun rankCellWidth(): Dp = posterWidth() * 1.5f
+
+/** "Reprendre" cell: poster with play disc and red progress, then info and menu underneath. */
+@Composable
+fun ResumeCard(
+    title: String,
+    imageUrl: String?,
+    progress: Float,
+    onClick: () -> Unit,
+    onInfo: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+    caption: String? = null,
+    origin: String? = null,
+) {
+    Column(modifier.fillMaxWidth().clip(Ds.PosterShape).background(Color(0xFF1A1A1A))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).pressable(onClick, onMenu)) {
+            NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = title)
+            Box(
+                Modifier.align(Alignment.Center).size(42.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.5.dp, Color.White, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Rounded.PlayArrow, "Lecture", tint = Color.White) }
+            if (!caption.isNullOrBlank()) {
+                Text(
+                    caption, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+            if (progress > 0f) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.35f))) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(progress.coerceIn(0f, 1f)).background(Nflix.Red))
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(36.dp).clickable(onClick = onInfo), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Info, "Infos", tint = Color(0xFFB9B9BE), modifier = Modifier.size(20.dp))
+            }
+            Box(Modifier.size(36.dp).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.MoreVert, "Plus d’options", tint = Color(0xFFB9B9BE), modifier = Modifier.size(20.dp))
+            }
+        }
     }
 }
 
@@ -133,7 +196,7 @@ fun wrapIndex(index: Int, step: Int, count: Int): Int = if (count <= 0) 0 else M
 private const val SLIDE_MS = 8_000
 
 /**
- * Edge-to-edge billboard: one slide at a time, cross-fade, horizontal swipe, dots underneath.
+ * Edge-to-edge billboard: one slide at a time, cross-fade, horizontal swipe, black fade at top and bottom.
  * Auto-advance stops with reduced motion, data saver, a finger down, off screen or in background.
  * [art] draws the picture of a slide, [content] its texts and buttons over the bottom shade.
  */
@@ -155,20 +218,17 @@ fun Billboard(
     val motion = rememberMotionAllowed()
     val started = rememberLifecycleStarted()
     val auto = count > 1 && motion && started && onScreen && !dragging && !PlaybackPrefs.dataSaver
-    val progress = remember { Animatable(0f) }
     val current by rememberUpdatedState(index)
     val size by rememberUpdatedState(count)
 
     LaunchedEffect(index, auto) {
-        progress.snapTo(if (auto) 0f else 1f)
         if (!auto) return@LaunchedEffect
-        progress.animateTo(1f, tween(SLIDE_MS, easing = LinearEasing))
+        delay(SLIDE_MS.toLong())
         stored = wrapIndex(index, 1, count)
     }
 
-    Column(modifier.fillMaxWidth()) {
         Box(
-            Modifier.fillMaxWidth().height(height)
+            modifier.fillMaxWidth().height(height)
                 .onGloballyPositioned { onScreen = it.boundsInWindow().height > it.size.height * 0.4f }
                 .pointerInput(Unit) {
                     var total = 0f
@@ -185,8 +245,12 @@ fun Billboard(
         ) {
             Crossfade(index, animationSpec = tween(if (motion) 700 else 0), label = "billboard-art") { art(it) }
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.55f)
-                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.6f to Nflix.Night.copy(alpha = 0.78f), 1f to Nflix.Night)),
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().fillMaxHeight(0.24f)
+                    .background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.85f), 0.55f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent)),
+            )
+            Box(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.62f)
+                    .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Nflix.Night.copy(alpha = 0.6f), 0.75f to Nflix.Night.copy(alpha = 0.9f), 1f to Nflix.Night)),
             )
             overArt()
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
@@ -200,18 +264,4 @@ fun Billboard(
                 ) { content(it) }
             }
         }
-        if (count > 1) {
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
-                repeat(count.coerceAtMost(12)) { dot ->
-                    val active = dot == index
-                    val width by animateDpAsState(if (active) 28.dp else 6.dp, label = "dot")
-                    Box(
-                        Modifier.height(6.dp).width(width).clip(CircleShape).background(Color.White.copy(alpha = 0.3f))
-                            // The fill is read while drawing: no recomposition per frame.
-                            .drawBehind { if (active) drawRect(Color.White, size = Size(this.size.width * progress.value, this.size.height)) },
-                    )
-                }
-            }
-        }
-    }
 }

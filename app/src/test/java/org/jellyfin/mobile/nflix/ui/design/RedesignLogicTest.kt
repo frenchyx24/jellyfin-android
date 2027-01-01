@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.design
 
+import org.jellyfin.mobile.nflix.ui.NflixSeason
 import org.jellyfin.mobile.nflix.ui.Navigator
 import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.screens.homeOrder
@@ -36,9 +37,17 @@ class RedesignLogicTest {
         val rows = listOf("resume" to null, "nextup" to null, "fresh" to null, "episodes" to null, "top" to null, "seasons" to null,
             "favorites" to null, "section-x" to null, "latest-s" to "Series", "latest-m" to "Movie", "latest-music" to "MusicAlbum")
         val order = homeOrder(rows, { it.first }, { it.second })
-        assertEquals(listOf("resume", "nextup", "top", "seasons"), order.lead.map { it.first })
+        assertEquals(listOf("resume", "nextup", "fresh", "top", "seasons"), order.lead.map { it.first })
         assertEquals(listOf("latest-m", "latest-s"), order.recent.map { it.first })
-        assertEquals(listOf("fresh", "episodes", "favorites", "section-x", "latest-music"), order.rest.map { it.first })
+        assertEquals(listOf("episodes", "favorites", "section-x", "latest-music"), order.rest.map { it.first })
+    }
+
+    @Test
+    fun `the seasonal theme is off unless the user picked it`() {
+        assertEquals(NflixSeason.OFF, NflixSeason.storedMode(null, legacyOn = false))
+        assertEquals(NflixSeason.AUTO, NflixSeason.storedMode(null, legacyOn = true))
+        assertEquals(NflixSeason.AUTO, NflixSeason.storedMode(NflixSeason.AUTO, legacyOn = false))
+        assertEquals("winter", NflixSeason.storedMode("winter", legacyOn = false))
     }
 
     @Test

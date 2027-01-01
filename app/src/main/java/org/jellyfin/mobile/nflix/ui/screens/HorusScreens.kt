@@ -1,12 +1,13 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.wideCardWidth
+import org.jellyfin.mobile.nflix.ui.design.posterWidth
+import org.jellyfin.mobile.nflix.ui.design.cardRowSection
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.ui.design.FillChips
 import org.jellyfin.mobile.nflix.ui.design.SectionTitle
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.cardListSection
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -166,10 +167,9 @@ private fun HorusDiscover(tab: HorusTab) {
     val navigator = LocalNavigator.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    val expansion = rememberSectionExpansion()
-    // Width of one cell of the 3 column grids, to size the decoded posters.
-    val wideWidth = LocalConfiguration.current.screenWidthDp.dp - Ds.Gutter * 2
-    val cellWidth = (wideWidth - Ds.GridGap * 2) / 3
+    // Width of one cell of the rows, to size the decoded posters.
+    val wideWidth = wideCardWidth()
+    val cellWidth = posterWidth()
     val pageReloader = rememberReloader()
     val requestsReloader = rememberReloader()
     var refreshing by remember { mutableStateOf(false) }
@@ -258,16 +258,16 @@ private fun HorusDiscover(tab: HorusTab) {
                         item(key = "requests-summary", contentType = "header") {
                             Box(Modifier.horusAppear("$cacheKey/requests-header").padding(top = 12.dp)) { HorusRequestSummary(requests) }
                         }
-                        posterGridSection(
+                        posterRowSection(
                             "requests", if (active.isNotEmpty()) "Mes demandes en cours" else "Mes demandes",
-                            active.ifEmpty { requests }, { "req-${it.id}" }, expansion, onOpenAll = openRequests,
+                            active.ifEmpty { requests }, { "req-${it.id}" }, onOpenAll = openRequests,
                         ) { request, index ->
                             Box(if (index < 6) Modifier.horusAppear("$cacheKey/req/${request.id}", index * 60) else Modifier) {
                                 HorusRequestTile(request, { openRequest(request) }, width = cellWidth)
                             }
                         }
-                        if (active.isNotEmpty()) posterGridSection(
-                            "available", "Récemment disponibles", available, { "avail-${it.id}" }, expansion, onOpenAll = openRequests,
+                        if (active.isNotEmpty()) posterRowSection(
+                            "available", "Récemment disponibles", available, { "avail-${it.id}" }, onOpenAll = openRequests,
                         ) { request, _ -> HorusRequestTile(request, { openRequest(request) }, width = cellWidth) }
                     }
                     home.rows.forEach { row ->
@@ -279,8 +279,8 @@ private fun HorusDiscover(tab: HorusTab) {
                                 else HorusPosterCard(media, shared, { openDetail(media) }, width = cellWidth)
                             }
                         }
-                        if (row.style == HorusRowStyle.Wide) cardListSection(row.key, row.title, row.items, { it.horusKey }, expansion, card = cell)
-                        else posterGridSection(row.key, row.title, row.items, { it.horusKey }, expansion, cell = cell)
+                        if (row.style == HorusRowStyle.Wide) cardRowSection(row.key, row.title, row.items, { it.horusKey }, card = cell)
+                        else posterRowSection(row.key, row.title, row.items, { it.horusKey }, cell = cell)
                     }
                     if (home.rows.isEmpty() && home.hero.isEmpty()) {
                         item(key = "empty") { EmptyState(Icons.Rounded.TravelExplore, "Rien à découvrir pour l'instant", "Utilisez la recherche pour trouver un titre.") }

@@ -1,5 +1,7 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.ResumeCard
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -62,7 +64,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
-import org.jellyfin.mobile.nflix.ui.design.ArtworkCard
 import org.jellyfin.mobile.nflix.ui.design.Billboard
 import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.ui.design.FillChips
@@ -70,10 +71,7 @@ import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.PillButton
 import org.jellyfin.mobile.nflix.ui.design.PillStyle
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
-import org.jellyfin.mobile.nflix.ui.design.cardListSection
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -332,7 +330,6 @@ private fun SectionPage(section: VideoSection) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     val userData by deps.jellyfin.userDataChanges.collectAsState()
-    val expansion = rememberSectionExpansion()
     val load = rememberLoad("video-section", section, initial = VideoCache.cached(section)) { force -> VideoCache.section(deps, section, force) }
     val data = load.value
     when {
@@ -352,20 +349,22 @@ private fun SectionPage(section: VideoSection) {
                 val openAll = shelf.seeAll?.let { route -> { navigator.open(route) } }
                 fun merged(base: Item) = userData[base.id]?.let { base.copy(userData = it) } ?: base
                 when (shelf.style) {
-                    ShelfStyle.Wide -> cardListSection(shelf.key, shelf.title, shelf.items, { it.id }, expansion, openAll) { base, _ ->
+                    ShelfStyle.Wide -> posterRowSection(shelf.key, shelf.title, shelf.items, { it.id }, openAll) { base, _ ->
                         val item = merged(base)
                         val scope = rememberCoroutineScope()
-                        ArtworkCard(
+                        val origin = "video-${shelf.key}-${item.id}"
+                        ResumeCard(
                             title = item.seriesName ?: item.name,
-                            imageUrl = deps.jellyfin.thumb(item, 720),
-                            onClick = { deps.play(scope, item, navigator = navigator) },
-                            caption = listOfNotNull(item.episodeLabel, item.name.takeIf { item.seriesName != null }).joinToString(" · ").ifBlank { item.year?.toString() },
+                            imageUrl = deps.jellyfin.poster(item),
                             progress = item.progress,
-                            origin = "video-${shelf.key}-${item.id}",
-                            onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
+                            onClick = { deps.play(scope, item, navigator = navigator) },
+                            onInfo = { navigator.open(Route.Item(item.id, origin)) },
+                            onMenu = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
+                            caption = item.episodeLabel,
+                            origin = origin,
                         )
                     }
-                    ShelfStyle.Poster -> posterGridSection(shelf.key, shelf.title, shelf.items, { it.id }, expansion, openAll) { base, _ ->
+                    ShelfStyle.Poster -> posterRowSection(shelf.key, shelf.title, shelf.items, { it.id }, openAll) { base, _ ->
                         val item = merged(base)
                         val origin = "video-${shelf.key}-${item.id}"
                         PosterCard(
@@ -375,7 +374,8 @@ private fun SectionPage(section: VideoSection) {
                             onClick = { navigator.open(Route.Item(item.id, origin)) },
                             modifier = Modifier.fillMaxWidth(),
                             width = Dp.Unspecified,
-                            subtitle = item.year?.toString(),
+                            subtitle = null,
+                            showTitle = false,
                             typeLabel = when {
                                 section == VideoSection.ForYou && shelf.key == "anime" -> null
                                 section != VideoSection.Anime && VideoCatalog.isAnime(item) -> "ANIMÉ"

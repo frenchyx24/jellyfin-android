@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.i18n.tr
 import android.widget.Toast
 import org.jellyfin.mobile.nflix.ui.titleCount
@@ -79,11 +80,8 @@ import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.ui.design.FillChips
 import org.jellyfin.mobile.nflix.ui.design.PageHeader
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
-import org.jellyfin.mobile.nflix.ui.design.SectionExpansion
 import org.jellyfin.mobile.nflix.ui.design.SectionTitle
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import org.jellyfin.mobile.nflix.ui.pressable
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
@@ -196,7 +194,6 @@ private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Uni
     val online = rememberLoad("music-online-feed", initial = deps.online.cachedFeed()) { force ->
         runCatching { deps.online.feed(refresh = force) }.getOrDefault(emptyList())
     }.value.orEmpty()
-    val expansion = rememberSectionExpansion()
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
     TrackFeedStates(online)
     fun pick(vararg keys: String) = online.filter { it.key in keys }
@@ -251,7 +248,7 @@ private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Uni
                             Icon(Icons.Rounded.PlayArrow, null, tint = Color.White)
                         }
                     }
-                    posterGridSection("mixes", "Conçu pour toi", data.mixArtists, { it.id }, expansion, visible = 3) { artist, index ->
+                    posterRowSection("mixes", "Conçu pour toi", data.mixArtists, { it.id }) { artist, index ->
                         SquareTile("Mix ${index + 1}", "${artist.name} et plus", deps.jellyfin.primary(artist, 300), {
                             scope.launch {
                                 val tracks = runCatching { deps.jellyfin.instantMix(artist.id) }.getOrDefault(emptyList())
@@ -260,19 +257,19 @@ private fun MusicHome(viewId: String, playlistsId: String?, onLibrary: () -> Uni
                             }
                         }, placeholder = Icons.Rounded.Person) { PlayBadge() }
                     }
-                    onlineFeedSections(pick("for-you", "mixes"), deps, "home", expansion) { menu = it }
-                    albumSection("recent", "Écoutés récemment", data.recentAlbums, expansion, deps, navigator)
-                    albumSection("latest", "Nouveautés sur le serveur", data.latest, expansion, deps, navigator) {
+                    onlineFeedSections(pick("for-you", "mixes"), deps, "home") { menu = it }
+                    albumSection("recent", "Écoutés récemment", data.recentAlbums, deps, navigator)
+                    albumSection("latest", "Nouveautés sur le serveur", data.latest, deps, navigator) {
                         navigator.open(Route.Browse(viewId, "Albums", "MusicAlbum"))
                     }
-                    albumSection("playlists", "Vos playlists", data.playlists, expansion, deps, navigator, onLibrary)
-                    onlineFeedSections(pick("releases"), deps, "home", expansion) { menu = it }
-                    posterGridSection("artists", "Vos artistes", data.artists, { it.id }, expansion, visible = 3) { artist, _ ->
+                    albumSection("playlists", "Vos playlists", data.playlists, deps, navigator, onLibrary)
+                    onlineFeedSections(pick("releases"), deps, "home") { menu = it }
+                    posterRowSection("artists", "Vos artistes", data.artists, { it.id }) { artist, _ ->
                         SquareTile(artist.name, null, deps.jellyfin.primary(artist, 300), { navigator.open(Route.Artist(artist.id)) }, round = true, placeholder = Icons.Rounded.Person, onLongClick = { ItemMenu.show(artist) })
                     }
                     if (data.genres.isNotEmpty()) item(key = "genres") { GenreGrid("Parcourir par genre", data.genres, viewId) }
-                    albumSection("discover", "À découvrir", data.discover, expansion, deps, navigator)
-                    onlineFeedSections(pick("similar", "trends"), deps, "home", expansion) { menu = it }
+                    albumSection("discover", "À découvrir", data.discover, deps, navigator)
+                    onlineFeedSections(pick("similar", "trends"), deps, "home") { menu = it }
                 }
             }
         }
@@ -284,12 +281,11 @@ private fun androidx.compose.foundation.lazy.LazyListScope.albumSection(
     key: String,
     title: String,
     albums: List<Item>,
-    expansion: SectionExpansion,
     deps: AppDeps,
     navigator: org.jellyfin.mobile.nflix.ui.Navigator,
     onOpenAll: (() -> Unit)? = null,
 ) {
-    posterGridSection(key, title, albums, { it.id }, expansion, onOpenAll = onOpenAll) { album, _ ->
+    posterRowSection(key, title, albums, { it.id }, onOpenAll = onOpenAll) { album, _ ->
         SquareTile(
             album.name, listOfNotNull(album.albumArtist, album.year?.toString()).joinToString(" · "), deps.jellyfin.primary(album, 300),
             { openCollection(navigator, album) }, placeholder = Icons.Rounded.Album, onLongClick = { ItemMenu.show(album) },

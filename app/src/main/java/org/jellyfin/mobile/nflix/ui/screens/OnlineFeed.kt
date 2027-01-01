@@ -1,8 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
-import org.jellyfin.mobile.nflix.ui.design.SectionExpansion
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.LocalNavigator
 import androidx.compose.ui.unit.Dp
@@ -65,23 +63,22 @@ internal fun LazyListScope.onlineFeedSections(
     sections: List<OnlineFeedSection>,
     deps: AppDeps,
     keyPrefix: String,
-    expansion: SectionExpansion,
     onMenu: (OnlineTrack) -> Unit,
 ) {
     sections.forEach { section ->
         val key = "$keyPrefix-${section.key}"
         when (section.type) {
-            "mixes" -> posterGridSection(key, section.title, section.mixes, { it.id }, expansion, visible = 3) { mix, _ ->
+            "mixes" -> posterRowSection(key, section.title, section.mixes, { it.id }) { mix, _ ->
                 SquareTile(mix.title, mix.subtitle, mix.cover.ifBlank { null }, { deps.playOnline(mix.tracks.withLibrary(), 0) }, placeholder = Icons.Rounded.Person) { PlayBadge() }
             }
-            "albums" -> posterGridSection(key, section.title, section.albums, { it.id }, expansion) { album, _ ->
+            "albums" -> posterRowSection(key, section.title, section.albums, { it.id }) { album, _ ->
                 OnlineAlbumCard(album, width = Dp.Unspecified)
             }
-            "artists" -> posterGridSection(key, section.title, section.artists, { it.id }, expansion, visible = 3) { artist, _ ->
+            "artists" -> posterRowSection(key, section.title, section.artists, { it.id }) { artist, _ ->
                 val navigator = LocalNavigator.current
                 SquareTile(artist.name, null, artist.picture.ifBlank { null }, { navigator.open(Route.OnlineArtist(artist.id, artist.name)) }, round = true, placeholder = Icons.Rounded.Person)
             }
-            else -> posterGridSection(key, section.title, section.tracks, { it.id }, expansion) { track, _ ->
+            else -> posterRowSection(key, section.title, section.tracks, { it.id }) { track, _ ->
                 SquareTile(
                     track.title, track.artist, track.cover.ifBlank { null },
                     { deps.playOnline(section.tracks.withLibrary(), section.tracks.indexOfFirst { it.id == track.id }) }, onLongClick = { onMenu(track) },
@@ -99,7 +96,6 @@ fun OnlineForYouScreen() {
     val deps = LocalDeps.current
     val load = rememberLoad("music-online-feed", initial = deps.online.cachedFeed()) { force -> deps.online.feed(refresh = force) }
     val sections = load.value
-    val expansion = rememberSectionExpansion()
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
     TrackFeedStates(sections)
     Box(Modifier.fillMaxSize()) {
@@ -111,7 +107,7 @@ fun OnlineForYouScreen() {
                     items(3, key = { "sk$it" }) { SkeletonRow(3, 110.dp, 1f) }
                 }
                 sections.isEmpty() -> item(key = "empty") { EmptyState(Icons.Rounded.MusicNote, "Rien pour l'instant", "Écoutez quelques titres pour remplir vos suggestions.") }
-                else -> onlineFeedSections(sections, deps, "fy", expansion) { menu = it }
+                else -> onlineFeedSections(sections, deps, "fy") { menu = it }
             }
         }
         OnlineTrackMenu(menu) { menu = null }

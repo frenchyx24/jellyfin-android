@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui
 
+import org.jellyfin.mobile.nflix.ui.design.Ds
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -168,9 +169,10 @@ fun PosterCard(
     typeLabel: String? = null,
     onLongClick: (() -> Unit)? = null,
     showQualityBadges: Boolean = false,
+    showTitle: Boolean = true,
 ) {
     Column(modifier.width(width).pressable(onClick, onLongClick ?: { ItemMenu.show(item) })) {
-        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(RoundedCornerShape(12.dp)).border(1.dp, Nflix.Outline, RoundedCornerShape(12.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(aspect).clip(Ds.PosterShape)) {
             NImage(imageUrl, Modifier.fillMaxSize().sharedPoster(origin), description = item.name)
             if (showQualityBadges) {
                 val qb = org.jellyfin.mobile.nflix.data.QualityBadges.of(item)
@@ -186,8 +188,8 @@ fun PosterCard(
             }
             ProgressBar(item.progress, Modifier.align(Alignment.BottomCenter))
         }
-        Spacer(Modifier.height(8.dp))
-        Text(item.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Nflix.Text)
+        if (showTitle || !subtitle.isNullOrBlank()) Spacer(Modifier.height(6.dp))
+        if (showTitle) Text(item.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Nflix.Text)
         if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Nflix.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

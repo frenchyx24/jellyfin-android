@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -50,8 +51,6 @@ import org.jellyfin.mobile.nflix.ui.Route
 import org.jellyfin.mobile.nflix.ui.Skeleton
 import org.jellyfin.mobile.nflix.ui.design.Ds
 import org.jellyfin.mobile.nflix.ui.design.SectionTitle
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 
 private const val DEBOUNCE_MS = 250L
 
@@ -68,7 +67,6 @@ internal fun MusicSearch(viewId: String) {
     var online by remember { mutableStateOf<Pair<String, OnlineSearch>?>(null) }
     var onlineFailed by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<OnlineTrack?>(null) }
-    val expansion = rememberSectionExpansion()
     val wanted = query.trim()
 
     LaunchedEffect(wanted, ItemMenu.revision) {
@@ -129,10 +127,10 @@ internal fun MusicSearch(viewId: String) {
                 itemsIndexed(hits.tracks.distinctBy { it.id }, key = { _, t -> "t-${t.id}" }) { index, track ->
                     TrackRow(track, index + 1, showArt = true) { focus.clearFocus(); deps.music.play(hits.tracks.distinctBy { it.id }, index) }
                 }
-                posterGridSection("search-albums", "Albums", hits.albums, { it.id }, expansion, visible = 3) { album, _ ->
+                posterRowSection("search-albums", "Albums", hits.albums, { it.id }) { album, _ ->
                     SquareTile(album.name, album.albumArtist, deps.jellyfin.primary(album, 300), { navigator.open(Route.Album(album.id)) }, placeholder = Icons.Rounded.Album, onLongClick = { ItemMenu.show(album) })
                 }
-                posterGridSection("search-artists", "Artistes", hits.artists, { it.id }, expansion, visible = 3) { artist, _ ->
+                posterRowSection("search-artists", "Artistes", hits.artists, { it.id }) { artist, _ ->
                     SquareTile(artist.name, null, deps.jellyfin.primary(artist, 300), { navigator.open(Route.Artist(artist.id)) }, round = true, placeholder = Icons.Rounded.Person, onLongClick = { ItemMenu.show(artist) })
                 }
             }
@@ -149,10 +147,10 @@ internal fun MusicSearch(viewId: String) {
                             }, onLongClick = { menu = track })
                         }
                     }
-                    posterGridSection("search-online-albums", "Albums en ligne", result.second.albums, { it.id }, expansion, visible = 3) { album, _ ->
+                    posterRowSection("search-online-albums", "Albums en ligne", result.second.albums, { it.id }) { album, _ ->
                         OnlineAlbumCard(album, width = androidx.compose.ui.unit.Dp.Unspecified)
                     }
-                    posterGridSection("search-online-artists", "Artistes en ligne", result.second.artists, { it.id }, expansion, visible = 3) { artist, _ ->
+                    posterRowSection("search-online-artists", "Artistes en ligne", result.second.artists, { it.id }) { artist, _ ->
                         SquareTile(artist.name, null, artist.picture.ifBlank { null }, { navigator.open(Route.OnlineArtist(artist.id, artist.name)) }, round = true, placeholder = Icons.Rounded.Person)
                     }
                     if (hits?.query == wanted && result.first == wanted && tracks.isEmpty() && hits.tracks.isEmpty() && hits.albums.isEmpty() && hits.artists.isEmpty() &&

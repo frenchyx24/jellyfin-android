@@ -1,6 +1,25 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
-import androidx.compose.material.icons.rounded.AutoAwesome
+import org.jellyfin.mobile.nflix.ui.design.rankCellWidth
+import org.jellyfin.mobile.nflix.ui.design.posterWidth
+import org.jellyfin.mobile.nflix.ui.design.ResumeCard
+import org.jellyfin.mobile.nflix.ui.design.OutlineChip
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import org.jellyfin.mobile.nflix.ui.design.cardRowSection
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import org.jellyfin.mobile.nflix.data.HeroBadge
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.heightIn
@@ -8,8 +27,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Casino
-import androidx.compose.material.icons.rounded.CollectionsBookmark
-import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.Dp
 import org.jellyfin.mobile.nflix.data.UserData
@@ -19,16 +36,11 @@ import org.jellyfin.mobile.nflix.ui.sharedPoster
 import org.jellyfin.mobile.nflix.ui.design.ArtworkCard
 import org.jellyfin.mobile.nflix.ui.design.Billboard
 import org.jellyfin.mobile.nflix.ui.design.Ds
-import org.jellyfin.mobile.nflix.ui.design.FillChips
-import org.jellyfin.mobile.nflix.ui.design.NflixCard
 import org.jellyfin.mobile.nflix.ui.design.PillButton
 import org.jellyfin.mobile.nflix.ui.design.PillStyle
 import org.jellyfin.mobile.nflix.ui.design.RankCard
-import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
 import org.jellyfin.mobile.nflix.ui.design.SectionExpansion
-import org.jellyfin.mobile.nflix.ui.design.cardListSection
 import org.jellyfin.mobile.nflix.ui.design.posterGridSection
-import org.jellyfin.mobile.nflix.ui.design.redGlow
 import org.jellyfin.mobile.nflix.ui.design.rememberMotionAllowed
 import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import org.jellyfin.mobile.nflix.data.Billboard as BillboardData
@@ -58,14 +70,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Campaign
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,8 +97,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import org.jellyfin.mobile.nflix.ui.seasonGlow
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -160,26 +168,29 @@ private data class HomeData(
     val hasSagas: Boolean = false,
 )
 
-private const val HeroHeightDp = 500
+/** Share of the screen the home billboard takes, from the very top. */
+private const val HERO_SHARE = 0.78f
 
-/** Filters of the home header; [Books] leaves for the library of books. */
+@Composable
+private fun heroHeight(): Dp = with(LocalDensity.current) { (LocalWindowInfo.current.containerSize.height * HERO_SHARE).toDp() }
+
+/** Filters of the home header. */
 private enum class HomeFilter(val label: String, val section: VideoSection?) {
-    All("Tout", null),
+    All("Accueil", null),
     Series("Séries", VideoSection.Series),
     Movies("Films", VideoSection.Movies),
     Anime("Animés", VideoSection.Anime),
-    Books("Livres", null),
 }
 
 /** Rows of the home, split around the shortcuts, genres and platforms. */
 internal data class HomeOrder<T>(val lead: List<T>, val recent: List<T>, val rest: List<T>)
 
 /**
- * Reprendre, À suivre, Top 10 and new seasons first; recent films then recent series after the platforms;
+ * Reprendre, À suivre, new releases, Top 10 and new seasons first; then recent films and series;
  * every other row keeps its order after them.
  */
 internal fun <T> homeOrder(rows: List<T>, key: (T) -> String, types: (T) -> String?): HomeOrder<T> {
-    val leadKeys = listOf("resume", "nextup", "top", "seasons")
+    val leadKeys = listOf("resume", "nextup", "fresh", "top", "seasons")
     val lead = leadKeys.mapNotNull { wanted -> rows.firstOrNull { key(it) == wanted } }
     val latest = rows.filter { key(it).startsWith("latest-") }
     val recent = latest.filter { types(it) == "Movie" } + latest.filter { types(it) == "Series" }
@@ -210,44 +221,47 @@ fun HomeScreen() {
     }
     data.value?.let { lastHome = it }
     val home = lastHome
-    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 260 } }
+    val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 80 } }
 
     // Drop the spinner once the reload triggered by the swipe has really finished.
     LaunchedEffect(data) { if (data !is org.jellyfin.mobile.nflix.ui.Load.Loading) refreshing = false }
     BackHandler(enabled = filter != HomeFilter.All) { filter = HomeFilter.All }
 
-    Box(Modifier.fillMaxSize().redGlow()) {
-        Column(Modifier.fillMaxSize()) {
-            HomeHeader(filter, scrolled) { picked ->
-                if (picked == HomeFilter.Books) navigator.selectTab(Route.Books) else filter = picked
+    val header: @Composable (Boolean) -> Unit = { solid ->
+        HomeHeader(filter, solid, home?.genres.orEmpty(), home?.hasSagas == true) { filter = it }
+    }
+    Box(Modifier.fillMaxSize().background(Nflix.Night)) {
+        val section = filter.section
+        if (section != null) {
+            Column(Modifier.fillMaxSize()) {
+                header(true)
+                Box(Modifier.weight(1f).fillMaxWidth()) { VideoSectionPane(section) }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                val section = filter.section
-                if (section != null) {
-                    VideoSectionPane(section)
-                } else {
-                    PullToRefreshBox(
-                        isRefreshing = refreshing,
-                        onRefresh = {
-                            refreshing = true
-                            deps.jellyfin.invalidateAll()
-                            reloader.reload()
-                            scope.launch {
-                                // Safety net: never leave the spinner up if the load hangs.
-                                kotlinx.coroutines.delay(15_000)
-                                refreshing = false
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        HomeList(home, (data as? Load.Failed)?.message, listState, expansion)
+        } else {
+            val pull = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing = refreshing,
+                state = pull,
+                onRefresh = {
+                    refreshing = true
+                    deps.jellyfin.invalidateAll()
+                    reloader.reload()
+                    scope.launch {
+                        // Safety net: never leave the spinner up if the load hangs.
+                        kotlinx.coroutines.delay(15_000)
+                        refreshing = false
                     }
-                }
+                },
+                indicator = { PullToRefreshDefaults.Indicator(pull, refreshing, Modifier.align(Alignment.TopCenter).statusBarsPadding()) },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                HomeList(home, (data as? Load.Failed)?.message, listState, expansion)
             }
+            // Festive layer over the billboard only; it fades away once the user scrolls into the rows.
+            val particlesAlpha by animateFloatAsState(if (scrolled) 0.45f else 1f, tween(500), label = "seasonal-particles")
+            org.jellyfin.mobile.nflix.ui.SeasonalParticles(Modifier.fillMaxSize().graphicsLayer { alpha = particlesAlpha })
+            header(scrolled)
         }
-        // Festive layer over the billboard only; it fades away once the user scrolls into the rows.
-        val particlesAlpha by animateFloatAsState(if (scrolled) 0.45f else 1f, tween(500), label = "seasonal-particles")
-        org.jellyfin.mobile.nflix.ui.SeasonalParticles(Modifier.fillMaxSize().graphicsLayer { alpha = particlesAlpha })
     }
 }
 
@@ -259,70 +273,69 @@ private fun HomeList(home: HomeData?, error: String?, listState: LazyListState, 
     val order = remember(home?.rows) { homeOrder(home?.rows.orEmpty(), { it.key }, { it.types }) }
 
     LazyColumn(state = listState, contentPadding = PaddingValues(bottom = ContentBottomPadding), modifier = Modifier.fillMaxSize()) {
-        item(key = "notices", contentType = "notices") { NoticeBanner() }
-        item(key = "greeting", contentType = "greeting") { org.jellyfin.mobile.nflix.ui.SeasonalGreeting(visible = true) }
         if (home == null) {
             if (error == null) {
                 item(key = "skeleton") { HomeSkeleton() }
             } else {
-                item(key = "home-error") { EmptyState(Icons.Rounded.Info, "Accueil indisponible", error) }
+                item(key = "home-error") {
+                    Box(Modifier.statusBarsPadding().padding(top = HeaderHeight)) { EmptyState(Icons.Rounded.Info, "Accueil indisponible", error) }
+                }
             }
             return@LazyColumn
         }
-        val stories = home.rows.firstOrNull { it.key == "fresh" }?.items.orEmpty().take(STORIES)
-        if (stories.isNotEmpty()) item(key = "stories", contentType = "stories") { Stories(stories, home.badges) }
-        if (home.hero.isNotEmpty()) item(key = "hero", contentType = "hero") { HomeBillboard(home.hero, home.badges) }
-        order.lead.forEach { homeRow(it, userData, expansion, deps, navigator) }
-        item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(home.hasSagas) }
-        genreTiles(home, expansion)
-        item(key = "lucky", contentType = "lucky") { LuckyButton() }
-        posterGridSection(
-            "platforms", "Plateformes", home.distributors.map { it.first }, { it.id }, expansion, columns = 2,
-        ) { distributor, _ -> PlatformTile(distributor) }
-        order.recent.forEach { homeRow(it, userData, expansion, deps, navigator) }
-        order.rest.forEach { homeRow(it, userData, expansion, deps, navigator) }
-        cardListSection("horus-upcoming", "Prochainement au cinéma", home.upcoming, { "up-${it.id}" }, expansion, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
+        if (home.hero.isNotEmpty()) {
+            item(key = "hero", contentType = "hero") { HomeBillboard(home.hero, home.badges) }
+        } else {
+            item(key = "header-room") { Spacer(Modifier.statusBarsPadding().height(HeaderHeight)) }
+        }
+        item(key = "greeting", contentType = "greeting") { org.jellyfin.mobile.nflix.ui.SeasonalGreeting(visible = true) }
+        order.lead.forEach { homeRow(it, userData, deps, navigator) }
+        order.recent.forEach { homeRow(it, userData, deps, navigator) }
+        item(key = "notices", contentType = "notices") { NoticeBanner() }
+        order.rest.forEach { homeRow(it, userData, deps, navigator) }
+        cardRowSection("horus-upcoming", "Prochainement au cinéma", home.upcoming, { "up-${it.id}" }, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
             UpcomingCard(media)
         }
-        posterGridSection("horus-requests", "Vos demandes", home.requests, { "req-${it.id}" }, expansion, onOpenAll = { navigator.open(Route.HorusRequests) }) { request, _ ->
+        posterRowSection("horus-requests", "Vos demandes", home.requests, { "req-${it.id}" }, onOpenAll = { navigator.open(Route.HorusRequests) }) { request, _ ->
             RequestMiniCard(request)
         }
-        posterGridSection("horus-trending", "Tendances à demander", home.trending, { "tr-${it.type.api}-${it.id}" }, expansion, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
+        posterRowSection("horus-trending", "Tendances à demander", home.trending, { "tr-${it.type.api}-${it.id}" }, onOpenAll = { navigator.selectTab(Route.Horus) }) { media, _ ->
             HorusCard(media, onClick = { navigator.open(Route.HorusDetail(media.type, media.id)) }, modifier = Modifier.fillMaxWidth(), width = Dp.Unspecified)
         }
+        posterRowSection("platforms", "Plateformes", home.distributors.map { it.first }, { it.id }, width = { 128.dp }) { distributor, _ -> PlatformTile(distributor) }
+        genreTiles(home, expansion)
+        item(key = "shortcuts", contentType = "shortcuts") { Shortcuts(home.hasSagas) }
+        item(key = "lucky", contentType = "lucky") { LuckyButton() }
     }
 }
 
-private fun LazyListScope.homeRow(row: HomeRow, userData: Map<String, UserData>, expansion: SectionExpansion, deps: AppDeps, navigator: Navigator) {
+private fun LazyListScope.homeRow(row: HomeRow, userData: Map<String, UserData>, deps: AppDeps, navigator: Navigator) {
     val openAll = row.viewId?.let { id -> { navigator.open(Route.Browse(id, row.title, row.types)) } }
     fun merged(item: Item) = userData[item.id]?.let { item.copy(userData = it) } ?: item
     when (row.style) {
-        RowStyle.Wide -> cardListSection(row.key, row.title, row.items, { it.id }, expansion, openAll) { base, _ ->
+        RowStyle.Wide -> posterRowSection(row.key, row.title, row.items, { it.id }, openAll) { base, _ ->
             val item = merged(base)
             val scope = rememberCoroutineScope()
-            val caption = if (row.key == "resume") {
-                listOfNotNull(item.episodeLabel, remainingLabel(item)).joinToString(" • ")
-            } else {
-                listOfNotNull(item.episodeLabel, item.name.takeIf { item.seriesName != null }).joinToString(" · ").ifBlank { remainingLabel(item) }
-            }
-            ArtworkCard(
+            val origin = "${row.key}/${item.id}"
+            ResumeCard(
                 title = item.seriesName ?: item.name,
-                imageUrl = deps.jellyfin.thumb(item, 720),
-                onClick = { deps.play(scope, item, navigator = navigator) },
-                caption = caption,
+                imageUrl = deps.jellyfin.poster(item),
                 progress = item.progress,
-                origin = "${row.key}/${item.id}",
-                onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
+                onClick = { deps.play(scope, item, navigator = navigator) },
+                onInfo = { navigator.open(Route.Item(item.id, origin)) },
+                onMenu = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
+                caption = item.episodeLabel,
+                origin = origin,
             )
         }
-        RowStyle.Top10 -> cardListSection(row.key, row.title, row.items, { it.id }, expansion, openAll) { base, index ->
+        RowStyle.Top10 -> posterRowSection(row.key, row.title, row.items, { it.id }, openAll, { rankCellWidth() }) { base, index ->
             val origin = "${row.key}/${base.id}"
             RankCard(
-                index + 1, base.name, deps.jellyfin.thumb(base, 720), { navigator.open(Route.Item(base.id, origin)) },
+                index + 1, base.name, deps.jellyfin.primary(base, 360), { navigator.open(Route.Item(base.id, origin)) },
                 origin = origin, onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(base) },
             )
         }
-        RowStyle.Square, RowStyle.Poster -> posterGridSection(row.key, row.title, row.items, { it.id }, expansion, openAll) { base, _ ->
+        RowStyle.Square, RowStyle.Poster -> posterRowSection(row.key, row.title, row.items, { it.id }, openAll) { base, _ ->
             val item = merged(base)
             val origin = "${row.key}/${item.id}"
             val square = row.style == RowStyle.Square
@@ -340,8 +353,9 @@ private fun LazyListScope.homeRow(row: HomeRow, userData: Map<String, UserData>,
                 subtitle = when {
                     square -> item.albumArtist
                     season -> item.name
-                    else -> posterSubtitle(item)
+                    else -> null
                 },
+                showTitle = square,
                 onLongClick = { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) },
             )
         }
@@ -350,62 +364,29 @@ private fun LazyListScope.homeRow(row: HomeRow, userData: Map<String, UserData>,
 
 @Composable
 private fun HomeSkeleton() {
+    val poster = posterWidth()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Skeleton(Modifier.fillMaxWidth().height(HeroHeightDp.dp), RoundedCornerShape(0.dp))
+        Skeleton(Modifier.fillMaxWidth().height(heroHeight()), RoundedCornerShape(0.dp))
         repeat(2) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.GridGap)) {
-                repeat(3) { Skeleton(Modifier.weight(1f).aspectRatio(2f / 3f)) }
+            Row(Modifier.padding(start = Ds.Gutter), horizontalArrangement = Arrangement.spacedBy(Ds.RowGap)) {
+                repeat(3) { Skeleton(Modifier.width(poster).aspectRatio(2f / 3f)) }
             }
         }
     }
 }
 
-private const val STORIES = 8
-
-/** Newest titles as round "stories", four per line. */
-@Composable
-private fun Stories(items: List<Item>, badges: Map<String, HeroBadge>) {
-    val deps = LocalDeps.current
-    var opened by rememberSaveable { mutableStateOf<Int?>(null) }
-    val scope = rememberCoroutineScope()
-    opened?.let { StoryViewer(items, badges, it, scope) { opened = null } }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.chunked(4).forEach { line ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                line.forEach { item ->
-                    Column(
-                        Modifier.weight(1f).pressable({ opened = items.indexOf(item) }, { org.jellyfin.mobile.nflix.ui.ItemMenu.show(item) }),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(Modifier.size(66.dp).border(2.5.dp, Nflix.Red, CircleShape).padding(5.dp).clip(CircleShape)) {
-                            NImage(deps.jellyfin.primary(item, 200), Modifier.fillMaxSize(), description = item.name)
-                        }
-                        Text(item.name, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-                repeat(4 - line.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
-    }
-}
-
+/** Discreet links near the end of the home. */
 @Composable
 private fun Shortcuts(hasSagas: Boolean) {
     val navigator = LocalNavigator.current
-    val entries = buildList<Triple<String, ImageVector, () -> Unit>> {
-        if (hasSagas) add(Triple("Sagas", Icons.Rounded.CollectionsBookmark) { navigator.open(Route.Browse("all", "Sagas", "BoxSet")) })
-        add(Triple("Pour vous", Icons.Rounded.AutoAwesome) { navigator.open(Route.Library) })
-        add(Triple("Calendrier", Icons.Rounded.CalendarMonth) { navigator.open(Route.Releases) })
-        add(Triple("Demandes", Icons.Rounded.Inbox) { navigator.selectTab(Route.Horus) })
-    }
-    Row(Modifier.fillMaxWidth().padding(start = Ds.Gutter, end = Ds.Gutter, top = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        entries.forEach { (label, icon, onClick) ->
-            NflixCard(Modifier.weight(1f), onClick = onClick, padding = PaddingValues(vertical = 14.dp, horizontal = 4.dp)) {
-                Icon(icon, null, tint = Nflix.Red, modifier = Modifier.align(Alignment.CenterHorizontally).size(22.dp))
-                Spacer(Modifier.height(7.dp))
-                Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.align(Alignment.CenterHorizontally))
-            }
-        }
+    Row(
+        Modifier.fillMaxWidth().padding(top = 22.dp).horizontalScroll(rememberScrollState()).padding(horizontal = Ds.Gutter),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlineChip("Pour vous", { navigator.open(Route.Library) })
+        if (hasSagas) OutlineChip("Sagas", { navigator.open(Route.Browse("all", "Sagas", "BoxSet")) })
+        OutlineChip("Calendrier", { navigator.open(Route.Releases) })
+        OutlineChip("Demandes", { navigator.selectTab(Route.Horus) })
     }
 }
 
@@ -453,6 +434,7 @@ private fun LuckyButton() {
         },
         modifier = Modifier.fillMaxWidth().padding(start = Ds.Gutter, end = Ds.Gutter, top = 16.dp),
         icon = Icons.Rounded.Casino,
+        style = PillStyle.Tonal,
         enabled = !busy,
     )
 }
@@ -463,28 +445,9 @@ private fun PlatformTile(distributor: org.jellyfin.mobile.nflix.data.Distributor
     DistributorLogo(
         distributor,
         Modifier.fillMaxWidth().clip(Ds.CardShape).border(1.dp, Nflix.Outline, Ds.CardShape).pressable({ navigator.open(Route.Distributor(distributor.id)) }),
-        height = 80.dp,
+        height = 64.dp,
     )
 }
-
-private fun remainingLabel(item: Item): String? {
-    val runtime = item.runtimeMinutes ?: return item.year?.toString()
-    val left = (runtime * (1f - item.progress)).toInt()
-    return if (item.progress > 0f && left > 0) "Reste ${formatRuntime(left)}" else item.year?.toString()
-}
-
-private fun posterSubtitle(item: Item): String? = listOfNotNull(
-    when (item.type) {
-        "Movie" -> "Film"
-        "Series" -> "Série"
-        "Episode" -> "Épisode"
-        "Season" -> "Saison"
-        "Book", "AudioBook" -> "Livre"
-        "BoxSet" -> "Collection"
-        else -> null
-    },
-    item.year?.toString(),
-).joinToString(" · ").ifBlank { null }
 
 private const val CORE_TIMEOUT_MS = 6_000L
 private const val ROW_TIMEOUT_MS = 12_000L
@@ -672,7 +635,7 @@ private fun HomeBillboard(items: List<Item>, badges: Map<String, HeroBadge>) {
     Billboard(
         count = items.size,
         onOpen = { index -> items.getOrNull(index)?.let { navigator.open(Route.Item(it.id, "hero/${it.id}")) } },
-        height = HeroHeightDp.dp,
+        height = heroHeight(),
         art = { index ->
             val item = items.getOrNull(index) ?: return@Billboard
             NImage(
@@ -687,41 +650,35 @@ private fun HomeBillboard(items: List<Item>, badges: Map<String, HeroBadge>) {
     ) { index ->
         val current = items.getOrNull(index) ?: return@Billboard
         val item = userData[current.id]?.let { current.copy(userData = it) } ?: current
-        Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter).padding(bottom = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Ds.Gutter).padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             badges[item.id]?.let { BillboardBadge(it) }
             val logo = deps.jellyfin.logo(item)
             if (logo != null) {
-                NImage(logo, Modifier.fillMaxWidth(0.72f).height(90.dp), contentScale = ContentScale.Fit, description = item.name, placeholderIcon = null, background = Color.Transparent)
+                NImage(logo, Modifier.fillMaxWidth(0.72f).height(104.dp), contentScale = ContentScale.Fit, description = item.name, placeholderIcon = null, background = Color.Transparent)
             } else {
                 Text(item.name, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                item.communityRating?.takeIf { it > 0 }?.let {
-                    Icon(Icons.Rounded.Star, null, tint = Color.White, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(3.dp))
-                    Text(String.format(org.jellyfin.mobile.nflix.i18n.I18n.locale, "%.1f", it), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Text("  •  ", style = MaterialTheme.typography.labelMedium, color = Nflix.Red)
-                }
-                Text(
-                    listOfNotNull(item.genres.take(2).joinToString("  •  ").ifBlank { null }, item.year?.toString(), formatRuntime(item.runtimeMinutes))
-                        .joinToString("  •  "),
-                    style = MaterialTheme.typography.labelMedium, color = Nflix.Text.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundIconButton(Icons.Rounded.Info, "Infos", { navigator.open(Route.Item(item.id, "hero/${item.id}")) }, size = 46.dp)
+            Spacer(Modifier.height(10.dp))
+            Text(
+                item.genres.take(3).joinToString("  •  "),
+                style = MaterialTheme.typography.labelMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val shape = RoundedCornerShape(6.dp)
                 val playLabel = if (item.progress > 0f) "Reprendre" else "Lecture"
                 if (org.jellyfin.mobile.nflix.ui.NflixSeason.theme.isSeasonal && org.jellyfin.mobile.nflix.ui.NflixSeason.decorations) {
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         org.jellyfin.mobile.nflix.ui.SeasonPlayButton(playLabel, onClick = { deps.play(scope, item, navigator = navigator) })
                     }
                 } else {
-                    PillButton(playLabel, { deps.play(scope, item, navigator = navigator) }, Modifier.weight(1f), Icons.Rounded.PlayArrow, PillStyle.White)
+                    PillButton(playLabel, { deps.play(scope, item, navigator = navigator) }, Modifier.weight(1f), Icons.Rounded.PlayArrow, PillStyle.White, shape = shape)
                 }
                 val favorite = item.userData?.inMyList == true
-                RoundIconButton(if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, "Ma liste", { scope.launch { deps.jellyfin.setInMyList(item, !favorite) } }, size = 46.dp)
+                PillButton(
+                    "Ma liste", { scope.launch { deps.jellyfin.setInMyList(item, !favorite) } }, Modifier.weight(1f),
+                    if (favorite) Icons.Rounded.Check else Icons.Rounded.Add, PillStyle.Grey, shape = shape,
+                )
             }
             if (item.progress > 0f) {
                 Spacer(Modifier.height(10.dp))
@@ -801,40 +758,82 @@ private fun RequestMiniCard(request: HorusRequest) {
     }
 }
 
-/** Logo, cast, search and profile, then the filters on one line. */
+/** Height of the header under the status bar: title line and chips. */
+private val HeaderHeight = 104.dp
+
+/** N mark, "Pour <profile>", cast and search, then the category chips; black once [solid]. */
 @Composable
-private fun HomeHeader(filter: HomeFilter, scrolled: Boolean, onFilter: (HomeFilter) -> Unit) {
+private fun HomeHeader(filter: HomeFilter, solid: Boolean, genres: List<String>, hasSagas: Boolean, onFilter: (HomeFilter) -> Unit) {
     val deps = LocalDeps.current
     val navigator = LocalNavigator.current
     var castRemote by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth()) {
+    var categories by remember { mutableStateOf(false) }
+    val shade by animateFloatAsState(if (solid) 1f else 0f, tween(250), label = "header-shade")
+    val name = (deps.session.miraName ?: deps.session.userName).orEmpty().trim().substringBefore(' ')
+    Box(Modifier.fillMaxWidth().drawBehind { drawRect(Color.Black, alpha = shade) }) {
         // Themed sky (moon, stars, fireworks, corner decorations) behind the header; paused once scrolled away.
-        val decorAlpha by animateFloatAsState(if (scrolled) 0f else 1f, tween(400), label = "header-decor")
-        org.jellyfin.mobile.nflix.ui.SeasonHeader(Modifier.matchParentSize().graphicsLayer { this.alpha = decorAlpha }, active = !scrolled)
-        Column(Modifier.statusBarsPadding().fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)) {
+        val decorAlpha by animateFloatAsState(if (solid) 0f else 1f, tween(400), label = "header-decor")
+        org.jellyfin.mobile.nflix.ui.SeasonHeader(Modifier.matchParentSize().graphicsLayer { this.alpha = decorAlpha }, active = !solid)
+        Column(Modifier.statusBarsPadding().fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Ds.Gutter, end = 8.dp),
+                Modifier.fillMaxWidth().height(48.dp).padding(start = Ds.Gutter, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                org.jellyfin.mobile.nflix.ui.AnimatedNflixLogo(deps.plugins.serverLogoUrl, compact = scrolled)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.size(40.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
-                    org.jellyfin.mobile.nflix.ui.CastButton(deps.cast, onOpenRemote = { castRemote = true })
-                }
-                RoundIconButton(Icons.Rounded.Search, "Rechercher", { navigator.open(Route.Search) })
-                ProfileAvatarButton()
+                Text(
+                    "N", color = Nflix.Red, fontSize = 34.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.SansSerif,
+                    modifier = Modifier.clickable { onFilter(HomeFilter.All) }.semantics { contentDescription = "Nflix" },
+                )
+                Text(
+                    if (name.isBlank()) "Pour vous" else "Pour $name",
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).clickable { navigator.selectTab(Route.Profile) },
+                )
+                org.jellyfin.mobile.nflix.ui.CastButton(deps.cast, onOpenRemote = { castRemote = true })
+                IconButton(onClick = { navigator.open(Route.Search) }) { Icon(Icons.Rounded.Search, "Rechercher", tint = Color.White) }
             }
-            val theme = org.jellyfin.mobile.nflix.ui.NflixSeason.theme
-            val glow = theme.isSeasonal && org.jellyfin.mobile.nflix.ui.NflixSeason.decorations
-            FillChips(
-                HomeFilter.entries, filter, { it.label }, onFilter,
-                modifier = Modifier.padding(top = 6.dp),
-                modifierOf = { if (glow && it == filter) Modifier.seasonChipGlow(theme) else Modifier },
-            )
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Ds.Gutter),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (filter != HomeFilter.All) OutlineChip("✕", { onFilter(HomeFilter.All) }, Modifier.semantics { contentDescription = "Retour à l’accueil" })
+                HomeFilter.entries.filter { it != HomeFilter.All }.forEach { entry ->
+                    OutlineChip(entry.label, { onFilter(entry) }, selected = filter == entry)
+                }
+                OutlineChip("Catégories", { categories = true }, icon = Icons.Rounded.KeyboardArrowDown)
+            }
         }
     }
     if (castRemote) org.jellyfin.mobile.nflix.ui.CastRemoteSheet(deps.cast) { castRemote = false }
+    if (categories) CategoriesSheet(genres, hasSagas, onFilter = { categories = false; onFilter(it) }) { categories = false }
+}
+
+/** Every destination of the home: sections, books, shortcuts and genres. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoriesSheet(genres: List<String>, hasSagas: Boolean, onFilter: (HomeFilter) -> Unit, onDismiss: () -> Unit) {
+    val navigator = LocalNavigator.current
+    val entries = buildList<Pair<String, () -> Unit>> {
+        HomeFilter.entries.forEach { add(it.label to { onFilter(it) }) }
+        add("Livres" to { navigator.selectTab(Route.Books) })
+        add("Pour vous" to { navigator.open(Route.Library) })
+        if (hasSagas) add("Sagas" to { navigator.open(Route.Browse("all", "Sagas", "BoxSet")) })
+        add("Calendrier" to { navigator.open(Route.Releases) })
+        add("Demandes" to { navigator.selectTab(Route.Horus) })
+        genres.forEach { genre -> add(genre to { navigator.open(Route.Browse("all", genre, "Movie,Series", genre = genre)) }) }
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color(0xFF141414)) {
+        LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(entries.size) { index ->
+                val (label, open) = entries[index]
+                Text(
+                    label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().clickable { onDismiss(); open() }.padding(horizontal = 24.dp, vertical = 13.dp),
+                )
+            }
+        }
+    }
 }
 
 /** Authentik order: attributes.avatar (relayed by Mira), then initials. Never an empty circle. */
@@ -888,7 +887,3 @@ private fun NoticeBanner() {
         else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Ds.Secondary, modifier = Modifier.padding(end = 8.dp))
     }
 }
-
-/** Glowing accent ring of the featured category chip in a seasonal theme. */
-private fun Modifier.seasonChipGlow(theme: org.jellyfin.mobile.nflix.ui.NflixSeasonTheme): Modifier =
-    seasonGlow(1f, CircleShape, theme.accent, breathing = true)

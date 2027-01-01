@@ -1,5 +1,6 @@
 package org.jellyfin.mobile.nflix.ui.screens
 
+import org.jellyfin.mobile.nflix.ui.design.posterRowSection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,9 +99,7 @@ import org.jellyfin.mobile.nflix.ui.design.PillButton
 import org.jellyfin.mobile.nflix.ui.design.PillStyle
 import org.jellyfin.mobile.nflix.ui.design.RoundIconButton
 import org.jellyfin.mobile.nflix.ui.design.SectionTitle
-import org.jellyfin.mobile.nflix.ui.design.posterGridSection
 import org.jellyfin.mobile.nflix.ui.design.redGlow
-import org.jellyfin.mobile.nflix.ui.design.rememberSectionExpansion
 import org.jellyfin.mobile.nflix.ui.rememberLoad
 import org.jellyfin.mobile.nflix.ui.value
 
@@ -240,7 +239,6 @@ fun ProfileScreen() {
     val userData by deps.jellyfin.userDataChanges.collectAsState()
     val myList = rememberLoad("my-list", deps.session.userId) { deps.jellyfin.myList(limit = 30, force = it) }.value.orEmpty()
         .filter { (userData[it.id] ?: it.userData)?.inMyList != false }
-    val expansion = rememberSectionExpansion()
     val name = accountName()
     val viaMira = deps.session.lastMethod == "mira"
     val plan = planName(screens.limit, deps.session.miraGroups)
@@ -327,7 +325,7 @@ fun ProfileScreen() {
                 }
             }
         }
-        posterGridSection("mylist", "Ma liste", myList, Item::id, expansion, onOpenAll = { navigator.open(Route.Browse(MY_LIST, "Ma liste", "Movie,Series")) }) { item, _ ->
+        posterRowSection("mylist", "Ma liste", myList, Item::id, onOpenAll = { navigator.open(Route.Browse(MY_LIST, "Ma liste", "Movie,Series")) }) { item, _ ->
             val merged = userData[item.id]?.let { item.copy(userData = it) } ?: item
             val origin = "profile/${item.id}"
             PosterCard(item = merged, imageUrl = deps.jellyfin.primary(merged, 300), origin = origin, onClick = { navigator.open(Route.Item(merged.id, origin)) }, modifier = Modifier.fillMaxWidth(), width = Dp.Unspecified)
